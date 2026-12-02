@@ -70,6 +70,7 @@ states locally.
 | `fail-unknown` | `rd_FXERR00008` | failed | `TypeError` at `query_similar` — unknown category fallback |
 | `fail-key-missing` | `rd_FXERR00009` | failed | `provider_key_required` at `embed_source` — key missing category |
 | `fail-billing` | `rd_FXERR00010` | failed | `provider_insufficient_quota` (`http_status` 429) at `summarize` — billing category |
+| `fail-key-problem-anthropic` | `rd_FXERR00011` | failed | `provider_key_invalid` (`http_status` 401) at `summarize` with `error.provider: "anthropic"` — key invalid category in Anthropic's words, while Anthropic writes summaries |
 
 The removed relationship target is `rd_FXVANSHD01`: referenced by
 `attention`'s connections but never written anywhere, so any target-enrichment
@@ -131,9 +132,9 @@ both in Needs you and in Ready since.
 - The seeder replaces the local founder's reading rows with the pack's. Any
   other local reading drops out, though its R2 objects stay; see
   [resetting](../../operations.md#seeding-local-data) for a pristine store.
-- The library lists the pack's 28 rows newest first, matching the store's
+- The library lists the pack's 29 rows newest first, matching the store's
   `created_at` sort: a first page of 20 ending with `long-title` (the library
-  case checks it wraps there) and eight on the second, ending with
+  case checks it wraps there) and nine on the second, ending with
   `old-manifest` and `marginalia`. The snapshot's `list_index` carries
   read-time staleness and each row's `connection_count` and `tension_count`,
   as the list route serves it.
