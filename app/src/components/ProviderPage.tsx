@@ -218,11 +218,22 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
 
 const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic"];
 
-/** Why Anthropic can't be chosen yet, or null when its key is active. */
-function anthropicBlockOf(settings: ProviderSettings): string | null {
+/**
+ * What the Anthropic option says after its model: why it can't be chosen
+ * yet, or, when it is the choice and its key is refused, the two ways on.
+ * Only an option that isn't the choice is disabled: a checked, disabled radio
+ * reads as if nothing were chosen.
+ */
+function anthropicNoteOf(settings: ProviderSettings): { text: string; disabled: boolean } | null {
   const status = settings.anthropic_credential?.status;
   if (status === "active") return null;
-  return status === "invalid" ? "Replace your Anthropic key first." : "Connect an Anthropic key first.";
+  if (settings.summarization_provider === "anthropic") {
+    return { text: "Saving is paused until you replace your Anthropic key or choose OpenAI.", disabled: false };
+  }
+  return {
+    text: status === "invalid" ? "Replace your Anthropic key first." : "Connect an Anthropic key first.",
+    disabled: true,
+  };
 }
 
 function ProviderChoice({ settings }: { settings: ProviderSettings }) {
@@ -231,7 +242,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
   const failure = failureOf(save.error);
   const unsaved = save.isPending || failure !== undefined ? save.variables?.summarization_provider : undefined;
   const shown = unsaved ?? settings.summarization_provider;
-  const block = anthropicBlockOf(settings);
+  const anthropicNote = anthropicNoteOf(settings);
   const refused = save.data?.kind === "anthropic-key-required";
   return (
     <fieldset className="provider-choice" disabled={save.isPending}>
@@ -255,7 +266,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
         </p>
       ) : null}
       {PROVIDER_ORDER.map((provider) => {
-        const blocked = provider === "anthropic" ? block : null;
+        const note = provider === "anthropic" ? anthropicNote : null;
         const hintId = `${id}-${provider}-hint`;
         return (
           <label key={provider} className="provider-choice-option">
@@ -264,7 +275,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
               name={`${id}-provider`}
               value={provider}
               checked={shown === provider}
-              disabled={blocked !== null}
+              disabled={note?.disabled === true}
               aria-describedby={hintId}
               onChange={() => {
                 save.reset();
@@ -276,7 +287,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
               <span id={hintId} className="form-hint">
                 {PROVIDERS[provider].model}
                 {provider === "openai" ? " (default)" : null}
-                {blocked !== null ? `. ${blocked}` : null}
+                {note !== null ? `. ${note.text}` : null}
               </span>
             </span>
           </label>

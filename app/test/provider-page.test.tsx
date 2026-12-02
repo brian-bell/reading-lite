@@ -259,6 +259,33 @@ describe("provider page", () => {
     expect(within(choice).getByRole("radio", { name: /^Anthropic/ })).toBeDisabled();
   });
 
+  it("shows a refused Anthropic key as the choice and lets the reader switch to OpenAI", async () => {
+    const user = userEvent.setup();
+    const backend = serveProvider({
+      ...BOTH_KEYS,
+      anthropic_credential: { ...ANTHROPIC_KEY, status: "invalid" },
+      summarization_provider: "anthropic",
+    });
+    await renderPage();
+    const choice = screen.getByRole("group", { name: "Summaries use" });
+    const anthropic = within(choice).getByRole("radio", { name: /^Anthropic/ });
+    expect(anthropic).toBeChecked();
+    expect(anthropic).toBeEnabled();
+    expect(anthropic).toHaveAccessibleDescription(
+      "Claude Sonnet 5.5. Saving is paused until you replace your Anthropic key or choose OpenAI.",
+    );
+
+    await user.click(within(choice).getByRole("radio", { name: /^OpenAI/ }));
+
+    await waitFor(() => expect(within(choice).getByRole("radio", { name: /^OpenAI/ })).toBeChecked());
+    expect(within(choice).getByRole("radio", { name: /^Anthropic/ })).toBeDisabled();
+    expect(backend.sent.at(-1)).toEqual({
+      method: "POST",
+      path: "/api/auth/provider/preferences",
+      body: { summarization_provider: "openai" },
+    });
+  });
+
   it("keeps OpenAI chosen and reads the keys again when the backend refuses Anthropic", async () => {
     const user = userEvent.setup();
     // The Anthropic key was removed in another tab after this page read it.
