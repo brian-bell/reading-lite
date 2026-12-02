@@ -206,6 +206,24 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByText("Old script (standard) · revoked")).toBeVisible();
     },
   },
+  // Both keys connected with Anthropic writing summaries (reading-lite-gh341.15.5):
+  // the two key cards and the Summaries use choice, read in the browser.
+  {
+    name: "account-provider",
+    path: "/account/provider",
+    state: "signed-in",
+    heading: "Provider",
+    stub: async (page) => {
+      await serveProviderInBrowser(page, { json: E2E_PROVIDER.anthropic });
+    },
+    prepare: async (page) => {
+      await expect(page.getByRole("region", { name: "OpenAI" }).getByText("c0de")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Anthropic" }).getByText("a7c1")).toBeVisible();
+      const choice = page.getByRole("group", { name: "Summaries use" });
+      await expect(choice.getByRole("radio", { name: /^Anthropic/ })).toBeChecked();
+      await expect(choice.getByRole("radio", { name: /^OpenAI/ })).toBeEnabled();
+    },
+  },
   // A ready reading (#370): the summary, tags, novelty, and connections.
   {
     name: "reading-ready",

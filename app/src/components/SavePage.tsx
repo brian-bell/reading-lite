@@ -15,6 +15,7 @@ import {
   type MarkdownImportProblems,
   type MarkdownImportValues,
 } from "../import-markdown";
+import { providerIdOf } from "../provider";
 import { expectedLayoutOf, readingQueryKey } from "../reading";
 import { ALREADY_PROCESSING_SENTENCE, captureRefusalSentence } from "../capture-refusal";
 import { saveUrlProblem, type SubmitOutcome } from "../save";
@@ -333,7 +334,9 @@ export function SavePage() {
             <PageHeading>Save reading</PageHeading>
             {/* A reader with no key is told first; a save they try anyway is
                 refused with the same sentence, which then stands alone. */}
-            {keyNeeded && current.notice.kind !== "key-required" ? <ConnectKeyPrompt /> : null}
+            {keyNeeded && current.notice.kind !== "key-required" ? (
+              <ConnectKeyPrompt provider={providerIdOf(watchedIdentity?.provider_key_provider)} />
+            ) : null}
             <SaveNoticeBanner notice={current.notice} action={refusedFor} onRetry={() => trySubmit(tab)} />
             {/* The form is a card (design spec, Forms/status cards), with the
                 tabs inside it as in the accepted prototype. */}

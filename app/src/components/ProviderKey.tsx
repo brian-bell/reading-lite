@@ -6,10 +6,14 @@ import { isUnauthorized } from "../api/errors";
 import { ACCOUNT_PROVIDER_PATH, stepUpLoginHref } from "../auth/return-path";
 import { needsProviderKey, whoamiQueryKey, type Identity } from "../identity";
 import {
+  keyGateOf,
   keyInputError,
   keyStateOf,
+  providerIdOf,
+  PROVIDERS,
   type KeyConnectOutcome,
   type KeyState,
+  type ProviderId,
   type ProviderSettings,
 } from "../provider";
 import { useProviderStore } from "../provider-query";
@@ -23,7 +27,6 @@ import { StepUpNotice } from "./StepUpNotice";
 
 export const KEY_CONNECTED_SENTENCE = "Your key is connected. You can save readings now.";
 
-const KEY_HEADING_ID = "provider-key-heading";
 const STEP_UP_HREF = stepUpLoginHref(ACCOUNT_PROVIDER_PATH);
 
 type Failure = { kind: "offline" } | { kind: "server-error"; message: string };
@@ -38,15 +41,6 @@ export function isRefusal(outcome: { kind: string }): outcome is AccountRefusal 
   return outcome.kind === "forbidden" || outcome.kind === "account-changed";
 }
 
-function gateAfterOpenAiConnect(settings: ProviderSettings): {
-  needs_provider_key: boolean;
-  provider_key_provider: "anthropic" | null;
-} {
-  if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status !== "active") {
-    return { needs_provider_key: true, provider_key_provider: "anthropic" };
-  }
-  return { needs_provider_key: false, provider_key_provider: null };
-}
 
 const KEY_STATUS: Record<KeyState["kind"], string> = {
   missing: "Not connected",
@@ -57,13 +51,71 @@ const KEY_STATUS: Record<KeyState["kind"], string> = {
 
 type KeyFieldError = "empty" | "malformed" | "invalid_key" | "model_access";
 
-const KEY_FIELD_ERRORS: Record<KeyFieldError, string> = {
-  empty: "Enter your OpenAI API key.",
-  malformed: "Paste the whole key, with no spaces.",
-  invalid_key: "OpenAI didn't accept this key. Check that you copied all of it, then try again.",
-  model_access:
-    "This key can't use the models Reading Lite needs. Allow them for the key's project in OpenAI, then try again.",
+/** What differs between the two cards; everything else is said once, with the provider's name. */
+interface KeyCopy {
+  /** What the key does with this provider summarizing, and with the other. */
+  roles(summarizes: boolean): readonly { term: string; detail: string }[];
+  missing: string;
+  modelAccess: string;
+  invalid(summarizes: boolean): string;
+  /** What a removal changes, in the dialog before it and the note after it. */
+  removing(summarizes: boolean): string;
+  removed: string;
+}
+
+const KEY_COPY: Record<ProviderId, KeyCopy> = {
+  openai: {
+    roles: (summarizes) => [
+      {
+        term: "Summaries",
+        detail: summarizes ? "Main ideas and comparisons" : "Anthropic writes them instead",
+      },
+      { term: "Embeddings", detail: "Find related readings" },
+    ],
+    missing:
+      "Connect your OpenAI API key to prepare summaries, assess novelty, and find connections for the readings you save.",
+    modelAccess:
+      "This key can't use the models Reading Lite needs. Allow them for the key's project in OpenAI, then try again.",
+    invalid: () => "Replace your key to resume summaries and connections.",
+    removing: () =>
+      "New summaries, novelty checks, and connections stop until you connect an OpenAI key again. Your readings, their sources, and search stay as they are.",
+    removed:
+      "Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key.",
+  },
+  anthropic: {
+    roles: (summarizes) => [
+      {
+        term: "Summaries",
+        detail: summarizes ? "Main ideas and comparisons" : "Not chosen; OpenAI writes them",
+      },
+    ],
+    missing: `Optional. Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key. Embeddings still use your OpenAI key.`,
+    modelAccess: `This key can't use ${PROVIDERS.anthropic.model}, which Reading Lite summarizes with. Check the key's access in Anthropic, then try again.`,
+    invalid: (summarizes) =>
+      summarizes
+        ? "Replace it to keep summarizing. Saving is paused until the key is replaced."
+        : "Replace it to keep summarizing with Anthropic.",
+    removing: (summarizes) =>
+      summarizes
+        ? "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are."
+        : "Summaries already use OpenAI, so nothing else changes. Your readings and their summaries stay as they are.",
+    removed: "Your Anthropic key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.",
+  },
 };
+
+function keyFieldErrorText(provider: ProviderId, error: KeyFieldError): string {
+  const { name } = PROVIDERS[provider];
+  switch (error) {
+    case "empty":
+      return `Enter your ${name} API key.`;
+    case "malformed":
+      return "Paste the whole key, with no spaces.";
+    case "invalid_key":
+      return `${name} didn't accept this key. Check that you copied all of it, then try again.`;
+    case "model_access":
+      return KEY_COPY[provider].modelAccess;
+  }
+}
 
 function keyFieldErrorOf(outcome: KeyConnectOutcome | undefined): KeyFieldError | null {
   if (outcome?.kind === "rejected") return outcome.reason;
@@ -71,10 +123,17 @@ function keyFieldErrorOf(outcome: KeyConnectOutcome | undefined): KeyFieldError 
   return null;
 }
 
+/**
+ * One provider's key: its state, connect or replace, and remove. Each key
+ * connects, replaces, and removes on its own route (PROVIDERS), so the two
+ * cards share nothing but the settings they both read.
+ */
 export function ProviderKeySection({
+  provider,
   settings,
   next,
 }: {
+  provider: ProviderId;
   settings: ProviderSettings;
   next: ReactNode;
 }) {
@@ -83,6 +142,9 @@ export function ProviderKeySection({
   const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
   const expectedTenant = expectedLayoutOf(identity);
   const id = useId();
+  const { name } = PROVIDERS[provider];
+  const copy = KEY_COPY[provider];
+  const headingId = `provider-key-heading-${provider}`;
   const [apiKey, setApiKey] = useState("");
   const [checkError, setCheckError] = useState<"empty" | "malformed" | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -93,13 +155,14 @@ export function ProviderKeySection({
   // The key on its way to the backend. Handed over here rather than as the
   // mutation's variables, which the mutation cache keeps after the request.
   const sending = useRef<string | null>(null);
-  const state = keyStateOf(settings, removedHere);
+  const state = keyStateOf(settings, provider, removedHere);
+  const summarizes = settings.summarization_provider === provider;
 
   const connect = useMutation({
     mutationFn: () => {
       const key = sending.current ?? "";
       sending.current = null;
-      return connectProviderKey(queryClient, key, expectedTenant);
+      return connectProviderKey(queryClient, provider, key, expectedTenant);
     },
     networkMode: "always",
     retry: 0,
@@ -111,13 +174,15 @@ export function ProviderKeySection({
       if (outcome.kind !== "saved") return;
       setApiKey("");
       const cached = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
-      if (needsProviderKey(cached) && (cached?.provider_key_provider ?? "openai") === "openai") {
-        const gate = gateAfterOpenAiConnect(outcome.settings);
-        if (!gate.needs_provider_key) setFirstKey(true);
+      // Only the key the gate named can clear it; the connected settings say
+      // whether another key is still missing.
+      if (needsProviderKey(cached) && providerIdOf(cached?.provider_key_provider) === provider) {
+        const waitingOn = keyGateOf(outcome.settings);
+        if (waitingOn === null) setFirstKey(true);
         // An in-flight whoami can land after this write and put the flag back.
         await queryClient.cancelQueries({ queryKey: whoamiQueryKey });
         queryClient.setQueryData<Identity | null>(whoamiQueryKey, (current) =>
-          current ? { ...current, ...gate } : current,
+          current ? { ...current, needs_provider_key: waitingOn !== null, provider_key_provider: waitingOn } : current,
         );
       }
       setRemovedHere(false);
@@ -126,7 +191,7 @@ export function ProviderKeySection({
   });
 
   const remove = useMutation({
-    mutationFn: () => removeProviderKey(queryClient, expectedTenant),
+    mutationFn: () => removeProviderKey(queryClient, provider, expectedTenant),
     networkMode: "always",
     retry: 0,
     onSuccess: (outcome) => {
@@ -171,30 +236,29 @@ export function ProviderKeySection({
   }
 
   const hasKey = state.kind === "connected" || state.kind === "invalid";
+  const alreadySent = `Requests already sent to ${name} may still finish and be charged to your ${name} account.`;
   return (
-    <section className="account-section provider-card" aria-labelledby={KEY_HEADING_ID}>
+    <section className="account-section provider-card" aria-labelledby={headingId}>
       <div className="account-section-head">
         <div className="provider-name">
           <span className="provider-mark">
             <Icon name="sliders" size={22} />
           </span>
-          <h2 id={KEY_HEADING_ID} className="account-section-title" tabIndex={-1}>
-            OpenAI
+          <h2 id={headingId} className="account-section-title" tabIndex={-1}>
+            {name}
           </h2>
         </div>
         <p className={`provider-status provider-status-${state.kind}`}>{KEY_STATUS[state.kind]}</p>
       </div>
       <dl className="provider-roles">
-        <div>
-          <dt>Summaries</dt>
-          <dd>Main ideas and comparisons</dd>
-        </div>
-        <div>
-          <dt>Embeddings</dt>
-          <dd>Find related readings</dd>
-        </div>
+        {copy.roles(summarizes).map((role) => (
+          <div key={role.term}>
+            <dt>{role.term}</dt>
+            <dd>{role.detail}</dd>
+          </div>
+        ))}
       </dl>
-      <KeyStateText state={state} />
+      <KeyStateText provider={provider} state={state} summarizes={summarizes} alreadySent={alreadySent} />
       {firstKey && state.kind === "connected" ? next : null}
       {connectFailure ? (
         <InlineNotice
@@ -228,7 +292,7 @@ export function ProviderKeySection({
       ) : null}
       {connect.data?.kind === "provider-unavailable" ? (
         <p className="form-error" role="alert">
-          We couldn't reach OpenAI to check your key, so it wasn't saved. Try again in a moment.
+          We couldn't reach {name} to check your key, so it wasn't saved. Try again in a moment.
         </p>
       ) : null}
       <form
@@ -261,11 +325,11 @@ export function ProviderKeySection({
           />
           {fieldError !== null ? (
             <p id={`${id}-key-error`} className="field-error">
-              {KEY_FIELD_ERRORS[fieldError]}
+              {keyFieldErrorText(provider, fieldError)}
             </p>
           ) : (
             <p id={`${id}-key-hint`} className="form-hint">
-              Reading Lite checks the key with OpenAI before saving it.
+              Reading Lite checks the key with {name} before saving it.
             </p>
           )}
         </div>
@@ -284,18 +348,9 @@ export function ProviderKeySection({
           ) : null}
         </div>
       </form>
-      <p className="provider-text">
-        <strong>You pay your AI provider.</strong> Summaries and embeddings made with your key are billed to your
-        OpenAI account. Reading Lite's hosting limits, such as how many readings you can save, are separate and
-        don't change with your key.
-      </p>
-      <p className="provider-text">
-        Your key is stored encrypted and decrypted on the server only to process your readings. This page shows
-        only its last four characters, and never keeps it in your browser.
-      </p>
       {confirmRemove ? (
         <ConfirmDialog
-          title="Remove your OpenAI key?"
+          title={`Remove your ${name} key?`}
           confirmLabel="Remove key"
           onConfirm={() => {
             if (!busy) remove.mutate();
@@ -303,26 +358,50 @@ export function ProviderKeySection({
           onClose={() => setConfirmRemove(false)}
           returnFocus={() => removeRef.current}
         >
-          <p>
-            New summaries, novelty checks, and connections stop until you connect a key again. Your readings,
-            their sources, and search stay as they are.
-          </p>
-          <p>Requests already sent to OpenAI may still finish and be charged to your OpenAI account.</p>
+          <p>{copy.removing(summarizes)}</p>
+          <p>{alreadySent}</p>
         </ConfirmDialog>
       ) : null}
     </section>
   );
 }
 
-function KeyStateText({ state }: { state: KeyState }) {
+/**
+ * Who pays and how keys are kept, said once wherever key cards are: under
+ * both cards on the provider page, and under the OpenAI card in onboarding.
+ */
+export function KeyTerms() {
+  return (
+    <>
+      <p className="provider-text">
+        <strong>You pay your AI providers.</strong> Requests made with your keys are billed to your own provider
+        accounts. Reading Lite's hosting limits, such as how many readings you can save, are separate and don't change
+        with your keys.
+      </p>
+      <p className="provider-text">
+        Keys are stored encrypted and decrypted on the server only to process your readings. Reading Lite shows only
+        their last four characters, and never keeps them in your browser.
+      </p>
+    </>
+  );
+}
+
+function KeyStateText({
+  provider,
+  state,
+  summarizes,
+  alreadySent,
+}: {
+  provider: ProviderId;
+  state: KeyState;
+  summarizes: boolean;
+  alreadySent: string;
+}) {
+  const { name } = PROVIDERS[provider];
+  const copy = KEY_COPY[provider];
   switch (state.kind) {
     case "missing":
-      return (
-        <p className="provider-text">
-          Connect your OpenAI API key to prepare summaries, assess novelty, and find connections for the readings
-          you save.
-        </p>
-      );
+      return <p className="provider-text">{copy.missing}</p>;
     case "connected":
       return (
         <p className="provider-text">
@@ -333,20 +412,15 @@ function KeyStateText({ state }: { state: KeyState }) {
     case "invalid":
       return (
         <p className="provider-text provider-text-warning">
-          OpenAI no longer accepts the key ending in <strong className="provider-last-four">{state.lastFour}</strong>.
-          Replace your key to resume summaries and connections.
+          {name} no longer accepts the key ending in <strong className="provider-last-four">{state.lastFour}</strong>.{" "}
+          {copy.invalid(summarizes)}
         </p>
       );
     case "removed":
       return (
         <div className="provider-removed">
-          <p className="provider-text">
-            Your key was removed. Your readings, their sources, and search stay as they are. New summaries,
-            novelty checks, and connections wait until you connect a key.
-          </p>
-          <p className="provider-text">
-            Requests already sent to OpenAI may still finish and be charged to your OpenAI account.
-          </p>
+          <p className="provider-text">{copy.removed}</p>
+          <p className="provider-text">{alreadySent}</p>
         </div>
       );
   }

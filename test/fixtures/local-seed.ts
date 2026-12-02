@@ -130,6 +130,7 @@ const IDS = {
   failUnknown: "rd_FXERR00008",
   failKeyMissing: "rd_FXERR00009",
   failBilling: "rd_FXERR00010",
+  failKeyAnthropic: "rd_FXERR00011",
 } as const;
 
 export const LOCAL_SEED_REMOVED_TARGET_ID = "rd_FXVANSHD01";
@@ -1309,6 +1310,25 @@ const FAILED_SPECS: FailedSpec[] = [
       stage: "summarize",
       retryable: false,
       http_status: 401,
+    },
+  },
+  {
+    name: "fail-key-problem-anthropic",
+    state:
+      "Failed, key invalid: provider_key_invalid naming anthropic (Anthropic's 401 to the reader's key while Anthropic summarizes) at summarize",
+    id: IDS.failKeyAnthropic,
+    url: "https://adjacent.example/claude-key-essay",
+    createdAt: "2026-08-29T11:10:00.000Z",
+    queueSeconds: 3,
+    stage: "summarize",
+    stages: ["queued", "fetch_source", "write_raw", "write_extracted", "summarize"],
+    error: {
+      code: "provider_key_invalid",
+      message: "the provider rejected the key; replace it, then retry",
+      stage: "summarize",
+      retryable: false,
+      http_status: 401,
+      provider: "anthropic",
     },
   },
   {

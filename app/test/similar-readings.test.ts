@@ -22,7 +22,7 @@ describe("meaningOutcomeFromResponse", () => {
       "a missing key is the capture refusal, never categorize's",
       409,
       { error: "connect a key, then retry", code: "provider_key_required", provider: "openai" },
-      { kind: "refusal", refusal: { kind: "key-required" } },
+      { kind: "refusal", refusal: { kind: "key-required", provider: "openai" } },
     ],
     [
       "a rejected key sends the reader to provider settings",

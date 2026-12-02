@@ -10,7 +10,11 @@ import {
   formatUsd,
   type CapInput,
   type Effort,
+  PROVIDERS,
+  providerQueryKey,
+  type PreferencesBody,
   type PreferencesSaveOutcome,
+  type ProviderId,
   type ProviderSettings,
   type ProviderUsage,
 } from "../provider";
@@ -19,7 +23,7 @@ import { expectedLayoutOf } from "../reading";
 import { formatSessionTime } from "../sessions";
 import { BackToLibrary } from "./BackToLibrary";
 import { PageHeading, PageStateFocus } from "./PageHeading";
-import { KEY_CONNECTED_SENTENCE, ProviderKeySection, failureOf, isRefusal } from "./ProviderKey";
+import { KEY_CONNECTED_SENTENCE, KeyTerms, ProviderKeySection, failureOf, isRefusal } from "./ProviderKey";
 import {
   AccountChanged,
   Forbidden,
@@ -29,15 +33,16 @@ import {
   ServerError,
 } from "./ReadingStates";
 
-// The provider page (reading-lite-gh341.8; ADR 0004). Summary effort and the
-// daily spending limit with today's charges. Fetched in the browser only, like
-// the account page (ADR 0003). Effort and the limit do not need a recent
-// sign-in.
+// The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
+// optional Anthropic key and which of the two summarizes (gh341.15), summary
+// effort, and the daily spending limit with today's charges. Fetched in the
+// browser only, like the account page (ADR 0003). The choice, effort, and the
+// limit do not need a recent sign-in.
 //
 // A 403 or 412 from any read or write is the whole page's state, as it is on
 // the account page; a failed write stays in its own section.
 
-const EFFORT_HEADING_ID = "provider-effort-heading";
+const SUMMARIES_HEADING_ID = "provider-summaries-heading";
 const SPENDING_HEADING_ID = "provider-spending-heading";
 
 const EFFORT_OPTIONS: readonly { value: Effort; label: string }[] = [
@@ -121,12 +126,16 @@ export function ProviderPage() {
           Connect an AI provider to prepare summaries, assess novelty, and find connections. Reading your saved
           library does not need an active key.
         </p>
+        <div className="provider-terms">
+          <KeyTerms />
+        </div>
         {view.kind === "loading" ? <LoadingRegion /> : null}
         {view.kind === "offline" ? <OfflineNotice onRetry={retry} /> : null}
         {settings ? (
           <div className="account-sections">
-            <ProviderKeySection settings={settings} next={<FirstKeyNextStep />} />
-            <EffortSection settings={settings} />
+            <ProviderKeySection provider="openai" settings={settings} next={<FirstKeyNextStep />} />
+            <ProviderKeySection provider="anthropic" settings={settings} next={<FirstKeyNextStep />} />
+            <SummariesSection settings={settings} />
             <SpendingSection
               settings={settings}
               usage={usageView}
@@ -163,36 +172,142 @@ function usePreferencesSave() {
   const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
   const expectedTenant = expectedLayoutOf(identity);
   return useMutation({
-    mutationFn: (body: Parameters<typeof saveProviderPreferences>[1]): Promise<PreferencesSaveOutcome> =>
+    mutationFn: (body: PreferencesBody): Promise<PreferencesSaveOutcome> =>
       saveProviderPreferences(queryClient, body, expectedTenant),
     networkMode: "always",
     retry: 0,
-    onSuccess: (outcome) => {
+    onSuccess: (outcome, body) => {
       if (isRefusal(outcome)) store.refused(outcome);
-      else if (outcome.kind === "saved") store.saved(outcome.settings);
+      else if (outcome.kind === "saved") {
+        store.saved(outcome.settings);
+        // Which key a save waits for follows the choice, and only the backend
+        // knows whether it requires a key at all, so identity is read again.
+        if (body.summarization_provider !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: whoamiQueryKey });
+        }
+      } else if (outcome.kind === "anthropic-key-required") {
+        // The page offered Anthropic because its key looked active here; the
+        // backend says it no longer is, so the cards are read again.
+        void queryClient.invalidateQueries({ queryKey: providerQueryKey(identity?.user_id ?? "") });
+      }
     },
   });
 }
 
 /**
- * Effort, saved as it changes, as the notification settings are. While a
- * save is in flight, or after one failed, the choice shows what the reader
- * asked for rather than snapping back.
+ * Who summarizes, then how hard: the choice and effort are each saved as they
+ * change, as the notification settings are. While a save is in flight, or
+ * after one failed, a control shows what the reader asked for rather than
+ * snapping back. Effort applies to whichever provider summarizes.
  */
-function EffortSection({ settings }: { settings: ProviderSettings }) {
+function SummariesSection({ settings }: { settings: ProviderSettings }) {
+  return (
+    <section className="account-section" aria-labelledby={SUMMARIES_HEADING_ID}>
+      <h2 id={SUMMARIES_HEADING_ID} className="account-section-title" tabIndex={-1}>
+        Summaries
+      </h2>
+      <p className="provider-text">
+        The provider you choose writes each summary and decides how readings connect and where they disagree.
+        Embeddings always use your OpenAI key. A change applies to readings processed after it.
+      </p>
+      <ProviderChoice settings={settings} />
+      <EffortChoice settings={settings} />
+    </section>
+  );
+}
+
+const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic"];
+
+/**
+ * What the Anthropic option says after its model: why it can't be chosen
+ * yet, or, when it is the choice and its key is refused, the two ways on.
+ * Only an option that isn't the choice is disabled: a checked, disabled radio
+ * reads as if nothing were chosen.
+ */
+function anthropicNoteOf(settings: ProviderSettings): { text: string; disabled: boolean } | null {
+  const status = settings.anthropic_credential?.status;
+  if (status === "active") return null;
+  if (settings.summarization_provider === "anthropic") {
+    return { text: "Saving is paused until you replace your Anthropic key or choose OpenAI.", disabled: false };
+  }
+  return {
+    text: status === "invalid" ? "Replace your Anthropic key first." : "Connect an Anthropic key first.",
+    disabled: true,
+  };
+}
+
+function ProviderChoice({ settings }: { settings: ProviderSettings }) {
+  const id = useId();
+  const save = usePreferencesSave();
+  const failure = failureOf(save.error);
+  const unsaved = save.isPending || failure !== undefined ? save.variables?.summarization_provider : undefined;
+  const shown = unsaved ?? settings.summarization_provider;
+  const anthropicNote = anthropicNoteOf(settings);
+  const refused = save.data?.kind === "anthropic-key-required";
+  return (
+    <fieldset className="provider-choice" disabled={save.isPending}>
+      <legend className="field-label">Summaries use</legend>
+      {failure ? (
+        <InlineNotice
+          message={saveFailureMessage(failure, "Your choice")}
+          onAction={() => {
+            if (save.variables !== undefined) save.mutate(save.variables);
+          }}
+        >
+          {failure.kind === "server-error" ? <p className="form-hint">{failure.message}</p> : null}
+          <button type="button" className="button" onClick={() => save.reset()}>
+            Discard
+          </button>
+        </InlineNotice>
+      ) : null}
+      {refused || save.data?.kind === "invalid" ? (
+        <p className="form-error" role="alert">
+          Your choice wasn't saved. {refused ? "Connect an Anthropic key first." : "Choose OpenAI or Anthropic."}
+        </p>
+      ) : null}
+      {PROVIDER_ORDER.map((provider) => {
+        const note = provider === "anthropic" ? anthropicNote : null;
+        const hintId = `${id}-${provider}-hint`;
+        return (
+          <label key={provider} className="provider-choice-option">
+            <input
+              type="radio"
+              name={`${id}-provider`}
+              value={provider}
+              checked={shown === provider}
+              disabled={note?.disabled === true}
+              aria-describedby={hintId}
+              onChange={() => {
+                save.reset();
+                save.mutate({ summarization_provider: provider });
+              }}
+            />
+            <span className="provider-choice-text">
+              <span className="provider-choice-name">{PROVIDERS[provider].name}</span>
+              <span id={hintId} className="form-hint">
+                {PROVIDERS[provider].model}
+                {provider === "openai" ? " (default)" : null}
+                {note !== null ? `. ${note.text}` : null}
+              </span>
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function EffortChoice({ settings }: { settings: ProviderSettings }) {
   const id = useId();
   const save = usePreferencesSave();
   const failure = failureOf(save.error);
   const unsaved = save.isPending || failure !== undefined ? save.variables?.effort : undefined;
   const shown = unsaved ?? settings.effort;
   return (
-    <section className="account-section" aria-labelledby={EFFORT_HEADING_ID}>
-      <h2 id={EFFORT_HEADING_ID} className="account-section-title" tabIndex={-1}>
-        Summary effort
-      </h2>
+    <>
       <p className="provider-text">
-        How hard the model works on each summary. Higher effort gives more careful summaries and costs more per
-        reading. A change applies to readings processed after it.
+        Effort is how hard {PROVIDERS[settings.summarization_provider].name} works on each summary. Higher effort
+        gives more careful summaries and costs more per reading.
       </p>
       {failure ? (
         <InlineNotice
@@ -233,7 +348,7 @@ function EffortSection({ settings }: { settings: ProviderSettings }) {
           ))}
         </select>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -314,8 +429,8 @@ function SpendingSection({
       </h2>
       <UsageLine usage={usage} onRetry={onRetryUsage} />
       <p className="provider-text">
-        Reading Lite stops sending requests with your key for the day once charges reach your limit. Charges count
-        requests still running at their most, so they can read higher than your OpenAI bill.
+        Reading Lite stops sending requests with your keys for the day once charges reach your limit. Charges count
+        both providers, and requests still running at their most, so they can read higher than your providers' bills.
       </p>
       {failure ? (
         <InlineNotice message={saveFailureMessage(failure, "Your limit")} onAction={retrySave}>

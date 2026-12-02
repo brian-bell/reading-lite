@@ -123,6 +123,12 @@
       "state": "Very long title (130 characters, over the summarizer's 120-char output cap; the manifest field has no cap) wrapping in library and detail"
     },
     {
+      "name": "fail-key-problem-anthropic",
+      "id": "rd_FXERR00011",
+      "status": "failed",
+      "state": "Failed, key invalid: provider_key_invalid naming anthropic (Anthropic's 401 to the reader's key while Anthropic summarizes) at summarize"
+    },
+    {
       "name": "imported-markdown",
       "id": "rd_FXMDPAGE01",
       "status": "ready",
@@ -1194,6 +1200,46 @@
         },
         "openai_embedding_tokens": 1786
       },
+      "relationship_targets": {}
+    },
+    "rd_FXERR00011": {
+      "id": "rd_FXERR00011",
+      "url": "https://adjacent.example/claude-key-essay",
+      "url_hash": "61a07a1ec29094e3b648315a3bbeabe7d585d6c32e55c6fc9c46e52b811de45d",
+      "source_type": "url",
+      "status": "failed",
+      "error": {
+        "code": "provider_key_invalid",
+        "message": "the provider rejected the key; replace it, then retry",
+        "stage": "summarize",
+        "failed_at": "2026-08-29T11:10:37.000Z",
+        "retryable": false,
+        "http_status": 401,
+        "provider": "anthropic"
+      },
+      "last_attempt": {
+        "id": "at_FXERR00011",
+        "trigger": "submit",
+        "status": "failed",
+        "stage": "summarize",
+        "started_at": "2026-08-29T11:10:03.000Z",
+        "finished_at": "2026-08-29T11:10:37.000Z",
+        "error": {
+          "code": "provider_key_invalid",
+          "message": "the provider rejected the key; replace it, then retry",
+          "stage": "summarize",
+          "failed_at": "2026-08-29T11:10:37.000Z",
+          "retryable": false,
+          "http_status": 401,
+          "provider": "anthropic"
+        }
+      },
+      "content_type": "application/octet-stream",
+      "content_status": "failed",
+      "content_bytes": 0,
+      "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "created_at": "2026-08-29T11:10:00.000Z",
+      "updated_at": "2026-08-29T11:10:37.000Z",
       "relationship_targets": {}
     },
     "rd_FXMDPAGE01": {
@@ -5924,6 +5970,191 @@
         }
       ]
     },
+    "rd_FXERR00011": {
+      "id": "rd_FXERR00011",
+      "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011",
+      "manifest": {
+        "id": "rd_FXERR00011",
+        "url": "https://adjacent.example/claude-key-essay",
+        "url_hash": "61a07a1ec29094e3b648315a3bbeabe7d585d6c32e55c6fc9c46e52b811de45d",
+        "source_type": "url",
+        "status": "failed",
+        "error": {
+          "code": "provider_key_invalid",
+          "message": "the provider rejected the key; replace it, then retry",
+          "stage": "summarize",
+          "failed_at": "2026-08-29T11:10:37.000Z",
+          "retryable": false,
+          "http_status": 401,
+          "provider": "anthropic"
+        },
+        "last_attempt": {
+          "id": "at_FXERR00011",
+          "trigger": "submit",
+          "status": "failed",
+          "stage": "summarize",
+          "started_at": "2026-08-29T11:10:03.000Z",
+          "finished_at": "2026-08-29T11:10:37.000Z",
+          "error": {
+            "code": "provider_key_invalid",
+            "message": "the provider rejected the key; replace it, then retry",
+            "stage": "summarize",
+            "failed_at": "2026-08-29T11:10:37.000Z",
+            "retryable": false,
+            "http_status": 401,
+            "provider": "anthropic"
+          }
+        },
+        "content_type": "application/octet-stream",
+        "content_status": "failed",
+        "content_bytes": 0,
+        "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "created_at": "2026-08-29T11:10:00.000Z",
+        "updated_at": "2026-08-29T11:10:37.000Z"
+      },
+      "index_item": {
+        "id": "rd_FXERR00011",
+        "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011",
+        "url": "https://adjacent.example/claude-key-essay",
+        "status": "failed",
+        "created_at": "2026-08-29T11:10:00.000Z",
+        "updated_at": "2026-08-29T11:10:37.000Z",
+        "error": {
+          "code": "provider_key_invalid",
+          "message": "the provider rejected the key; replace it, then retry",
+          "stage": "summarize",
+          "failed_at": "2026-08-29T11:10:37.000Z",
+          "retryable": false,
+          "http_status": 401,
+          "provider": "anthropic"
+        },
+        "last_attempt": {
+          "id": "at_FXERR00011",
+          "trigger": "submit",
+          "status": "failed",
+          "stage": "summarize",
+          "started_at": "2026-08-29T11:10:03.000Z",
+          "finished_at": "2026-08-29T11:10:37.000Z",
+          "error": {
+            "code": "provider_key_invalid",
+            "message": "the provider rejected the key; replace it, then retry",
+            "stage": "summarize",
+            "failed_at": "2026-08-29T11:10:37.000Z",
+            "retryable": false,
+            "http_status": 401,
+            "provider": "anthropic"
+          }
+        }
+      },
+      "pointers": {
+        "by_id": {
+          "exists": true,
+          "pointer": {
+            "id": "rd_FXERR00011",
+            "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011"
+          },
+          "matches_manifest": true
+        },
+        "by_url": {
+          "exists": true,
+          "pointer": {
+            "id": "rd_FXERR00011",
+            "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011"
+          },
+          "matches_manifest": true
+        }
+      },
+      "objects": [],
+      "attempts": [
+        {
+          "id": "at_FXERR00011",
+          "trigger": "submit",
+          "status": "failed",
+          "stage": "summarize",
+          "started_at": "2026-08-29T11:10:03.000Z",
+          "finished_at": "2026-08-29T11:10:37.000Z",
+          "error": {
+            "code": "provider_key_invalid",
+            "message": "the provider rejected the key; replace it, then retry",
+            "stage": "summarize",
+            "failed_at": "2026-08-29T11:10:37.000Z",
+            "retryable": false,
+            "http_status": 401,
+            "provider": "anthropic"
+          },
+          "reading_id": "rd_FXERR00011",
+          "url": "https://adjacent.example/claude-key-essay",
+          "url_hash": "61a07a1ec29094e3b648315a3bbeabe7d585d6c32e55c6fc9c46e52b811de45d",
+          "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011",
+          "events": [
+            {
+              "stage": "queued",
+              "status": "started",
+              "at": "2026-08-29T11:10:03.000Z"
+            },
+            {
+              "stage": "queued",
+              "status": "succeeded",
+              "at": "2026-08-29T11:10:05.000Z",
+              "duration_ms": 2000
+            },
+            {
+              "stage": "fetch_source",
+              "status": "started",
+              "at": "2026-08-29T11:10:05.000Z"
+            },
+            {
+              "stage": "fetch_source",
+              "status": "succeeded",
+              "at": "2026-08-29T11:10:13.000Z",
+              "duration_ms": 8000
+            },
+            {
+              "stage": "write_raw",
+              "status": "started",
+              "at": "2026-08-29T11:10:13.000Z"
+            },
+            {
+              "stage": "write_raw",
+              "status": "succeeded",
+              "at": "2026-08-29T11:10:15.000Z",
+              "duration_ms": 2000
+            },
+            {
+              "stage": "write_extracted",
+              "status": "started",
+              "at": "2026-08-29T11:10:15.000Z"
+            },
+            {
+              "stage": "write_extracted",
+              "status": "succeeded",
+              "at": "2026-08-29T11:10:17.000Z",
+              "duration_ms": 2000
+            },
+            {
+              "stage": "summarize",
+              "status": "started",
+              "at": "2026-08-29T11:10:17.000Z"
+            },
+            {
+              "stage": "summarize",
+              "status": "failed",
+              "at": "2026-08-29T11:10:37.000Z",
+              "duration_ms": 20000,
+              "error": {
+                "code": "provider_key_invalid",
+                "message": "the provider rejected the key; replace it, then retry",
+                "stage": "summarize",
+                "failed_at": "2026-08-29T11:10:37.000Z",
+                "retryable": false,
+                "http_status": 401,
+                "provider": "anthropic"
+              }
+            }
+          ]
+        }
+      ]
+    },
     "rd_FXMDPAGE01": {
       "id": "rd_FXMDPAGE01",
       "key_prefix": "readings/2026/08/28T083000Z-rd_FXMDPAGE01",
@@ -8893,6 +9124,42 @@
         "tension_count": 0
       },
       {
+        "id": "rd_FXERR00011",
+        "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011",
+        "url": "https://adjacent.example/claude-key-essay",
+        "status": "failed",
+        "created_at": "2026-08-29T11:10:00.000Z",
+        "updated_at": "2026-08-29T11:10:37.000Z",
+        "error": {
+          "code": "provider_key_invalid",
+          "message": "the provider rejected the key; replace it, then retry",
+          "stage": "summarize",
+          "failed_at": "2026-08-29T11:10:37.000Z",
+          "retryable": false,
+          "http_status": 401,
+          "provider": "anthropic"
+        },
+        "last_attempt": {
+          "id": "at_FXERR00011",
+          "trigger": "submit",
+          "status": "failed",
+          "stage": "summarize",
+          "started_at": "2026-08-29T11:10:03.000Z",
+          "finished_at": "2026-08-29T11:10:37.000Z",
+          "error": {
+            "code": "provider_key_invalid",
+            "message": "the provider rejected the key; replace it, then retry",
+            "stage": "summarize",
+            "failed_at": "2026-08-29T11:10:37.000Z",
+            "retryable": false,
+            "http_status": 401,
+            "provider": "anthropic"
+          }
+        },
+        "connection_count": 0,
+        "tension_count": 0
+      },
+      {
         "id": "rd_FXMDPAGE01",
         "key_prefix": "readings/2026/08/28T083000Z-rd_FXMDPAGE01",
         "url": "https://notes.example/slow-reading-week",
@@ -9639,9 +9906,43 @@
             "failed_at": "2026-08-30T19:47:23.000Z"
           }
         }
+      },
+      {
+        "id": "rd_FXERR00011",
+        "key_prefix": "readings/2026/08/29T111000Z-rd_FXERR00011",
+        "url": "https://adjacent.example/claude-key-essay",
+        "status": "failed",
+        "created_at": "2026-08-29T11:10:00.000Z",
+        "updated_at": "2026-08-29T11:10:37.000Z",
+        "error": {
+          "code": "provider_key_invalid",
+          "message": "the provider rejected the key; replace it, then retry",
+          "stage": "summarize",
+          "failed_at": "2026-08-29T11:10:37.000Z",
+          "retryable": false,
+          "http_status": 401,
+          "provider": "anthropic"
+        },
+        "last_attempt": {
+          "id": "at_FXERR00011",
+          "trigger": "submit",
+          "status": "failed",
+          "stage": "summarize",
+          "started_at": "2026-08-29T11:10:03.000Z",
+          "finished_at": "2026-08-29T11:10:37.000Z",
+          "error": {
+            "code": "provider_key_invalid",
+            "message": "the provider rejected the key; replace it, then retry",
+            "stage": "summarize",
+            "failed_at": "2026-08-29T11:10:37.000Z",
+            "retryable": false,
+            "http_status": 401,
+            "provider": "anthropic"
+          }
+        }
       }
     ],
-    "needs_you_total": 12,
+    "needs_you_total": 13,
     "processing": [
       {
         "id": "rd_FXPENDNG01",

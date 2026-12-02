@@ -159,15 +159,21 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
 - **Provider.** `/account/provider` (reading-lite-gh341.8, ADR 0004), linked
   from the account menu, reads `GET /api/auth/provider` and
   `GET /api/auth/provider/usage` in the browser (`src/provider.ts`,
-  `src/api/provider.ts`). The OpenAI key is missing, connected (last four and
-  when it was checked), or invalid; a removal on this visit shows what stays.
-  Connect and replace `POST` the key and remove sends `DELETE`, each with CSRF
-  and the tenant pin; the recent-auth 403 is a fresh sign-in link back to
-  `/account/provider`, and OpenAI's refusal is the field's error. The key lives
-  only in the field and the request body, never browser storage. Effort saves
-  as it changes, and the daily limit may only be lowered, through
-  `POST /api/auth/provider/preferences`; today's charges sit beside it and can
-  be unavailable on their own.
+  `src/api/provider.ts`). Two key cards, OpenAI then the optional Anthropic
+  (gh341.15), are one component (`src/components/ProviderKey.tsx`) over the
+  provider registry (`PROVIDERS`): each key is missing, connected (last four
+  and when it was checked), or invalid, and a removal on this visit shows what
+  stays. Connect and replace `POST` the key and remove sends `DELETE` to that
+  provider's own route (`/api/auth/provider` or `/api/auth/provider/anthropic`),
+  each with CSRF and the tenant pin; the recent-auth 403 is a fresh sign-in
+  link back to `/account/provider`, and the provider's refusal is the field's
+  error. A key lives only in the field and the request body, never browser
+  storage. Under Summaries, "Summaries use" (OpenAI or Anthropic, offered only
+  while the Anthropic key is active) and effort save as they change, and the
+  daily limit may only be lowered, through `POST /api/auth/provider/preferences`;
+  a refused Anthropic choice (`anthropic_key_required`) keeps OpenAI and reads
+  the keys again. Removing the Anthropic key puts summaries back on OpenAI.
+  Today's charges sit beside the limit and can be unavailable on their own.
 - **Desk.** (reading-lite-kl7y.7) Signed in, `/` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
   renders its groups in order, each omitted when empty: Needs you (a rejected
@@ -542,7 +548,7 @@ snapshot's `generated_at`, so the `pending` fixture stays pending and evidence
 is reproducible.
 
 Every route in `e2e/coverage.ts` — the desk signed out and signed in, the
-library, `/save`, the account page, a ready reading, `/threads`, and one thread — runs at 390 px and 1440 px in
+library, `/save`, the account and provider pages, a ready reading, `/threads`, and one thread — runs at 390 px and 1440 px in
 light and dark, as one test per route and project: axe (WCAG 2.2 AA), a layout
 check that no positioned panel escapes the viewport, and the keyboard pass
 (skip link first, a visible focus indicator on every tab stop, no focus trap)
