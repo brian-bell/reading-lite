@@ -95,7 +95,8 @@ ADR 0004 records who pays for every spend operation. `reserve_spend` carries
 `payer`, `tenant` or `operator`, and the guard refuses a reservation without
 one. The operation record keeps it, and a replay that names the other payer
 is an operation conflict. `createPaidFetch` sets `tenant` only when it attaches
-the tenant's own key (`TENANT_PROVIDER_KEYS=1`); hosted calls on deployment
+one of the tenant's own keys (`TENANT_PROVIDER_KEYS=1`), the OpenAI key or the
+Anthropic key, whichever provider the quote names. Hosted calls on deployment
 keys and every operator tool are `operator`. The `OperatorSpend` entrypoint
 accepts only `operator`, so an operator command cannot admit tenant-funded
 work. Every `paid_spend` log line carries the same `payer` field, and
@@ -104,6 +105,11 @@ before the payer was recorded show none until retention discards them.
 
 The payer labels spend; it does not split budgets. Both payers charge the
 same tenant and global daily counters, and admission is the same for both.
+The provider does not split budgets either. A reader who summarizes with
+Anthropic pays for summaries and judgements on their Anthropic key and for
+embeddings on their OpenAI key. Every charge from both keys counts against the
+one tenant cap below and appears in the one usage total. There is no
+per-provider cap.
 
 The tenant cap the guard admits against is the operator default on
 `tenant_limits.daily_spend_microdollars`, lowered by the reader's own

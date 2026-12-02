@@ -172,7 +172,9 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   while the Anthropic key is active) and effort save as they change, and the
   daily limit may only be lowered, through `POST /api/auth/provider/preferences`;
   a refused Anthropic choice (`anthropic_key_required`) keeps OpenAI and reads
-  the keys again. Removing the Anthropic key puts summaries back on OpenAI.
+  the keys again. Anthropic stays chosen when its key is later refused, and the
+  option says saving is paused until the key is replaced or OpenAI is chosen.
+  Removing the Anthropic key puts summaries back on OpenAI.
   Today's charges sit beside the limit and can be unavailable on their own.
 - **Desk.** (reading-lite-kl7y.7) Signed in, `/` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
@@ -510,17 +512,19 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   sample library, linked card by card and as a whole at `/samples`. Signed in,
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
   first unfiltered page has no readings opens the desk on three steps: open
-  the samples, connect a key (the provider page's own key section, embedded),
+  the samples, connect a key (the provider page's OpenAI key section, embedded),
   and save. The save step is an `aria-disabled` button until the key connects,
   then a link to `/save` in the same document. The `/` loader reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
   the page stays empty, including after the key connects. A new visit with a
   key and an empty library is the ordinary desk. The inbox still shows below
   the steps when it holds anything. `/save` keeps an enabled Save. When tenant
-  provider keys are on and the reader has no active key, the empty library
-  offers "Connect a key" and `/save` asks for a key above its form. A save,
-  import, reprocess, or inbox promote the backend refuses with 409
-  `provider_key_required` is the capture refusal `key-required`
+  provider keys are on and the reader lacks an active key the backend needs,
+  the empty library offers "Connect a key" and `/save` asks for a key above
+  its form. Both name the provider whoami's `provider_key_provider` gives:
+  connect the OpenAI key, or replace the Anthropic key or switch summaries to
+  OpenAI. A save, import, reprocess, or inbox promote the backend refuses with
+  409 `provider_key_required` is the capture refusal `key-required`
   (`src/capture-refusal.ts`): one sentence with a link to the provider page
   and no Try again. Connecting a key clears the flag in the cached identity.
   A removal reads identity again, since only the backend knows whether a key

@@ -397,11 +397,25 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 | `AUTH_PREVIOUS_ROOT_SECRET` | optional, previous root during a bounded rotation window |
 | `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Unset until a tenant key is stored. Separate from `AUTH_ROOT_SECRET` |
 | `PROVIDER_KEY_PREVIOUS_SECRET` | optional, previous provider-key root during a bounded rotation window |
-| `OPENAI_API_KEY` | always, embeddings, and the default OpenAI summarizer |
-| `ANTHROPIC_API_KEY` | only when `SUMMARIZER_PROVIDER=anthropic` |
+| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` unset): embeddings, and the default OpenAI summarizer |
+| `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
 | `X_API_BEARER_TOKEN` | only for `x.com` / `twitter.com` status URL imports |
 | `RESEND_API_KEY` | required on staging/production, magic-link auth mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
 | `TURNSTILE_SECRET_KEY` | required to send open-mode magic-link mail on staging/production. Cloudflare siteverify secret (**never** in `[vars]`). Local skip/fail-open when unset; staging/production fail-closed (missing secret, siteverify errors, or `success ≠ true` → no-send `{ok:true}`) |
+
+With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
+paid call carries one of the reader's own keys from
+`tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
+The OpenAI key pays for embeddings. Summaries and both judges use the key of
+the reader's summarization provider: the OpenAI key by default, or the
+Anthropic key when the reader chose Anthropic on `/account/provider`. Keep both
+deployment keys on the Worker through the rollout's observation period,
+because switching `TENANT_PROVIDER_KEYS` off is the rollback and runs on them.
+Both leave the Worker together in step 4 of reading-lite-gh341.13. Operator
+tools (`corpus ingest`, `corpus recover --batch`, `corpus refresh-connections`,
+`corpus refresh-tensions`, `eval summarizer`) read their own `OPENAI_API_KEY`
+and `ANTHROPIC_API_KEY` from the local vars files, so removing the Worker's
+keys does not affect them.
 
 Public widget key `TURNSTILE_SITE_KEY` is a `[vars]` value, not a secret.
 `GET /api/auth/login-options` returns `{ turnstile_site_key }` only when
@@ -421,7 +435,10 @@ weekly relationship-refresh judgements, with Anthropic; local uses OpenAI. Claud
 cannot take, and model/effort pairs that 400 with the thinking setting the
 request sends (Fable 5, Mythos 5, and Mythos Preview with thinking disabled;
 Opus 5 at `xhigh` or `max`; Sonnet 5.5 at `xhigh` or `max`) fail closed before
-any source fetch or upstream spend.
+any source fetch or upstream spend. With `TENANT_PROVIDER_KEYS=1`, neither
+effort var nor `SUMMARIZER_PROVIDER` applies. Each reader's summarization
+provider and effort setting decide instead, on that provider's one fixed
+model, `OPENAI_SUMMARIZATION_MODEL` or `ANTHROPIC_MODEL`.
 
 Optional version vars (`AUTH_ROOT_KEY_VERSION`, `AUTH_PREVIOUS_ROOT_KEY_VERSION`)
 default to `1`. HKDF includes the version, so a secret-only rotation must keep
@@ -434,7 +451,9 @@ records the version that sealed it. Rotate them as
 
 #### Provider key rotation
 
-Tenant provider keys are sealed under `PROVIDER_KEY_SECRET` (ADR 0004). A
+Tenant provider keys are sealed under `PROVIDER_KEY_SECRET` (ADR 0004). Each
+provider's key is its own `tenant_provider_credentials` row, so a reader with
+an OpenAI key and an Anthropic key has two rows under the same secret. A
 rotation moves every stored key onto a new secret without readers noticing:
 
 1. Generate the new secret (`openssl rand -hex 32`) and keep the old one and
@@ -444,9 +463,9 @@ rotation moves every stored key onto a new secret without readers noticing:
    pair, and `PROVIDER_KEY_SECRET` and `PROVIDER_KEY_VERSION` to the new secret
    and the old version plus one. The Worker now seals new connects under the new
    version and still opens rows sealed under the old one.
-3. Replace your own key in settings (the same key is fine). The Worker seals it
-   under the new version, and that row is the command's proof that your local
-   secret matches the Worker's.
+3. Replace one of your own keys in settings, OpenAI or Anthropic (the same key
+   is fine). The Worker seals it under the new version, and that row is the
+   command's proof that your local secret matches the Worker's.
 4. Put the same four values in `.stg.vars` / `.prd.vars` (or the environment)
    and reseal the stored rows:
 
@@ -461,20 +480,22 @@ rotation moves every stored key onto a new secret without readers noticing:
    local secret would reseal every key under a secret the Worker lacks. It then
    reseals one row per transaction under its row lock and exits 0 only when
    every row is on the new version. Credential versions, status, and
-   `updated_at` do not change. Rerunning is safe.
+   `updated_at` do not change. Rerunning is safe. The command reseals every
+   row whatever its provider, so a reader's OpenAI and Anthropic keys both
+   move to the new version.
 5. Once it exits 0, delete `PROVIDER_KEY_PREVIOUS_SECRET` and
    `PROVIDER_KEY_PREVIOUS_VERSION` from the Worker and the local vars file.
 
 The versions must differ: a row records only its version, so equal versions
 give the command nothing to tell rows apart by, and it refuses them.
 
-**Recovery.** A row neither secret opens is listed by tenant and left in place;
-`--execute` then exits 1. Losing the secret that sealed a row makes that key
-unrecoverable. Dispatch fails the reader's attempts with
-`provider_key_undecryptable` until they connect their key again in settings,
-which replaces the row under the current secret. Readings, content, and
-embeddings are unaffected. If the previous secret was removed from the Worker
-too early, restore it with its version and rerun step 4.
+**Recovery.** A row neither secret opens is listed by tenant and provider and
+left in place; `--execute` then exits 1. Losing the secret that sealed a row
+makes that key unrecoverable. Dispatch fails the reader's attempts with
+`provider_key_undecryptable` until they connect that provider's key again in
+settings, which replaces the row under the current secret. Readings, content,
+and embeddings are unaffected. If the previous secret was removed from the
+Worker too early, restore it with its version and rerun step 4.
 
 `founder-bootstrap` cannot read Wrangler secrets. Put the **same**
 `AUTH_ROOT_SECRET` plus `READER_API_TOKEN` (and `FOUNDER_EMAIL` unless you pass

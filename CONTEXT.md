@@ -221,6 +221,34 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
   both readings in one transaction. Reading purge (either side of a pair), the
   account wipe and account teardown remove checkpoints.
 
+## Provider keys
+
+The keys that pay for a reader's processing
+([ADR 0004](docs/decisions/0004-tenant-provider-credentials.md)). They apply
+only with `TENANT_PROVIDER_KEYS=1`. Without it the Worker runs on the
+deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
+`SUMMARIZER_PROVIDER`.
+
+- **Tenant provider key** — one `tenant_provider_credentials` row per
+  `(tenant_id, provider)`, sealed under `PROVIDER_KEY_SECRET`, status `active`
+  or `invalid`. The OpenAI key is required, because embeddings always use it.
+  The Anthropic key is optional. The paid fetch resolves the key for the
+  provider each quote names at every dispatch, and a 401 marks only that
+  provider's row invalid.
+- **Summarization provider** — `user_settings.summarization_provider`,
+  `openai` (the default) or `anthropic`. It picks which provider writes the
+  reader's summaries and runs the relationship and tension judges, on that
+  provider's one fixed model at the reader's effort (`processingConfigFor`).
+  Choosing `anthropic` needs an active Anthropic key, or the preferences route
+  answers `anthropic_key_required`. Removing the Anthropic key puts the choice
+  back on `openai` in the same transaction. An Anthropic key marked invalid
+  leaves the choice alone, so intake refuses with `provider_key_required`
+  naming Anthropic until the reader replaces the key or chooses OpenAI.
+- **Payer** — `tenant` or `operator`, recorded on every spend reservation. It
+  is `tenant` when the paid fetch attaches one of the reader's keys and
+  `operator` otherwise. Neither the payer nor the provider splits the budget,
+  so every charge counts against one tenant cap.
+
 ## Operator surface
 
 - **Reading API client** — the operator tools' one way of speaking to the
