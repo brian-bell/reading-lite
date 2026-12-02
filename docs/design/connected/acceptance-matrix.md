@@ -114,7 +114,7 @@ Each row names the backend signal, what the reader sees, and the actions offered
 | State | Signal | Presentation | Actions |
 | --- | --- | --- | --- |
 | No readings | Empty result, no `q` or `tag` | "No readings yet." | Save a reading |
-| No readings, no key | As no readings, with whoami `needs_provider_key: true` | "No readings yet. Connect your OpenAI key, then save your first reading." | Connect a key; browse samples |
+| No readings, no key | As no readings, with whoami `needs_provider_key: true` | "No readings yet. Connect your OpenAI key, then save your first reading." When whoami `provider_key_provider` is `anthropic`: "No readings yet. Replace your Anthropic key, or switch summaries to OpenAI, then save your first reading." | Connect a key; browse samples |
 | No results | Empty result with filters | "No readings match “q”" and/or "tagged T" | Clear search, clear tag |
 | Offset past end | Empty result, `offset > 0` | As no results, with page number | First page; clear search, clear tag when filtered |
 | Pending or failed row | `status`, `active_attempt`, `last_attempt` | Status badge with text; failed shows the error message | Open reading |
@@ -151,7 +151,7 @@ Each row names the backend signal, what the reader sees, and the actions offered
 | Request rate or quota | 429 `rate_limited` or `quota_exhausted`, `limit`, `reset_at` | Names the limit (request rate, hourly, monthly) and when it resets | Try again after reset |
 | Usage guard unavailable | 429 `usage guard unavailable` | "Limits can't be checked right now." | Try again |
 | Saving unavailable | 503; optional `id` | "Saving is unavailable right now." ("Importing …" for a Markdown import). Includes a link when `id` is present | Try again |
-| Key required | whoami `needs_provider_key: true` before a save; 409 `provider_key_required` from save, import, reprocess, or promote | "Connect your OpenAI key first. Reading Lite summarizes each reading with your own key." Above /save's form before a save; the refusal notice after one | Connect a key (no Try again) |
+| Key required | whoami `needs_provider_key: true` before a save; 409 `provider_key_required` from save, import, reprocess, or promote | "Connect your OpenAI key first. Reading Lite processes each reading with your own provider key." When the provider named is `anthropic`: "Replace your Anthropic key first, or switch summaries to OpenAI. Summaries use Anthropic, which no longer accepts your key." Above /save's form before a save; the refusal notice after one | Connect a key (no Try again) |
 | Markdown too large | Client check of the serialized request against the 128 KB queue limit, before sending; the backend's own 503 is indistinguishable from "Saving unavailable" | Field-level error on the Markdown naming the 128 KB limit; the text stays | Shorten |
 
 ### Failure categories
@@ -203,12 +203,14 @@ them; each key connects, replaces, and removes on its own.
 | --- | --- | --- | --- |
 | No Anthropic key | `anthropic_credential: null` | Optional: "Summarize with Claude Sonnet 5.5 using your own Anthropic key. Embeddings still use your OpenAI key." | Connect Anthropic key |
 | Anthropic key connected | `anthropic_credential.status = active` | Last four and validated time | Replace; Remove |
-| Anthropic key invalid | `anthropic_credential.status = invalid` | "Anthropic rejected this key. Replace it to keep summarizing." When Anthropic is selected, also "Saving is paused until the key is replaced" | Replace; Remove |
+| Anthropic key invalid | `anthropic_credential.status = invalid` | "Anthropic no longer accepts the key ending in …. Replace it to keep summarizing with Anthropic." When Anthropic is selected: "Replace it to keep summarizing. Saving is paused until the key is replaced." The desk's Needs you and provider tile say "Key rejected by Anthropic" while Anthropic is selected | Replace; Remove |
 | Anthropic key rejected on connect | `POST` 400 `invalid_key` or `model_access` | Field error: the key was refused, or it can't use Claude Sonnet 5.5. Nothing was stored | Correct and retry |
-| Anthropic unavailable on connect | `POST` 503 `provider_unavailable` | "Anthropic didn't answer. Your key wasn't saved." | Try again |
-| Removing with Anthropic selected | `DELETE /api/auth/provider/anthropic` 200 | Confirm first: removing the key switches summaries back to OpenAI. After it, the selector shows OpenAI | — |
-| Provider selector | `summarization_provider` | Radio group: OpenAI `gpt-5.6-terra` (default) or Anthropic Claude Sonnet 5.5. States that effort applies to whichever is selected and that the judges follow it | Select |
-| Anthropic not selectable | No `active` Anthropic key | The Anthropic option is disabled with "Connect an Anthropic key first"; a 400 from preferences shows the same text | Connect Anthropic key |
+| Anthropic unavailable on connect | `POST` 503 `provider_unavailable` | "We couldn't reach Anthropic to check your key, so it wasn't saved. Try again in a moment." | Try again |
+| Removing with Anthropic selected | `DELETE /api/auth/provider/anthropic` 200 | Confirm first ("Remove your Anthropic key?"): "New summaries go back to OpenAI, using your OpenAI key." After it, the selector shows OpenAI | — |
+| Removing with OpenAI selected | `DELETE /api/auth/provider/anthropic` 200 | Confirm first: "Summaries already use OpenAI, so nothing else changes." | — |
+| Provider selector | `summarization_provider` | "Summaries use" radio group under Summaries: OpenAI `gpt-5.6-terra` (default) or Anthropic Claude Sonnet 5.5, saved as it is chosen. The section says the choice writes summaries and decides connections and disagreements, and effort names the selected provider | Select |
+| Anthropic not selectable | No `active` Anthropic key | The Anthropic option is disabled with "Connect an Anthropic key first" ("Replace your Anthropic key first" when it is invalid); a 400 `anthropic_key_required` from preferences says "Your choice wasn't saved. Connect an Anthropic key first.", keeps OpenAI, and reads the keys again | Connect Anthropic key |
+| Anthropic selected, key refused | `summarization_provider: anthropic` with `anthropic_credential.status = invalid` | The Anthropic option stays checked and enabled: "Saving is paused until you replace your Anthropic key or choose OpenAI." Choosing OpenAI saves and disables Anthropic until its key is active again | Replace Anthropic key; choose OpenAI |
 | Step-up | 403 recent authentication on connect, replace, or remove | The existing step-up message and link | Sign in again |
 | No OpenAI key | `credential: null` | The OpenAI card's existing state. The Anthropic card stays usable, but saving still needs the OpenAI key, which pays for embeddings | Connect OpenAI key |
 

@@ -72,7 +72,7 @@ bounded refresh rule.
 | --- | --- | --- | --- |
 | New reader | `needs_provider_key` and an empty library | Three-step onboarding replaces the sections | Open samples; connect key; Save (disabled until a key) |
 | Empty, key connected | No rows in any group, no inbox | "Nothing needs you." plus an empty On your desk with its hint | Save a reading; Library |
-| Key rejected | Provider credential `status = invalid` | First row of Needs you | Replace key |
+| Key rejected | Provider credential `status = invalid`: the OpenAI key, or the Anthropic key while it writes summaries | First row of Needs you, "Key rejected by OpenAI" or "Key rejected by Anthropic" | Replace key |
 | Failed reading | `needs_you` row, `status = failed` | The failure category headline | Open reading |
 | Failed reprocess | `needs_you` row, ready with failed reprocess `last_attempt` | "Reprocess failed · {headline}" | Dismiss, or open the reading |
 | Stalled | Pending past the TTL, read as failed (`stale_active_attempt`; `stale_pending` when there is no attempt) | In Needs you: "Processing stopped before finishing." | Open reading |
