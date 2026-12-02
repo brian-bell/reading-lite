@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { providerIdOf, type ProviderId } from "./provider";
 import { messageOf } from "./reading";
 import { dateTimeOn } from "./reading-presentation";
 
@@ -19,11 +20,11 @@ export type CaptureRefusal =
   /** 503: the write could not be queued; `id` is the reading it got as far as. */
   | { kind: "unavailable"; id?: string }
   /**
-   * 409 `provider_key_required`: readings run on the reader's own key and
-   * they have none active (reading-lite-gh341.11). Nothing was written, and
-   * asking again gets the same answer until they connect one.
+   * 409 `provider_key_required`: readings run on the reader's own keys and
+   * the one named is not active (reading-lite-gh341.11, gh341.15.6). Nothing
+   * was written, and asking again gets the same answer until they fix it.
    */
-  | { kind: "key-required" };
+  | { kind: "key-required"; provider: ProviderId };
 
 /**
  * The 429 quota body (src/router.ts `quotaHttp`). `limit` is the window the
@@ -69,13 +70,15 @@ export const ACTIVE_ATTEMPT = "reading already has an active attempt";
 /** The `code` src/router.ts's `toHttp` gives an intake `provider_key_required`. */
 const KEY_REQUIRED_CODE = "provider_key_required";
 
-const CodedSchema = z.looseObject({ code: z.string() });
+const CodedSchema = z.looseObject({ code: z.string(), provider: z.unknown().optional() });
 
 /** The refusal a 429, a 503, or a key-required 409 is, or undefined for any answer that is not one. */
 export function captureRefusalOf(status: number, body: unknown): CaptureRefusal | undefined {
   if (status === 409) {
     const coded = CodedSchema.safeParse(body);
-    return coded.success && coded.data.code === KEY_REQUIRED_CODE ? { kind: "key-required" } : undefined;
+    return coded.success && coded.data.code === KEY_REQUIRED_CODE
+      ? { kind: "key-required", provider: providerIdOf(coded.data.provider) }
+      : undefined;
   }
   if (status === 429) {
     if (messageOf(body) === GUARD_UNAVAILABLE) return { kind: "guard-unavailable" };
@@ -120,9 +123,19 @@ export function captureRefusalSentence(refusal: CaptureRefusal, unavailable: str
     case "unavailable":
       return unavailable;
     case "key-required":
-      return KEY_REQUIRED_SENTENCE;
+      return keyRequiredSentence(refusal.provider);
   }
 }
 
-/** What a key-required refusal says, and what /save says before the reader has tried. */
-export const KEY_REQUIRED_SENTENCE = "Connect your OpenAI key first. Reading Lite summarizes each reading with your own key.";
+/**
+ * What a key-required refusal says, and what /save says before the reader
+ * has tried, naming the key the backend waits for. It waits for the Anthropic
+ * key only while Anthropic summarizes and that key is refused (choosing
+ * Anthropic needs an active key, and removing the key chooses OpenAI), so
+ * switching summaries to OpenAI is a way on as well.
+ */
+export function keyRequiredSentence(provider: ProviderId): string {
+  return provider === "anthropic"
+    ? "Replace your Anthropic key first, or switch summaries to OpenAI. Summaries use Anthropic, which no longer accepts your key."
+    : "Connect your OpenAI key first. Reading Lite processes each reading with your own provider key.";
+}

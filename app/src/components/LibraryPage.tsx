@@ -12,6 +12,7 @@ import {
 } from "react";
 import { NetworkError } from "../api/errors";
 import { needsProviderKey, whoamiQueryKey, type Identity } from "../identity";
+import { providerIdOf, type ProviderId } from "../provider";
 import { whoamiQueryOptions } from "../identity-query";
 import type { LibraryResult, LibraryRow } from "../library";
 import { libraryBadge } from "../library-card";
@@ -448,7 +449,7 @@ function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibraryS
   if (empty.kind === "no-readings" && needsProviderKey(identity)) {
     return (
       <div className="library-message">
-        <p className="auth-lede">{NO_READINGS_NO_KEY}</p>
+        <p className="auth-lede">{noReadingsNoKey(providerIdOf(identity?.provider_key_provider))}</p>
         <div className="form-actions">
           <ConnectKeyLink primary />
           <Link to="/samples" className="button">
@@ -479,7 +480,12 @@ function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibraryS
   );
 }
 
-const NO_READINGS_NO_KEY = "No readings yet. Connect your OpenAI key, then save your first reading.";
+/** An empty library for a reader the backend refuses saves to, naming the key it waits for. */
+function noReadingsNoKey(provider: ProviderId): string {
+  return provider === "anthropic"
+    ? "No readings yet. Replace your Anthropic key, or switch summaries to OpenAI, then save your first reading."
+    : "No readings yet. Connect your OpenAI key, then save your first reading.";
+}
 
 /** A tag as the backend compares it (src/modules/stores/list-index.ts): trimmed, case-insensitive. */
 function normalizeTag(tag: string): string {
