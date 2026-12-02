@@ -5,10 +5,12 @@ import {
   preferencesSaveFromResponse,
   providerFromResponse,
   usageFromResponse,
+  PROVIDERS,
   type KeyConnectOutcome,
   type KeyRemoveOutcome,
   type PreferencesBody,
   type PreferencesSaveOutcome,
+  type ProviderId,
   type ProviderResult,
   type ProviderUsageResult,
 } from "../provider";
@@ -21,7 +23,8 @@ import { EXPECTED_TENANT_HEADER } from "./readings";
 // routes are session-only, so a bearer token gets 403, and a mismatched pin
 // answers 412. Writes send the CSRF token, and a write's plain 403 is read
 // twice for the same reason a session revoke's is: CSRF is checked before the
-// tenant pin. The key travels only in the connect request's body.
+// tenant pin. A key travels only in its connect request's body, to its own
+// provider's route (PROVIDERS): the backend checks it with that provider.
 
 function pin(expectedTenant: string | undefined): Record<string, string> {
   return expectedTenant === undefined ? {} : { [EXPECTED_TENANT_HEADER]: expectedTenant };
@@ -45,10 +48,11 @@ export async function fetchProviderUsage(
 
 export async function connectProviderKey(
   queryClient: QueryClient,
+  provider: ProviderId,
   apiKey: string,
   expectedTenant: string | undefined,
 ): Promise<KeyConnectOutcome> {
-  const response = await apiFetch(queryClient, "/api/auth/provider", {
+  const response = await apiFetch(queryClient, PROVIDERS[provider].keyPath, {
     method: "POST",
     headers: { "content-type": "application/json", ...pin(expectedTenant) },
     body: JSON.stringify({ api_key: apiKey }),
@@ -59,9 +63,10 @@ export async function connectProviderKey(
 
 export async function removeProviderKey(
   queryClient: QueryClient,
+  provider: ProviderId,
   expectedTenant: string | undefined,
 ): Promise<KeyRemoveOutcome> {
-  const response = await apiFetch(queryClient, "/api/auth/provider", {
+  const response = await apiFetch(queryClient, PROVIDERS[provider].keyPath, {
     method: "DELETE",
     headers: pin(expectedTenant),
   });

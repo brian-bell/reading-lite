@@ -1,3 +1,4 @@
+import { PROVIDERS, providerIdOf, type ProviderId } from "./provider";
 import type { ProcessingStage, ReadingError } from "./reading";
 
 // Failure categories (acceptance matrix, Failure categories). Failed manifests
@@ -49,7 +50,10 @@ interface Copy {
   settings?: string;
 }
 
-const COPY: Record<Exclude<FailureCategory, "unknown">, Copy> = {
+/** The categories whose fix is in the reader's own provider account, named by `error.provider`. */
+type AccountCategory = "key-missing" | "key-invalid" | "model-access" | "billing";
+
+const COPY: Record<Exclude<FailureCategory, AccountCategory | "unknown">, Copy> = {
   "source-unreachable": { headline: "The page couldn't be fetched." },
   "source-incomplete": { headline: "The page didn't contain the full article." },
   "provider-limit": {
@@ -57,26 +61,6 @@ const COPY: Record<Exclude<FailureCategory, "unknown">, Copy> = {
     next: "Wait a few minutes, then retry.",
   },
   "provider-error": { headline: "The AI provider returned an error." },
-  "key-missing": {
-    headline: "No OpenAI key is connected.",
-    next: "Connect your key, then retry.",
-    settings: "Connect key",
-  },
-  "key-invalid": {
-    headline: "Your OpenAI key needs replacing.",
-    next: "Replace your key, then retry.",
-    settings: "Replace key",
-  },
-  "model-access": {
-    headline: "Your OpenAI key can't use the models Reading Lite needs.",
-    next: "Allow them for the key's project in OpenAI, or connect another key, then retry.",
-    settings: "Provider settings",
-  },
-  billing: {
-    headline: "Your OpenAI account is out of credit.",
-    next: "Add credit in OpenAI's billing settings, then retry.",
-    settings: "Provider settings",
-  },
   "hosting-limit": {
     headline: "Reading Lite's processing limit was reached.",
     next: "Retry once the limit resets.",
@@ -84,12 +68,64 @@ const COPY: Record<Exclude<FailureCategory, "unknown">, Copy> = {
   stopped: { headline: "Processing stopped before finishing." },
 };
 
+/**
+ * The account categories in each provider's words. A failure that names no
+ * provider (a manifest written before the backend recorded it) is OpenAI's,
+ * the only reader key there was.
+ */
+const ACCOUNT_COPY: Record<ProviderId, Record<AccountCategory, Copy>> = {
+  openai: {
+    "key-missing": {
+      headline: "No OpenAI key is connected.",
+      next: "Connect your key, then retry.",
+      settings: "Connect key",
+    },
+    "key-invalid": {
+      headline: "Your OpenAI key needs replacing.",
+      next: "Replace your key, then retry.",
+      settings: "Replace key",
+    },
+    "model-access": {
+      headline: "Your OpenAI key can't use the models Reading Lite needs.",
+      next: "Allow them for the key's project in OpenAI, or connect another key, then retry.",
+      settings: "Provider settings",
+    },
+    billing: {
+      headline: "Your OpenAI account is out of credit.",
+      next: "Add credit in OpenAI's billing settings, then retry.",
+      settings: "Provider settings",
+    },
+  },
+  anthropic: {
+    "key-missing": {
+      headline: "No Anthropic key is connected.",
+      next: "Connect your key, then retry.",
+      settings: "Connect key",
+    },
+    "key-invalid": {
+      headline: "Your Anthropic key needs replacing.",
+      next: "Replace your key, then retry.",
+      settings: "Replace key",
+    },
+    "model-access": {
+      headline: `Your Anthropic key can't use ${PROVIDERS.anthropic.model}.`,
+      next: "Check the key's access in Anthropic, or connect another key, then retry.",
+      settings: "Provider settings",
+    },
+    billing: {
+      headline: "Your Anthropic account is out of credit.",
+      next: "Add credit in Anthropic's billing settings, then retry.",
+      settings: "Provider settings",
+    },
+  },
+};
+
 // The provider-account codes (ADR 0004, Queued work and provider errors). The
 // backend fails the attempt with these at once, never retrying, because only
 // the reader can fix them: their messages are its own fixed recovery sentences,
 // which `next` replaces. `provider_key_undecryptable` is the stored key failing
 // to open; saving it again is the reader's way on, as for a rejected one.
-const ACCOUNT_CODES: ReadonlyMap<string, FailureCategory> = new Map<string, FailureCategory>([
+const ACCOUNT_CODES: ReadonlyMap<string, AccountCategory> = new Map<string, AccountCategory>([
   ["provider_key_required", "key-missing"],
   ["provider_key_invalid", "key-invalid"],
   ["provider_key_undecryptable", "key-invalid"],
@@ -158,16 +194,28 @@ export function categorize(error: ReadingError): Failure {
   if (category === "unknown") {
     return { category, headline: message, message, ...stageOf(error) };
   }
-  const { headline, next, settings } = COPY[category];
+  const account = isAccountCategory(category);
+  const { headline, next, settings } = account ? ACCOUNT_COPY[providerIdOf(error.provider)][category] : COPY[category];
   return {
     category,
     headline,
     message,
-    ...(ACCOUNT_CODES.has(error.code) ? {} : { detail: message }),
+    ...(account ? {} : { detail: message }),
     ...(next === undefined ? {} : { next }),
     ...(settings === undefined ? {} : { settings }),
     ...stageOf(error),
   };
+}
+
+const ACCOUNT_CATEGORIES: ReadonlySet<FailureCategory> = new Set<AccountCategory>([
+  "key-missing",
+  "key-invalid",
+  "model-access",
+  "billing",
+]);
+
+function isAccountCategory(category: FailureCategory): category is AccountCategory {
+  return ACCOUNT_CATEGORIES.has(category);
 }
 
 function stageOf(error: ReadingError): { stage?: string } {

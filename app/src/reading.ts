@@ -75,6 +75,8 @@ export const ReadingErrorSchema = z.looseObject({
   retryable: absent(z.boolean()),
   /** The upstream response's HTTP status, when the backend's error class kept one. */
   http_status: absent(z.number()),
+  /** Whose key or account a provider-account failure is about; open like `stage`. */
+  provider: absent(z.string()),
 });
 export type ReadingError = Declared<z.output<typeof ReadingErrorSchema>>;
 

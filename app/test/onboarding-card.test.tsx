@@ -17,6 +17,8 @@ import { deskModeOf } from "../src/onboarding";
 import { providerQueryKey, type ProviderSettings } from "../src/provider";
 
 const LIMITS = {
+  anthropic_credential: null,
+  summarization_provider: "openai" as const,
   effort: "high" as const,
   daily_spend_cap_microdollars: null,
   effective_daily_spend_microdollars: 2_000_000,

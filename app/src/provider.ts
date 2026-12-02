@@ -4,7 +4,8 @@ import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
 // Provider settings from /api/auth/provider (reading-lite-gh341.8; ADR 0004):
-// the reader's own OpenAI key, shown masked, the summary effort, and the daily
+// the reader's own OpenAI key and optional Anthropic key (gh341.15), each
+// shown masked, which provider summarizes, the summary effort, and the daily
 // spending cap, with today's charges from /api/auth/provider/usage. Fetched in
 // the browser only, like the rest of the account pages (ADR 0003). The
 // projections mirror ProviderSettingsResponseSchema and
@@ -15,6 +16,32 @@ import { actingTenantOf, messageOf } from "./reading";
 export const EffortSchema = z.enum(["low", "medium", "high"]);
 export type Effort = z.infer<typeof EffortSchema>;
 
+export const ProviderIdSchema = z.enum(["openai", "anthropic"]);
+export type ProviderId = z.infer<typeof ProviderIdSchema>;
+
+export interface ProviderFacts {
+  name: string;
+  /** The one model each provider summarizes with, as readers know it. */
+  model: string;
+  /** Where its key is connected (POST), replaced (POST), and removed (DELETE). */
+  keyPath: string;
+}
+
+/**
+ * The models mirror the backend's fixed ones (OPENAI_SUMMARIZATION_MODEL and
+ * ANTHROPIC_MODEL in wrangler.toml; ADR 0004, one model per provider). The
+ * settings response does not name them, so a model change edits this table.
+ */
+export const PROVIDERS: Record<ProviderId, ProviderFacts> = {
+  openai: { name: "OpenAI", model: "gpt-5.6-terra", keyPath: "/api/auth/provider" },
+  anthropic: { name: "Anthropic", model: "Claude Sonnet 5.5", keyPath: "/api/auth/provider/anthropic" },
+};
+
+/** A provider the backend named, read as OpenAI when it named none (an older backend). */
+export function providerIdOf(value: unknown): ProviderId {
+  return value === "anthropic" ? "anthropic" : "openai";
+}
+
 const CredentialSchema = z.looseObject({
   provider: z.string().min(1),
   last_four: z.string(),
@@ -22,7 +49,7 @@ const CredentialSchema = z.looseObject({
   validated_at_ms: z.number().nullable(),
 });
 
-interface ProviderCredential {
+export interface ProviderCredential {
   provider: string;
   last_four: string;
   status: "active" | "invalid";
@@ -33,8 +60,9 @@ const Microdollars = z.number().int().positive();
 
 export const ProviderSettingsSchema = z.looseObject({
   credential: CredentialSchema.nullable(),
-  anthropic_credential: CredentialSchema.nullable().optional(),
-  summarization_provider: z.enum(["openai", "anthropic"]).optional(),
+  // Absent from an older backend's body, which had no Anthropic key.
+  anthropic_credential: CredentialSchema.nullable().default(null),
+  summarization_provider: ProviderIdSchema.default("openai"),
   effort: EffortSchema,
   daily_spend_cap_microdollars: Microdollars.nullable(),
   effective_daily_spend_microdollars: Microdollars,
@@ -42,9 +70,11 @@ export const ProviderSettingsSchema = z.looseObject({
 });
 /** The fields this app reads; the schema lets the rest pass through. */
 export interface ProviderSettings {
+  /** The OpenAI key, which every reading needs: embeddings always use it. */
   credential: ProviderCredential | null;
-  anthropic_credential?: ProviderCredential | null;
-  summarization_provider?: "openai" | "anthropic";
+  anthropic_credential: ProviderCredential | null;
+  /** Who writes summaries and judges connections and tensions. */
+  summarization_provider: ProviderId;
   effort: Effort;
   /** The reader's own cap, or null when they have not lowered it. */
   daily_spend_cap_microdollars: number | null;
@@ -105,14 +135,14 @@ export function usageFromResponse(status: number, body: unknown): ProviderUsageR
 
 const RECENT_AUTH_REQUIRED = "recent authentication required";
 
-/** Why OpenAI's check refused a key (ProviderKeyRejection in the control plane). */
+/** Why the provider's check refused a key (ProviderKeyRejection in the control plane). */
 export type KeyRejection = "invalid_key" | "model_access";
 
 /**
- * What POST /api/auth/provider answered. The backend checks the key with
- * OpenAI before storing it: `rejected` is OpenAI refusing it, and
- * `provider-unavailable` is OpenAI not answering, so nothing was stored
- * either way. `invalid` is a body the backend refused before asking. A 403
+ * What a key's POST answered, for either provider's route. The backend checks
+ * the key with its provider before storing it: `rejected` is the provider
+ * refusing it, and `provider-unavailable` is the provider not answering, so
+ * nothing was stored either way. `invalid` is a body the backend refused before asking. A 403
  * that names recent authentication is `step-up`; any other 403 or a 412
  * refuses the account. A 401 and anything else throw.
  */
@@ -134,7 +164,7 @@ export function keyConnectFromResponse(status: number, body: unknown): KeyConnec
   return refusalOf(status, body) ?? throwFailure(status, body, "failed to connect the key");
 }
 
-/** What DELETE /api/auth/provider answered: the settings with no key, or a refusal. */
+/** What a key's DELETE answered: the settings without that key, or a refusal. */
 export type KeyRemoveOutcome = { kind: "saved"; settings: ProviderSettings } | { kind: "step-up" } | AccountRefusal;
 
 export function keyRemoveFromResponse(status: number, body: unknown): KeyRemoveOutcome {
@@ -144,34 +174,43 @@ export function keyRemoveFromResponse(status: number, body: unknown): KeyRemoveO
 
 /**
  * POST /api/auth/provider/preferences (PostProviderPreferencesBodySchema):
- * either field, or both. A null cap puts the hosting limit back.
+ * any of the fields. A null cap puts the hosting limit back.
  */
 export interface PreferencesBody {
   effort?: Effort;
   daily_spend_cap_microdollars?: number | null;
+  summarization_provider?: ProviderId;
 }
 
 /**
  * What the preferences save answered. `cap-above` is a cap over the hosting
- * limit, which may have been lowered since the page loaded. The route needs
- * no recent sign-in, so every 403 refuses the account.
+ * limit, which may have been lowered since the page loaded;
+ * `anthropic-key-required` is choosing Anthropic without an active Anthropic
+ * key, which may have been removed or refused since. The route needs no
+ * recent sign-in, so every 403 refuses the account.
  */
 export type PreferencesSaveOutcome =
   | { kind: "saved"; settings: ProviderSettings }
   | { kind: "cap-above" }
+  | { kind: "anthropic-key-required" }
   | { kind: "invalid" }
   | AccountRefusal;
 
+const PREFERENCE_REFUSALS: Readonly<Record<string, PreferencesSaveOutcome>> = {
+  cap_above_operator_default: { kind: "cap-above" },
+  anthropic_key_required: { kind: "anthropic-key-required" },
+};
+
 export function preferencesSaveFromResponse(status: number, body: unknown): PreferencesSaveOutcome {
   if (status === 200) return { kind: "saved", settings: parsedSettings(body) };
-  if (status === 400) return codeOf(body) === "cap_above_operator_default" ? { kind: "cap-above" } : { kind: "invalid" };
+  if (status === 400) return PREFERENCE_REFUSALS[codeOf(body) ?? ""] ?? { kind: "invalid" };
   if (status === 403) return { kind: "forbidden" };
   if (status === 412) return { kind: "account-changed", actingTenant: actingTenantOf(body) };
   throw new ApiError(status, messageOf(body) ?? "failed to save provider preferences");
 }
 
 /**
- * The key's state as the page names it. The backend has no removed state:
+ * A key's state as the page names it. The backend has no removed state:
  * a removed key is no key. `removed` is a removal made on this visit, so the
  * page can say what removing it changed.
  */
@@ -181,11 +220,43 @@ export type KeyState =
   | { kind: "connected"; lastFour: string; validatedAtMs: number | null }
   | { kind: "invalid"; lastFour: string };
 
-export function keyStateOf(settings: ProviderSettings, removedHere: boolean): KeyState {
-  const credential = settings.credential;
+export function credentialOf(settings: ProviderSettings, provider: ProviderId): ProviderCredential | null {
+  return provider === "openai" ? settings.credential : settings.anthropic_credential;
+}
+
+export function keyStateOf(settings: ProviderSettings, provider: ProviderId, removedHere: boolean): KeyState {
+  const credential = credentialOf(settings, provider);
   if (credential === null) return removedHere ? { kind: "removed" } : { kind: "missing" };
   if (credential.status === "invalid") return { kind: "invalid", lastFour: credential.last_four };
   return { kind: "connected", lastFour: credential.last_four, validatedAtMs: credential.validated_at_ms };
+}
+
+/**
+ * The key a save waits for, by the backend's rule (providerKeyNeeded in
+ * src/control-plane/tenant-provider-keys.ts): the OpenAI key first, since
+ * embeddings always need it, then the Anthropic key while Anthropic
+ * summarizes. Null when nothing is missing. It applies only while the
+ * backend requires reader keys, which whoami's `needs_provider_key` says.
+ */
+export function keyGateOf(settings: ProviderSettings): ProviderId | null {
+  if (settings.credential?.status !== "active") return "openai";
+  if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status !== "active") {
+    return "anthropic";
+  }
+  return null;
+}
+
+/**
+ * The key the backend refuses work for and the reader has to replace: the
+ * OpenAI key, or the Anthropic key while Anthropic summarizes. A refused
+ * Anthropic key that summarizes nothing pauses nothing.
+ */
+export function rejectedKeyOf(settings: ProviderSettings): ProviderId | null {
+  if (settings.credential?.status === "invalid") return "openai";
+  if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status === "invalid") {
+    return "anthropic";
+  }
+  return null;
 }
 
 /** The backend's key bounds (PostProviderKeyBodySchema): 4 to 256 characters, no whitespace. */

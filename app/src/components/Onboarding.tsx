@@ -7,7 +7,7 @@ import { keyStepOf, type KeyPresence, type KeyStep } from "../onboarding";
 import type { ProviderSettings } from "../provider";
 import { providerQueryOptions } from "../provider-query";
 import { Icon } from "./Icon";
-import { KEY_CONNECTED_SENTENCE, ProviderKeySection } from "./ProviderKey";
+import { KEY_CONNECTED_SENTENCE, KeyTerms, ProviderKeySection } from "./ProviderKey";
 import { InlineNotice, LoadingRegion } from "./ReadingStates";
 
 export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: Identity }) {
@@ -82,6 +82,13 @@ function keyPresenceOf(view: AccountView<ProviderSettings>): KeyPresence {
 function KeyStepForm({ view, onRetry }: { view: AccountView<ProviderSettings>; onRetry: () => void }) {
   if (view.kind === "loading") return <LoadingRegion className="desk-tile-meta" />;
   const settings = settingsOf(view);
-  if (settings) return <ProviderKeySection settings={settings} next={null} />;
+  if (settings) {
+    return (
+      <>
+        <ProviderKeySection provider="openai" settings={settings} next={null} />
+        <KeyTerms />
+      </>
+    );
+  }
   return <InlineNotice message="Provider settings aren't available right now." onAction={onRetry} />;
 }

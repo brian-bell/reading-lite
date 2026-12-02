@@ -36,7 +36,15 @@ import {
   type DeskMode,
   type KeyStep,
 } from "../onboarding";
-import { formatUsd, keyStateOf, type ProviderSettings, type ProviderUsage } from "../provider";
+import {
+  formatUsd,
+  keyStateOf,
+  PROVIDERS,
+  rejectedKeyOf,
+  type ProviderId,
+  type ProviderSettings,
+  type ProviderUsage,
+} from "../provider";
 import { providerQueryOptions, providerUsageQueryOptions } from "../provider-query";
 import { expectedLayoutOf } from "../reading";
 import { dateOn, hostnameOf } from "../reading-presentation";
@@ -194,10 +202,10 @@ function DeskSections({ desk, visit, identity }: { desk: DeskRead; visit: VisitA
   const usage = useQuery(providerUsageQueryOptions(queryClient, identity));
   const inbox = useDeskInbox(identity);
   const settings = provider.data?.state === "ready" ? provider.data.value : undefined;
-  const keyRejected = settings?.credential?.status === "invalid";
+  const rejected = settings ? rejectedKeyOf(settings) : null;
   const now = visit.next.latest;
   const needsYou = useNeedsYou(desk, now);
-  const needsYouCount = needsYou.total + (keyRejected ? 1 : 0);
+  const needsYouCount = needsYou.total + (rejected !== null ? 1 : 0);
   const quiet = deskQuietOf(
     {
       needsYou: needsYouCount,
@@ -212,8 +220,11 @@ function DeskSections({ desk, visit, identity }: { desk: DeskRead; visit: VisitA
     <>
       {needsYouCount > 0 ? (
         <DeskSection title="Needs you" count={needsYouCount} tone="danger">
-          {keyRejected ? (
-            <DeskRow title="Key rejected by OpenAI" note="Processing is paused until you replace it.">
+          {rejected !== null ? (
+            <DeskRow
+              title={`Key rejected by ${PROVIDERS[rejected].name}`}
+              note="Processing is paused until you replace it."
+            >
               <Link to="/account/provider" className="button">
                 Replace key
               </Link>
@@ -533,6 +544,22 @@ function DeskSlots({ filled }: { filled: number }) {
   );
 }
 
+type TileKey =
+  | { kind: "missing" }
+  | { kind: "rejected"; provider: ProviderId }
+  | { kind: "connected"; lastFour: string };
+
+/**
+ * The keys as one state: a refused key that pauses processing, whichever
+ * provider's (rejectedKeyOf), then the OpenAI key every reading needs.
+ */
+function tileKeyOf(settings: ProviderSettings): TileKey {
+  const rejected = rejectedKeyOf(settings);
+  if (rejected !== null) return { kind: "rejected", provider: rejected };
+  const openAi = keyStateOf(settings, "openai", false);
+  return openAi.kind === "connected" ? { kind: "connected", lastFour: openAi.lastFour } : { kind: "missing" };
+}
+
 /** The provider at a glance: the key's state, and today's spend against the limit when connected. */
 function ProviderTile({
   settings,
@@ -557,8 +584,8 @@ function ProviderTile({
       </section>
     );
   }
-  const key = keyStateOf(settings, false);
-  const tone = key.kind === "connected" ? "positive" : key.kind === "invalid" ? "danger" : "muted";
+  const key = tileKeyOf(settings);
+  const tone = key.kind === "connected" ? "positive" : key.kind === "rejected" ? "danger" : "muted";
   const spent =
     usage && usage.effective_daily_spend_microdollars > 0
       ? Math.min(100, (usage.charged_microdollars / usage.effective_daily_spend_microdollars) * 100)
@@ -568,7 +595,11 @@ function ProviderTile({
       <h2 className="desk-tile-eyebrow">Provider</h2>
       <p className="desk-tile-title">
         <span className={`status-dot status-dot-${tone}`} aria-hidden="true" />
-        {key.kind === "connected" ? "Connected" : key.kind === "invalid" ? "Key rejected by OpenAI" : "No key connected"}
+        {key.kind === "connected"
+          ? "Connected"
+          : key.kind === "rejected"
+            ? `Key rejected by ${PROVIDERS[key.provider].name}`
+            : "No key connected"}
         {key.kind === "connected" ? <span className="desk-tile-title-meta">OpenAI key ending {key.lastFour}</span> : null}
       </p>
       {key.kind === "connected" ? (
@@ -583,7 +614,7 @@ function ProviderTile({
             </p>
           </>
         ) : null
-      ) : key.kind === "invalid" ? (
+      ) : key.kind === "rejected" ? (
         <p className="desk-tile-meta">
           Replace the key to resume processing. Requests already sent may still finish and be charged.
         </p>
@@ -592,7 +623,7 @@ function ProviderTile({
       )}
       <div className="desk-tile-actions">
         <Link to="/account/provider" className="button">
-          {key.kind === "connected" ? "Settings" : key.kind === "invalid" ? "Replace key" : "Connect a key"}
+          {key.kind === "connected" ? "Settings" : key.kind === "rejected" ? "Replace key" : "Connect a key"}
         </Link>
       </div>
     </section>
