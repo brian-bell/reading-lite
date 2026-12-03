@@ -18,6 +18,11 @@ import { sqlFromConnectionString, type Sql } from "../../src/modules/db/sql";
 import { neonConfig } from "@neondatabase/serverless";
 import pg from "pg";
 import { deployWorkerCommand, type DeployWorkerDeps } from "../../scripts/ops-lib/commands/deploy-worker";
+import {
+  deploySecretRequirement,
+  inspectWorkerSecrets,
+  type DeploySecretTarget,
+} from "../../scripts/ops-lib/deploy-secrets-preflight";
 import type { CommandIo } from "../../scripts/ops-lib/contract";
 import { defaultRegistry } from "../../scripts/ops-lib/registry";
 import type { MigrationFile } from "../../scripts/pg-lib/migrate";
@@ -117,6 +122,12 @@ describe("ops deploy worker", () => {
       io: { stdout: () => {}, stderr: (text) => err.push(text) },
       runWrangler,
       validateTenantActivation: vi.fn(async () => ({ ok: true, message: "already enabled" })),
+      readDeploySecrets: vi.fn(async () => ({
+        ...deploySecretRequirement({ TENANT_PROVIDER_KEYS: "0", SUMMARIZER_PROVIDER: "anthropic" }),
+        worker: "reading-lite",
+        accountId: "account",
+      })),
+      checkDeploySecrets: vi.fn(async () => ({ ok: true, message: "reading-lite holds every required secret" })),
       checkHyperdriveBinding: vi.fn(() => ({ ok: true, bound: false }) as const),
       env: options.env ?? { PRODUCTION_DATABASE_URL: "postgres://production", STAGING_DATABASE_URL: "postgres://staging" },
       readMigrations: () => (options.drift ? [] : [pending]),
@@ -163,6 +174,55 @@ describe("ops deploy worker", () => {
       expect(connect, name).not.toHaveBeenCalled();
       expect(runWrangler, name).not.toHaveBeenCalled();
     }
+  });
+
+  // reading-lite-gh341.13 step 1: with TENANT_PROVIDER_KEYS=1 a Worker without
+  // PROVIDER_KEY_SECRET cannot open any reader's key, so the deploy must
+  // refuse it; with the switch off, the deployment keys are what it needs.
+  it("refuses before migrations when the Worker lacks a secret its TENANT_PROVIDER_KEYS setting requires", async () => {
+    const STAGING = ["--env", "staging", "--execute", "--database-url-env", "STAGING_DATABASE_URL"];
+    const cases = [
+      ["switch on, no PROVIDER_KEY_SECRET", "1", ["AUTH_ROOT_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"], "missing PROVIDER_KEY_SECRET"],
+      ["switch off, no deployment keys", "0", ["AUTH_ROOT_SECRET", "PROVIDER_KEY_SECRET"], "missing OPENAI_API_KEY, ANTHROPIC_API_KEY"],
+      ["secret list unreadable", "1", null, "could not read reading-lite-staging's secret names"],
+    ] as const;
+    for (const [label, switchValue, held, message] of cases) {
+      const { built, err, runWrangler, connect } = deps();
+      const target: DeploySecretTarget = {
+        ...deploySecretRequirement({ TENANT_PROVIDER_KEYS: switchValue, SUMMARIZER_PROVIDER: "anthropic" }),
+        worker: "reading-lite-staging",
+        accountId: "account",
+      };
+      built.readDeploySecrets = vi.fn(async () => target);
+      built.checkDeploySecrets = (t) =>
+        inspectWorkerSecrets(t, async () => {
+          if (!held) throw new Error("Cloudflare activation inspection HTTP 403");
+          return held.map((name) => ({ name, type: "secret_text" }));
+        });
+      expect(await deployWorkerCommand.run(STAGING, built), label).toBe(2);
+      expect(err.join("\n"), label).toContain(message);
+      expect(connect, label).not.toHaveBeenCalled();
+      expect(runWrangler, label).not.toHaveBeenCalled();
+    }
+  });
+
+  it("deploys with the switch on once PROVIDER_KEY_SECRET is held, and says when the rollback keys are gone", async () => {
+    const { built, err, order } = deps({ env: { STAGING_DATABASE_URL: "postgres://staging" } });
+    built.readDeploySecrets = vi.fn(async () => ({
+      ...deploySecretRequirement({ TENANT_PROVIDER_KEYS: "1", SUMMARIZER_PROVIDER: "anthropic" }),
+      worker: "reading-lite-staging",
+      accountId: "account",
+    }));
+    built.checkDeploySecrets = (t) =>
+      inspectWorkerSecrets(t, async () => [
+        { name: "AUTH_ROOT_SECRET", type: "secret_text" },
+        { name: "PROVIDER_KEY_SECRET", type: "secret_text" },
+      ]);
+    expect(await deployWorkerCommand.run(["--env", "staging", "--execute", "--database-url-env", "STAGING_DATABASE_URL"], built)).toBe(0);
+    expect(order).toEqual(["migrations", "wrangler"]);
+    expect(err.join("\n")).toContain(
+      "rollback unavailable, switching TENANT_PROVIDER_KEYS off would need OPENAI_API_KEY, ANTHROPIC_API_KEY",
+    );
   });
 
   it("blocks on unfinished wipes or either wipe-queue backlog, and fails closed on an unreadable count", async () => {

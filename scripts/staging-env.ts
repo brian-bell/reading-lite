@@ -284,6 +284,9 @@ export function buildSecretCommands(
   const names = [
     "READER_API_TOKEN",
     "AUTH_ROOT_SECRET",
+    // Staging runs TENANT_PROVIDER_KEYS=1; the deployment keys after it are
+    // the rollback.
+    "PROVIDER_KEY_SECRET",
     "OPENAI_API_KEY",
     ...(provider === "anthropic" ? ["ANTHROPIC_API_KEY"] : []),
     "X_API_BEARER_TOKEN",

@@ -35,9 +35,11 @@
 #   `npx wrangler queues create reading-lite-staging-refresh`
 #   `npx wrangler queues create reading-lite-staging-refresh-dlq`
 #   `wrangler secret put READER_API_TOKEN --env staging`
-#   `wrangler secret put OPENAI_API_KEY --env staging`
+#   `wrangler secret put AUTH_ROOT_SECRET --env staging`
+#   `wrangler secret put PROVIDER_KEY_SECRET --env staging`  (TENANT_PROVIDER_KEYS=1 is on in staging)
+#   `wrangler secret put OPENAI_API_KEY --env staging`  (rollback while TENANT_PROVIDER_KEYS=1)
 #   `wrangler secret put X_API_BEARER_TOKEN --env staging`  (for X status URLs)
-#   `wrangler secret put ANTHROPIC_API_KEY --env staging`  (only for SUMMARIZER_PROVIDER=anthropic)
+#   `wrangler secret put ANTHROPIC_API_KEY --env staging`  (rollback, only for SUMMARIZER_PROVIDER=anthropic)
 #   `wrangler secret put TURNSTILE_SECRET_KEY --env staging`  (required before open-mode signup)
 #
 # Production setup (one-time):
@@ -53,6 +55,8 @@
 #   `npx wrangler queues create reading-lite-refresh`
 #   `npx wrangler queues create reading-lite-refresh-dlq`
 #   `wrangler secret put READER_API_TOKEN --env production`
+#   `wrangler secret put AUTH_ROOT_SECRET --env production`
+#   `wrangler secret put PROVIDER_KEY_SECRET --env production`  (before TENANT_PROVIDER_KEYS=1)
 #   `wrangler secret put OPENAI_API_KEY --env production`
 #   `wrangler secret put X_API_BEARER_TOKEN --env production`  (for X status URLs)
 #   `wrangler secret put ANTHROPIC_API_KEY --env production`  (only for SUMMARIZER_PROVIDER=anthropic)
@@ -92,13 +96,16 @@ class_name = "GlobalUsageGuard"
 #   READER_API_TOKEN     — imported once into PostgreSQL as the founder's legacy bearer
 #   AUTH_ROOT_SECRET     — 256-bit hex HKDF root for credential HMACs
 #   PROVIDER_KEY_SECRET  — 256-bit hex HKDF root for tenant provider keys
-#                          (AES-256-GCM). Unset until a tenant key is stored.
+#                          (AES-256-GCM). Required where TENANT_PROVIDER_KEYS=1.
 #                          PROVIDER_KEY_PREVIOUS_SECRET is the previous root
 #                          during a rotation window. PROVIDER_KEY_VERSION and
 #                          PROVIDER_KEY_PREVIOUS_VERSION default to 1.
-#   OPENAI_API_KEY       — always required: embeddings + default summarizer
+#   OPENAI_API_KEY       — deployment key: embeddings + default summarizer.
+#                          Required where TENANT_PROVIDER_KEYS is off; where it
+#                          is on, kept only as the rollback.
 #   X_API_BEARER_TOKEN    — required only for X/Twitter status URL imports
-#   ANTHROPIC_API_KEY    — required only for SUMMARIZER_PROVIDER=anthropic
+#   ANTHROPIC_API_KEY    — deployment key for SUMMARIZER_PROVIDER=anthropic,
+#                          on the same terms as OPENAI_API_KEY
 #   RESEND_API_KEY       — required on staging/production for auth magic-link
 #                          mail (also used for per-reading notifications)
 #   TURNSTILE_SECRET_KEY — Cloudflare Turnstile siteverify secret (never in
@@ -106,6 +113,8 @@ class_name = "GlobalUsageGuard"
 #                          staging/production fail-closed (treat as no-send
 #                          `{ok:true}` if missing, siteverify errors, or
 #                          success≠true). Required to send mail in open mode.
+# `npm run ops -- deploy worker --execute` refuses when the target Worker lacks
+# a secret its TENANT_PROVIDER_KEYS setting requires.
 
 [vars]
 # Comma-separated list of origins allowed by CORS. Empty disables CORS preflight.
@@ -136,6 +145,10 @@ LOCAL_MAIL_SINK = "1"
 # staging gate (issue #203 / #195 S6), production since the founder cutover
 # (2026-08-31).
 # TENANT_DATA_PLANE = "1"
+# Tenant provider keys (ADR 0004): "1" makes every paid call use the reader's
+# own key from tenant_provider_credentials and never a deployment key. Each
+# environment declares it, because [vars] are not inherited. Local stays off.
+TENANT_PROVIDER_KEYS = "0"
 # In-call retry for Anthropic / OpenAI 429s + 5xx. Honors Retry-After (clamped
 # to RETRY_MAX_DELAY_MS); other transient failures use exponential backoff with
 # full jitter starting from RETRY_BASE_DELAY_MS.
@@ -237,6 +250,10 @@ WEB_BASE_URL = "https://staging.readinglite.ai/"
 # Turning this on also arms the wipe: fan-out stops short-circuiting, so check
 # for accounts already left in status='deleting' before deploying.
 TENANT_DATA_PLANE = "1"
+# Readers' own provider keys (ADR 0004, reading-lite-gh341.13). The staging
+# Worker needs PROVIDER_KEY_SECRET first; `ops deploy worker` refuses without
+# it. Rollback is "0" while OPENAI_API_KEY / ANTHROPIC_API_KEY remain.
+TENANT_PROVIDER_KEYS = "1"
 RETRY_MAX_ATTEMPTS = "3"
 RETRY_BASE_DELAY_MS = "500"
 RETRY_MAX_DELAY_MS = "8000"
@@ -580,6 +597,9 @@ WEB_BASE_URL = "https://readinglite.ai/"
 # Legacy global (pre-tenant) objects are retained until a separate signed-off
 # deletion.
 TENANT_DATA_PLANE = "1"
+# Readers' own provider keys (ADR 0004). Off until the founder has connected
+# production keys through /account/provider (reading-lite-gh341.13).
+TENANT_PROVIDER_KEYS = "0"
 RETRY_MAX_ATTEMPTS = "3"
 RETRY_BASE_DELAY_MS = "500"
 RETRY_MAX_DELAY_MS = "8000"

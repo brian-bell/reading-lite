@@ -395,14 +395,17 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 |---|---|
 | `AUTH_ROOT_SECRET` | always, 256-bit hex HKDF root for credential HMACs |
 | `AUTH_PREVIOUS_ROOT_SECRET` | optional, previous root during a bounded rotation window |
-| `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Unset until a tenant key is stored. Separate from `AUTH_ROOT_SECRET` |
+| `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Required where `TENANT_PROVIDER_KEYS=1` (staging); set it before turning the switch on anywhere else. Separate from `AUTH_ROOT_SECRET` |
 | `PROVIDER_KEY_PREVIOUS_SECRET` | optional, previous provider-key root during a bounded rotation window |
-| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` unset): embeddings, and the default OpenAI summarizer |
+| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): embeddings, and the default OpenAI summarizer. Kept as the rollback where the switch is on |
 | `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
 | `X_API_BEARER_TOKEN` | only for `x.com` / `twitter.com` status URL imports |
 | `RESEND_API_KEY` | required on staging/production, magic-link auth mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
 | `TURNSTILE_SECRET_KEY` | required to send open-mode magic-link mail on staging/production. Cloudflare siteverify secret (**never** in `[vars]`). Local skip/fail-open when unset; staging/production fail-closed (missing secret, siteverify errors, or `success ≠ true` → no-send `{ok:true}`) |
 
+Each environment declares `TENANT_PROVIDER_KEYS` in its own `[vars]` in
+`wrangler.toml`, because vars are not inherited: `"1"` in staging, `"0"` in
+production and locally until the production rollout (reading-lite-gh341.13).
 With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
 paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
@@ -534,8 +537,8 @@ against it. `ops deploy worker` does not create the database or import the
 founder token, but it does deploy schema: `--execute` applies the pending
 PostgreSQL migrations in `db/migrations/` and then uploads.
 
-Migrations are the last gate before the upload, after the Hyperdrive binding check and
-the tenant-activation preflight, and they are fail-closed. Drift or a failing
+Migrations are the last gate before the upload, after the Hyperdrive binding check,
+the tenant-activation preflight and the secret preflight, and they are fail-closed. Drift or a failing
 file exits 1 with nothing uploaded, so a release whose code expects a new
 column cannot reach a database that lacks it.
 
@@ -657,11 +660,34 @@ The check is not a lock against concurrent administrative changes. Follow the
 cutover runbook for those operations; never treat this preflight as a corpus
 integrity audit or authorization to remove legacy data.
 
+#### Secret preflight
+
+After the activation preflight, `ops deploy worker --execute` reads the target
+Worker's secret names (never their values) through the same Cloudflare
+credentials and refuses with exit 2, before the migrations and the upload, when
+one it needs is missing. What it needs follows the environment's
+`TENANT_PROVIDER_KEYS` var, read with Wrangler's own config reader:
+
+| Switch | Required | Rollback only |
+|---|---|---|
+| on (`"1"`) | `AUTH_ROOT_SECRET`, `PROVIDER_KEY_SECRET` | `OPENAI_API_KEY`, plus `ANTHROPIC_API_KEY` when `SUMMARIZER_PROVIDER=anthropic` |
+| off | `AUTH_ROOT_SECRET`, `OPENAI_API_KEY`, plus `ANTHROPIC_API_KEY` when `SUMMARIZER_PROVIDER=anthropic` | none |
+
+A Worker without `PROVIDER_KEY_SECRET` and with the switch on would refuse every
+key connect and fail each reader's paid stages as `provider_key_undecryptable`,
+which is why the preflight refuses it. A missing rollback key does not block the
+deploy; the preflight says that switching `TENANT_PROVIDER_KEYS` off would need
+it. An unreadable secret list refuses too, and there is no override: set the
+missing secret with `wrangler secret put <NAME> --env <env>` and re-run. Plan
+mode prints the list from `wrangler.toml` and reads nothing remote. The secret
+list needs the same Workers read access as the activation preflight.
+
 Staging:
 
 ```sh
 cp .stg.vars.example .stg.vars   # AUTH_ROOT_SECRET, READER_API_TOKEN, FOUNDER_EMAIL, …
 wrangler secret put AUTH_ROOT_SECRET --env staging   # same hex as .stg.vars
+wrangler secret put PROVIDER_KEY_SECRET --env staging   # same hex as .stg.vars (`openssl rand -hex 32`)
 # After `set -a; . ~/.config/reading-lite/neon.env; set +a` (step 0).
 npm run ops -- db migrate --database-url-env NEON_REHEARSAL_DATABASE_URL --execute
 npm run ops -- founder bootstrap --email founder@example.com --env staging --execute

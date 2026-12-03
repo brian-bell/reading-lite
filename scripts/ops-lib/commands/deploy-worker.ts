@@ -11,6 +11,10 @@
 // new column cannot reach a database that lacks it. --database-url-env names
 // the DIRECT connection string and is checked against --env before anything
 // remote happens, so a production deploy cannot migrate staging.
+//
+// The secrets an upload needs follow the target environment's
+// TENANT_PROVIDER_KEYS switch (deploy-secrets-preflight.ts); --execute reads
+// the Worker's secret names and refuses before migrations when one is missing.
 
 import { parseArgs } from "node:util";
 import { assertCleanCandidate, ShaSchema } from "../../lib/release-evidence";
@@ -19,6 +23,12 @@ import { readMigrations, type MigrationFile } from "../../pg-lib/migrate";
 import { connectMigrationClient, runPendingMigrations, type MigrationConnection } from "../../pg-lib/migrate-runner";
 import { assertDatabaseUrlEnvMatches } from "../../pg-lib/operator-db";
 import { validateTenantActivation } from "../tenant-activation-preflight";
+import {
+  checkDeploySecrets,
+  readDeploySecretTarget,
+  type DeploySecretCheck,
+  type DeploySecretTarget,
+} from "../deploy-secrets-preflight";
 import { checkHyperdriveBinding } from "../hyperdrive-binding";
 import { UsageError, type BaseDeps, type CommandDefinition, type CommandIo } from "../contract";
 
@@ -28,6 +38,8 @@ export interface DeployWorkerDeps extends BaseDeps {
   runWrangler: (args: string[]) => Promise<number>;
   validateCandidate?: (sha: string) => Promise<void>;
   validateTenantActivation: typeof validateTenantActivation;
+  readDeploySecrets: (env: DeployEnv) => Promise<DeploySecretTarget>;
+  checkDeploySecrets: (target: DeploySecretTarget) => Promise<DeploySecretCheck>;
   checkHyperdriveBinding: typeof checkHyperdriveBinding;
   env: Record<string, string | undefined>;
   readMigrations: () => MigrationFile[];
@@ -85,11 +97,16 @@ async function runDeployWorker(argv: string[], deps: DeployWorkerDeps): Promise<
     deps.io.stderr(`[${mode}] Hyperdrive binding check: REFUSED. ${binding.error}`);
     if (execute) return 2;
   }
+  const secrets = await deps.readDeploySecrets(env);
   deps.io.stderr(
     `[${mode}] worker=reading-lite env=${env}\n` +
       `[${mode}] $ wrangler ${wranglerArgs.join(" ")}\n` +
       `[${mode}] database from ${databaseUrlEnv}\n` +
-      `[${mode}] required runtime secret: ${CONTROL_PLANE_REQUIRED_SECRETS.runtime.join(", ")}\n` +
+      `[${mode}] tenant provider keys: ${secrets.tenantProviderKeys ? "on (TENANT_PROVIDER_KEYS=1)" : "off"}\n` +
+      `[${mode}] required runtime secrets: ${secrets.required.join(", ")}\n` +
+      (secrets.rollback.length > 0
+        ? `[${mode}] rollback-only secrets (used only with TENANT_PROVIDER_KEYS switched off): ${secrets.rollback.join(", ")}\n`
+        : "") +
       `[${mode}] bootstrap-only secret: ${CONTROL_PLANE_REQUIRED_SECRETS.bootstrapOnly.join(", ")}`,
   );
   deps.io.stderr("");
@@ -103,8 +120,14 @@ async function runDeployWorker(argv: string[], deps: DeployWorkerDeps): Promise<
       }
       deps.io.stderr("[DEPLOY] OVERRIDE: operator acknowledges target tenant migration and deletion eligibility were verified manually for this deployment.");
     }
+    const held = await deps.checkDeploySecrets(secrets);
+    deps.io.stderr(`[DEPLOY] secret preflight: ${held.message}`);
+    if (!held.ok) {
+      deps.io.stderr(`Refusing before migrations and upload. Set each missing secret with \`wrangler secret put <NAME> --env ${env}\`, then re-run. See docs/operations.md (Secrets).`);
+      return 2;
+    }
   } else {
-    deps.io.stderr("[PLAN] execute will inspect the active tenant-mode version and the R2 bucket's creation metadata before upload; no remote readiness check has run. The database is read below, for the pending migrations only.");
+    deps.io.stderr("[PLAN] execute will inspect the active tenant-mode version, the R2 bucket's creation metadata and the Worker's secret names before upload; no remote readiness check has run. The database is read below, for the pending migrations only.");
   }
 
   // The last gate before the upload: the database must be at the head of
@@ -177,6 +200,10 @@ acknowledge manual migration verification. Unverified activation prints deletion
 eligibility when available and exits 2 without the override. Plan mode does not
 inspect remote readiness. See docs/operations.md: Tenant-mode activation guard.
 
+Then the Worker must already hold every required runtime secret: --execute
+reads its secret names (never values) and exits 2 before the migrations when
+one is missing or the list cannot be read. There is no override.
+
 Options:
   --env <name>   Worker environment to deploy (default: production).
   --database-url-env <NAME>
@@ -197,14 +224,20 @@ Options:
                  --dry-run is passed and migrations are only listed).
   --help         Show this message.
 
-Secrets are NOT managed here. Set them once with:
-  wrangler secret put AUTH_ROOT_SECRET
-  wrangler secret put OPENAI_API_KEY
+Secrets are NOT managed here. Set them once with
+\`wrangler secret put <NAME> --env <env>\`. Which ones the environment needs
+follows its TENANT_PROVIDER_KEYS var in wrangler.toml:
 
-AUTH_ROOT_SECRET is required at runtime for authentication. READER_API_TOKEN
-is imported once by founder bootstrap and is not a runtime auth fallback.
-OPENAI_API_KEY is always required; if SUMMARIZER_PROVIDER=anthropic, also set
-ANTHROPIC_API_KEY.
+  always            AUTH_ROOT_SECRET (authentication)
+  switch on (=1)    PROVIDER_KEY_SECRET (seals and opens each reader's keys).
+                    OPENAI_API_KEY, and ANTHROPIC_API_KEY when
+                    SUMMARIZER_PROVIDER=anthropic, are the rollback only: the
+                    Worker uses them again once the switch is turned off.
+  switch off        OPENAI_API_KEY, and ANTHROPIC_API_KEY when
+                    SUMMARIZER_PROVIDER=anthropic
+
+READER_API_TOKEN is imported once by founder bootstrap and is not a runtime
+auth fallback.
 
 A Hyperdrive binding whose id is still a placeholder is refused
 (scripts/ops-lib/hyperdrive-binding.ts, ADR 0005): plan mode reports it;
@@ -220,6 +253,8 @@ A Hyperdrive binding whose id is still a placeholder is refused
       });
     },
     validateTenantActivation,
+    readDeploySecrets: readDeploySecretTarget,
+    checkDeploySecrets,
     checkHyperdriveBinding,
     env: process.env,
     readMigrations: () => readMigrations(),
