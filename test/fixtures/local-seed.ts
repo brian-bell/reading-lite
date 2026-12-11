@@ -26,6 +26,7 @@
 // The plan also carries the tenant's inbox: staged Markdown with no reading,
 // which the seeder writes as inbox_items rows.
 
+import { OPENAI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { createHash } from "node:crypto";
 import {
   failedManifest,
@@ -144,7 +145,7 @@ const FIXTURE_EMBEDDING_DIM = 1536;
  * A deterministic 1536-dimension vector for a fixture reading, so PostgreSQL
  * similarity works over the pack without an embedding call. Seeded from the id
  * alone; the shared offset puts pairwise cosine near 0.6, the range real prose
- * embeddings occupy (see SIMILARITY_FLOOR).
+ * embeddings occupy (see the OpenAI floor in src/modules/embeddings/models.ts).
  */
 export function localSeedEmbedding(id: string): number[] {
   // FNV-1a seed, mulberry32 stream.
@@ -499,7 +500,10 @@ function assembleReady(spec: ReadySpec): AssembledFixture {
           ? {}
           : { enrichment_degradation: spec.enrichmentDegradation }),
       },
-      usage: spec.usage,
+      usage: {
+        summarization: spec.usage.summarization,
+        embedding: { model: OPENAI_EMBEDDING_MODEL, tokens: spec.usage.openai_embedding_tokens },
+      },
       neighbourhoodIds: spec.neighbourhoodIds,
       attempt: attemptSummary(attempt),
     },

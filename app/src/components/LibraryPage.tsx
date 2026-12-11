@@ -43,6 +43,7 @@ import { PageHeading, PageStateFocus } from "./PageHeading";
 import { PAGE_LINK_ACTIVE, Pager } from "./Pager";
 import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, ServerError } from "./ReadingStates";
 import { useStatusWatch } from "./use-status-watch";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 // The library (#413, first slice of #404). The page the URL names is read
 // during the server render through the backend entrypoint, dehydrated into the
@@ -482,8 +483,11 @@ function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibraryS
 
 /** An empty library for a reader the backend refuses saves to, naming the key it waits for. */
 function noReadingsNoKey(provider: ProviderId): string {
-  return provider === "anthropic"
-    ? "No readings yet. Replace your Anthropic key, or switch summaries to OpenAI, then save your first reading."
+  if (provider === "anthropic") {
+    return "No readings yet. Replace your Anthropic key, or switch summaries to OpenAI, then save your first reading.";
+  }
+  return WORKERS_AI_EMBEDDINGS
+    ? "No readings yet. Connect an OpenAI or Anthropic key, then save your first reading."
     : "No readings yet. Connect your OpenAI key, then save your first reading.";
 }
 

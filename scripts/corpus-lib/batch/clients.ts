@@ -1,17 +1,16 @@
 import { z } from "zod";
-import { EMBEDDING_DIM } from "../../../src/schemas/api";
-import { OPENAI_EMBEDDING_MODEL } from "../../../src/modules/embeddings";
+import { embed, INPUTS_PER_CALL, type EmbeddingsDeps } from "../../../src/modules/embeddings";
+import type { EmbeddingModel } from "../../../src/modules/embeddings/models";
 
 // REST clients for the bulk path. The Anthropic Message Batches API runs the
 // tool-use summarize asynchronously (50% cheaper, no rate-limit burst);
-// OpenAI embeddings stay realtime but coalesced (array input) to avoid a burst.
+// embeddings stay realtime but coalesced (array input) to avoid a burst.
 // fetch is injected so tests stub it.
 
 const ANTHROPIC_BATCHES_URL = "https://api.anthropic.com/v1/messages/batches";
 const ANTHROPIC_VERSION = "2023-06-01";
 const OPENAI_FILES_URL = "https://api.openai.com/v1/files";
 const OPENAI_BATCHES_URL = "https://api.openai.com/v1/batches";
-const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 
 export interface AnthropicBatchRequest {
   custom_id: string;
@@ -432,22 +431,17 @@ export function makeOpenAIBatchClient(
   };
 }
 
-export interface OpenAIEmbedDeps {
-  fetch: typeof fetch;
-  apiKey: string;
-  model?: string;
-}
-
 export interface EmbedResult {
   embeddings: number[][];
-  // Per-input token attribution. OpenAI reports usage per *request*, not per
-  // input, so within each chunk we split the request total proportionally by
-  // input length. The sum equals the true total OpenAI billed (exact at the
-  // corpus level); the per-input figure is a length-proportional approximation.
-  tokensByInput: number[];
+  // Per-input token attribution. A provider reports usage per *request*, not
+  // per input, so within each chunk the request total is split proportionally
+  // by input length: the sum is exact, each figure an approximation. Null where
+  // the provider reports no usage.
+  tokensByInput: (number | null)[];
 }
 
-export interface OpenAIEmbedClient {
+export interface BatchEmbedClient {
+  model: EmbeddingModel;
   embedMany(inputs: string[]): Promise<EmbedResult>;
 }
 
@@ -467,45 +461,19 @@ function attributeTokens(inputs: string[], total: number): number[] {
   return out;
 }
 
-const EmbedResponseSchema = z.object({
-  data: z
-    .array(z.object({ index: z.number().int().nonnegative(), embedding: z.array(z.number()).length(EMBEDDING_DIM) }))
-    .min(1),
-  usage: z.object({ prompt_tokens: z.number(), total_tokens: z.number() }),
-});
-
-export function makeOpenAIEmbedClient(
-  deps: OpenAIEmbedDeps,
-  opts: { chunkSize?: number } = {},
-): OpenAIEmbedClient {
-  const chunkSize = opts.chunkSize ?? 96;
-  const model = deps.model ?? OPENAI_EMBEDDING_MODEL;
-
+/** The shared embedder over many documents, one provider call per chunk. */
+export function makeBatchEmbedClient(deps: EmbeddingsDeps): BatchEmbedClient {
+  const chunkSize = INPUTS_PER_CALL[deps.model.provider];
   return {
+    model: deps.model,
     async embedMany(inputs) {
-      if (inputs.length === 0) return { embeddings: [], tokensByInput: [] };
-      if (inputs.some((s) => s.length === 0)) {
-        throw new Error("embedMany: inputs must be non-empty strings");
-      }
       const embeddings: number[][] = [];
-      const tokensByInput: number[] = [];
+      const tokensByInput: (number | null)[] = [];
       for (let i = 0; i < inputs.length; i += chunkSize) {
         const chunk = inputs.slice(i, i + chunkSize);
-        const res = await deps.fetch(OPENAI_EMBEDDINGS_URL, {
-          method: "POST",
-          headers: { authorization: `Bearer ${deps.apiKey}`, "content-type": "application/json" },
-          body: JSON.stringify({ model, input: chunk }),
-        });
-        if (!res.ok) {
-          const text = await res.text().catch(() => "");
-          throw new Error(`OpenAI embeddings failed: ${res.status} ${text}`);
-        }
-        const parsed = EmbedResponseSchema.parse(await res.json());
-        // The API may return data out of order; sort by `index` so each vector
-        // lines up with its input position within the chunk.
-        const ordered = [...parsed.data].sort((a, b) => a.index - b.index);
-        for (const d of ordered) embeddings.push(d.embedding);
-        tokensByInput.push(...attributeTokens(chunk, parsed.usage.total_tokens));
+        const res = await embed(chunk, "document", deps);
+        embeddings.push(...res.embeddings);
+        tokensByInput.push(...(res.tokens === null ? chunk.map(() => null) : attributeTokens(chunk, res.tokens)));
       }
       return { embeddings, tokensByInput };
     },

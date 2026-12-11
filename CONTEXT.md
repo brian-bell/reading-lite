@@ -106,6 +106,10 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
 - **List projection** — the `IndexItem` shape list, search and relationship
   targets return, selected from `readings` rows by `PgReadingStore` and parsed
   with `ListIndexItemSchema`. There is no stored list to keep in step.
+- **Embedding model** — the model `EMBEDDING_MODEL` names for an environment,
+  with its provider, dimensions, similarity floor and closeness bands
+  (`src/modules/embeddings/models.ts`). Every stored vector names its model, and
+  reads compare only vectors of the environment's model.
 - **Publication** — `PgReadingWriter.publish` is the terminal write for a
   successful attempt: one transaction that takes the tenant lock, then the
   reading lock, checks attempt ownership, then writes URL ownership, revision,
@@ -231,8 +235,9 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
 
 - **Tenant provider key** — one `tenant_provider_credentials` row per
   `(tenant_id, provider)`, sealed under `PROVIDER_KEY_SECRET`, status `active`
-  or `invalid`. The OpenAI key is required, because embeddings always use it.
-  The Anthropic key is optional. The paid fetch resolves the key for the
+  or `invalid`. While `EMBEDDING_MODEL` is an OpenAI model the OpenAI key is
+  required, because embeddings use it, and the Anthropic key is optional. With a
+  Workers AI model only the summarization provider's key is required. The paid fetch resolves the key for the
   provider each quote names at every dispatch, and a 401 marks only that
   provider's row invalid.
 - **Summarization provider** — `user_settings.summarization_provider`,

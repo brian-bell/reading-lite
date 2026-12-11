@@ -12,6 +12,7 @@ The table lists application defaults and checked-in overrides.
 | `PENDING_TTL_SECONDS` | `900` | A `pending` manifest whose active attempt is older than this is treated as stale; reads surface it as failed, and a new attempt may supersede it. |
 | `FETCH_TIMEOUT_MS` | `20000` | Hard timeout for the source URL fetch. |
 | `FETCH_MAX_BYTES` | `10485760` | Hard cap of 10 MiB on source response size. |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` locally and in production; `@cf/qwen/qwen3-embedding-0.6b` in staging | The embedding model ([ADR 0006](decisions/0006-workers-ai-embeddings.md)). Unknown or missing values fail closed. A Workers AI model needs the `AI` binding. |
 | `SUMMARIZER_PROVIDER` | `openai` locally; `anthropic` in staging and production | Summarization backend: `openai` or `anthropic`. Invalid values fail closed; there is no automatic fallback. |
 | `OPENAI_SUMMARIZATION_MODEL` | `gpt-5.6-terra` | OpenAI Responses model used when the selected provider is OpenAI. |
 | `OPENAI_SUMMARIZATION_REASONING_EFFORT` | `low` locally; `high` in staging; `medium` in production | OpenAI reasoning effort: `none`, `low`, `medium`, `high`, `xhigh`, or `max`. |

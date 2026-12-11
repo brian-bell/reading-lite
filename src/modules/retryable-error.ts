@@ -11,6 +11,7 @@ export function retryableError(e: unknown): e is Error {
     return typeof status === "number" && (status === 429 || status >= 500);
   }
   if (e.name === "FetchTimeoutError") return true;
+  if (e.name === "WorkersAiError") return true;
   if (e.name === "BadToolInputError" || e.name === "NoToolUseError") return true;
   if (e.name === "DestinationResolutionError") return true;
   if (e.name === "QueueRetriesExhaustedError") return true;

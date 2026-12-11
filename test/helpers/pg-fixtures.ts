@@ -11,7 +11,7 @@ import { manifestToRows, writeReadingRows, type ManifestRowsInput } from "../../
 import { mintUserId, parseTenantId, type TenantContext } from "../../src/control-plane/ids";
 import { sqlFor, type Sql } from "../../src/modules/db/sql";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
-import { EMBEDDING_DIM } from "../../src/schemas/api";
+import { embeddingModel, OPENAI_EMBEDDING_MODEL, type Embedding } from "../../src/modules/embeddings/models";
 import { ManifestSchema, type Manifest } from "../../src/schemas/manifest";
 import { sha256Hex } from "../../src/services";
 import { insertActiveUser } from "./control-plane-db";
@@ -78,9 +78,9 @@ export async function seedManifest(
 
 // A unit vector along one axis, nudged toward axis 0 by `lean`, so tests can
 // order neighbours by construction.
-export function axisVector(axis: number, lean = 0): number[] {
-  const vector = new Array<number>(EMBEDDING_DIM).fill(0);
+export function axisVector(axis: number, lean = 0): Embedding {
+  const vector = new Array<number>(embeddingModel(OPENAI_EMBEDDING_MODEL).dimensions).fill(0);
   vector[axis] = 1;
   if (axis !== 0) vector[0] = lean;
-  return vector;
+  return { model: OPENAI_EMBEDDING_MODEL, vector };
 }

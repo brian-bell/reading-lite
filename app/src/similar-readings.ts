@@ -13,8 +13,9 @@ import { currentLoadId } from "./reading-trail";
 // Pure; similar-readings-query.ts makes the requests and CatalogPage.tsx and
 // ReadingContext.tsx render the results.
 //
-// The score becomes a closeness band here, once, and goes no further: no
-// component sees a number (design spec, Meaning search).
+// The backend names each answer's closeness band, since scores run on the
+// embedding model's own scale; no component sees a number (design spec,
+// Meaning search).
 //
 // The question is never put in the URL. It travels in the catalog history
 // entry that asked it, scoped to the document load as the return trail is
@@ -34,20 +35,9 @@ export function meaningQuestionOf(draft: string): MeaningQuestion | undefined {
   return question as MeaningQuestion;
 }
 
-export type Closeness = "Close" | "Near" | "Faint";
+const CLOSENESS = { close: "Close", near: "Near", faint: "Faint" } as const;
 
-// Provisional until an operator eval measures question-to-reading scores. Each
-// edge is one 0.05 step above the last, the granularity SIMILARITY_FLOOR's
-// calibration measured at. Faint is whatever the backend returned below Near,
-// so the floor itself is the backend's alone.
-const NEAR_FROM = 0.6;
-const CLOSE_FROM = 0.65;
-
-function closenessOf(score: number): Closeness {
-  if (score >= CLOSE_FROM) return "Close";
-  if (score >= NEAR_FROM) return "Near";
-  return "Faint";
-}
+export type Closeness = (typeof CLOSENESS)[keyof typeof CLOSENESS];
 
 export interface SimilarReading {
   id: string;
@@ -80,9 +70,11 @@ const SimilarItemSchema = z.looseObject({
   url: z.string(),
   title: absent(z.string()),
   tldr: absent(z.string()),
-  score: z.number(),
 });
 const SimilarItemsSchema = z.looseObject({ items: z.array(SimilarItemSchema) });
+const MeaningItemsSchema = z.looseObject({
+  items: z.array(SimilarItemSchema.extend({ closeness: z.enum(["close", "near", "faint"]) })),
+});
 type SimilarItem = z.output<typeof SimilarItemSchema>;
 
 const CodedErrorSchema = z.looseObject({ code: z.string(), error: z.string() });
@@ -110,11 +102,11 @@ function similarReadingOf(item: SimilarItem): SimilarReading {
 
 export function meaningOutcomeFromResponse(status: number, body: unknown): MeaningOutcome {
   if (status === 200) {
-    const parsed = SimilarItemsSchema.safeParse(body);
+    const parsed = MeaningItemsSchema.safeParse(body);
     if (!parsed.success) throw new ApiError(status, "meaning search returned an unexpected body");
     return {
       kind: "results",
-      items: parsed.data.items.map((item) => ({ ...similarReadingOf(item), closeness: closenessOf(item.score) })),
+      items: parsed.data.items.map((item) => ({ ...similarReadingOf(item), closeness: CLOSENESS[item.closeness] })),
     };
   }
   if (status === 403) return { kind: "forbidden" };
@@ -136,7 +128,7 @@ export function meaningOutcomeFromResponse(status: number, body: unknown): Meani
 
 export type SimilarReadingsResult = AccountRead<readonly SimilarReading[]>;
 
-/** GET /api/readings/:id/similar. More like this shows no band, so the score is dropped. */
+/** GET /api/readings/:id/similar. More like this shows no band. */
 export function similarReadingsFromResponse(status: number, body: unknown): SimilarReadingsResult {
   if (status === 200) {
     const parsed = SimilarItemsSchema.safeParse(body);

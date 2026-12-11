@@ -346,14 +346,6 @@ export const EXPECTED_TENANT_HEADER = "x-expected-tenant";
 /** Session-bound CSRF HMAC. Required on cookie POST/DELETE; bearer is exempt. */
 export const CSRF_HEADER = "x-csrf-token";
 
-export const EMBEDDING_DIM = 1536;
-
-export const PostReadingsSimilarBodySchema = z.object({
-  query_embedding: z.array(z.number()).length(EMBEDDING_DIM),
-  k: z.number().int().min(1).max(50).default(10),
-});
-export type PostReadingsSimilarBody = z.infer<typeof PostReadingsSimilarBodySchema>;
-
 // POST /api/readings/search: a reader's question, embedded once and compared
 // with their readings. The frontend mirrors the cap for the field's maxLength.
 export const MEANING_QUERY_MAX = 500;
@@ -566,6 +558,15 @@ export const PostReadingsSimilarResponseSchema = z.object({
   items: z.array(SimilarItemSchema),
 });
 export type PostReadingsSimilarResponse = z.infer<typeof PostReadingsSimilarResponseSchema>;
+
+// A question's closeness to a reading, decided by the embedding model's bands.
+export const ClosenessSchema = z.enum(["close", "near", "faint"]);
+export type Closeness = z.infer<typeof ClosenessSchema>;
+
+export const PostReadingsSearchResponseSchema = z.object({
+  items: z.array(SimilarItemSchema.extend({ closeness: ClosenessSchema })),
+});
+export type PostReadingsSearchResponse = z.infer<typeof PostReadingsSearchResponseSchema>;
 
 export const LookupResponseSchema = z.object({
   id: z.string(),

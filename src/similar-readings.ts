@@ -14,6 +14,7 @@ import type { AppBindings } from "./middleware";
 import type { Services } from "./services";
 import { fromSql } from "./control-plane/db";
 import {
+  createPaidAi,
   createPaidFetch,
   ProviderAccountError,
   SpendAdmissionError,
@@ -34,13 +35,18 @@ import {
   tenantProviderKeysEnabled,
   TenantProviderKeyError,
 } from "./control-plane/tenant-provider-keys";
-import { BadEmbeddingResponseError, embed, OpenAIError } from "./modules/embeddings";
+import { BadEmbeddingResponseError, embed, OpenAIError, WorkersAiError } from "./modules/embeddings";
+import { closenessOf, embeddingModelFor } from "./modules/embeddings/models";
 import { RateLimitedError, retryDepsFromEnv } from "./modules/http-retry";
 import { relationshipTargetIds } from "./modules/relationship-targets";
 import { pgReadingStoreFor } from "./modules/stores/postgres/reading-store";
 import { pgSimilarityStoreFor } from "./modules/stores/postgres/similarity-store";
-import { aboveFloor, SIMILAR_TOP_K, SIMILARITY_FLOOR } from "./modules/stores/similarity";
-import { PostReadingsSearchBodySchema, type PostReadingsSimilarResponse } from "./schemas/api";
+import { aboveFloor, SIMILAR_TOP_K } from "./modules/stores/similarity";
+import {
+  PostReadingsSearchBodySchema,
+  type PostReadingsSearchResponse,
+  type PostReadingsSimilarResponse,
+} from "./schemas/api";
 
 type AppContext = Context<AppBindings>;
 
@@ -73,7 +79,11 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
   const tenantId = String(principal.tenantId);
   const sql = c.get("sql");
   const db = fromSql(sql);
-  const needed = await providerKeyNeeded(env, db, tenantId, [PROVIDER_OPENAI]);
+  const model = embeddingModelFor(env);
+  // Embedding on Workers AI needs no key of the reader's.
+  const needed = model.provider === "openai"
+    ? await providerKeyNeeded(env, db, tenantId, [PROVIDER_OPENAI])
+    : null;
   if (needed) return respond(c, { kind: "key_required", provider: needed });
 
   const clock = () => nowMs(services);
@@ -84,23 +94,25 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
   if (!acquired.ok || acquired.alreadyRunning) return respond(c, LEASE_REFUSAL);
   const hold = acquired.hold;
 
+  const dispatch = {
+    tenantId,
+    attemptId,
+    stage: "embed_query" as const,
+    // Spend admission uses wall time even when the request clock is injected.
+    rpc: spendRpcFor(env),
+    now: Date.now,
+    beforeDispatch: () => presentLeaseBeforePaidDispatch(env, hold, clock),
+  };
   let embedding: number[];
   try {
-    ({ embedding } = await embed(parsed.data.query, {
-      fetch: createPaidFetch({
-        tenantId,
-        attemptId,
-        stage: "embed_query",
-        fetch: services.fetch,
-        // Spend admission uses wall time even when the request clock is injected.
-        rpc: spendRpcFor(env),
-        now: Date.now,
-        authorization: paidAuthorizationFor(env, db, tenantId),
-        beforeDispatch: () => presentLeaseBeforePaidDispatch(env, hold, clock),
-      }),
+    const { embeddings } = await embed([parsed.data.query], "query", {
+      model,
+      fetch: createPaidFetch({ ...dispatch, fetch: services.fetch, authorization: paidAuthorizationFor(env, db, tenantId) }),
+      ai: createPaidAi({ ...dispatch, ai: services.ai(env) }),
       ...(tenantProviderKeysEnabled(env) ? {} : { apiKey: env.OPENAI_API_KEY }),
       retry: retryDepsFromEnv(env),
-    }));
+    });
+    embedding = embeddings[0]!;
   } catch (error) {
     const refusal = refusalOf(error);
     if (refusal === null) throw error;
@@ -109,8 +121,11 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
     await releaseProcessingLeases(env, hold, clock());
   }
 
-  const matches = await pgSimilarityStoreFor(sql, { tenantId: principal.tenantId }).query(embedding, MEANING_SEARCH_TOP_K);
-  const body: PostReadingsSimilarResponse = { items: aboveFloor(matches, SIMILARITY_FLOOR) };
+  const matches = await pgSimilarityStoreFor(sql, { tenantId: principal.tenantId }, model)
+    .query(embedding, MEANING_SEARCH_TOP_K);
+  const body: PostReadingsSearchResponse = {
+    items: aboveFloor(matches, model.floor).map((match) => ({ ...match, closeness: closenessOf(match.score, model) })),
+  };
   return c.json(body);
 }
 
@@ -124,8 +139,9 @@ export async function handleSimilarReadings(c: AppContext): Promise<Response> {
   // A judged connection or tension is already beside the reading; repeating
   // it here would say the same thing with less.
   const exclude = [id, ...relationshipTargetIds(found.manifest)];
-  const matches = await pgSimilarityStoreFor(sql, tenant).queryByVectorId(id, SIMILAR_TOP_K, exclude);
-  const body: PostReadingsSimilarResponse = { items: matches === null ? [] : aboveFloor(matches, SIMILARITY_FLOOR) };
+  const model = embeddingModelFor(c.env);
+  const matches = await pgSimilarityStoreFor(sql, tenant, model).queryByVectorId(id, SIMILAR_TOP_K, exclude);
+  const body: PostReadingsSimilarResponse = { items: matches === null ? [] : aboveFloor(matches, model.floor) };
   return c.json(body);
 }
 
@@ -150,6 +166,7 @@ function refusalOf(error: unknown): Refusal | null {
     error instanceof RateLimitedError ||
     error instanceof OpenAIError ||
     error instanceof BadEmbeddingResponseError ||
+    error instanceof WorkersAiError ||
     error instanceof TypeError
   ) {
     return { kind: "unavailable" };

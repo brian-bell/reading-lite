@@ -299,7 +299,10 @@ cannot distinguish some single-family failures from absent records,
 connects to vetted IPs directly. Tests cover the implemented checks and these
 limits; they do not prove DNS rebinding impossible.
 
-`embeddings` uses `text-embedding-3-small` at 1536 dimensions. `summarizer`
+`embeddings` uses the model `EMBEDDING_MODEL` names, OpenAI over HTTP or Qwen3
+on the Workers AI binding ([ADR 0006](decisions/0006-workers-ai-embeddings.md)).
+The Worker pipeline, meaning search, and the operator tools share it.
+`summarizer`
 selects and normalizes provider results; `openai-summarizer` uses Responses with
 strict structured output, and `anthropic` uses strict `emit_reading` /
 `reject_source` tools. Strict tool use cannot express string length bounds,

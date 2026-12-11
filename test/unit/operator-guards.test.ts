@@ -8,6 +8,13 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runBatch } from "../../scripts/corpus-lib/batch/run";
 import type { PersistedSidecar } from "../../scripts/corpus-lib/batch/types";
+import { corpusReembedCommand, type CorpusReembedDeps } from "../../scripts/ops-lib/commands/corpus-reembed";
+import { manifestToRows, writeReadingRows } from "../../scripts/pg-lib/manifest-rows";
+import { embeddingModel, OPENAI_EMBEDDING_MODEL, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { ManifestSchema } from "../../src/schemas/manifest";
+import { sha256Hex } from "../../src/services";
+import { batchSpendAuthority } from "../helpers/operator-spend";
+import { useRolledBackSql } from "../helpers/pg-rollback";
 import { checkWipeDeployGate } from "../../scripts/lib/wipe-deploy-gate";
 import { spawnWrangler } from "../../scripts/lib/wrangler-cli";
 import { runCli } from "../../scripts/ops-lib/cli";
@@ -66,6 +73,7 @@ describe("ops registry", () => {
       "corpus purge-connections",
       "corpus recover",
       "corpus redact-key-echoes",
+      "corpus reembed",
       "corpus refresh-connections",
       "corpus refresh-neighbours",
       "corpus refresh-status",
@@ -1163,6 +1171,88 @@ describe("corpus refresh-status https", () => {
     )).toBe(2);
     expect(timeout.err.join("\n")).toContain("--section-timeout-ms must be a positive integer");
     expect(opened).toEqual([]);
+  });
+});
+
+// Goal: a plan-first, idempotent re-embed that adds the target model's vectors
+// beside the existing ones, paid through the operator's spend caps.
+describe("corpus reembed", () => {
+  const sql = useRolledBackSql();
+  const TENANT = "usr_33333333-3333-4333-8333-333333333333";
+
+  async function seed(id: string, input: { status?: "failed"; ownsUrl?: boolean; vectors?: string[] }) {
+    const manifest = ManifestSchema.parse({
+      id,
+      url: `https://reembed.example/${id}`,
+      url_hash: await sha256Hex(`https://reembed.example/${id}`),
+      status: input.status ?? "ready",
+      tldr: `Summary of ${id}.`,
+      content_type: "text/html",
+      content_status: "captured",
+      content_bytes: 0,
+      content_sha256: "0".repeat(64),
+      created_at: "2026-04-26T20:00:00.000Z",
+      updated_at: "2026-04-26T20:00:00.000Z",
+    });
+    await writeReadingRows(sql(), manifestToRows(manifest, { tenantId: TENANT, keyPrefix: `readings/${id}`, ownsUrl: input.ownsUrl ?? true }));
+    for (const model of input.vectors ?? []) {
+      await sql().query(
+        "INSERT INTO reading_embeddings (tenant_id, reading_id, model, embedding) VALUES ($1, $2, $3, $4::vector)",
+        [TENANT, id, model, `[${new Array(embeddingModel(model).dimensions).fill(0.1).join(",")}]`],
+      );
+    }
+  }
+
+  it("plans without paying, adds only the missing vectors, and a rerun embeds nothing", async () => {
+    await seed("rd_old", { vectors: [OPENAI_EMBEDDING_MODEL] });
+    await seed("rd_done", { vectors: [WORKERS_AI_EMBEDDING_MODEL] });
+    await seed("rd_duplicate", { ownsUrl: false });
+    await seed("rd_failed", { status: "failed" });
+    const inputs: unknown[] = [];
+    const authority = batchSpendAuthority();
+    const { io, out } = captureIo();
+    const deps: CorpusReembedDeps = {
+      io,
+      env: { STAGING_DATABASE_URL: "postgres://unused.invalid/db" },
+      openSql: () => sql(),
+      openAi: async () => ({
+        ai: {
+          run: async (_model, input) => {
+            inputs.push(input);
+            const texts = input.documents as string[];
+            return { data: texts.map(() => new Array(1024).fill(0.2)) };
+          },
+        },
+        dispose: async () => {},
+      }),
+      openSpend: async () => ({ rpc: authority.rpc, dispose: async () => {} }),
+      fetch: async () => { throw new Error("a Workers AI re-embed made an HTTP request"); },
+      now: () => Date.parse("2026-04-26T20:00:00.000Z"),
+    };
+    const run = async (...flags: string[]) => {
+      out.length = 0;
+      const argv = ["--tenant", TENANT, "--bucket", "reading-lite-staging", ...flags];
+      expect(await corpusReembedCommand.run(argv, deps)).toBe(0);
+      return JSON.parse(out.join("")) as Record<string, unknown>;
+    };
+
+    expect(await run()).toMatchObject({ executed: false, missing: 1, embedded: 0 });
+    expect([inputs, authority.kinds()]).toEqual([[], []]);
+
+    expect(await run("--execute")).toMatchObject({ missing: 1, embedded: 1, changed: 0 });
+    expect(inputs).toEqual([{ documents: ["Summary of rd_old."] }]);
+    expect(authority.kinds()).toEqual(["reserve_spend", "mark_spend_dispatched", "settle_spend"]);
+    expect(await sql().query(
+      "SELECT reading_id, model FROM reading_embeddings WHERE tenant_id = $1 ORDER BY reading_id, model",
+      [TENANT],
+    )).toEqual([
+      { reading_id: "rd_done", model: WORKERS_AI_EMBEDDING_MODEL },
+      { reading_id: "rd_old", model: WORKERS_AI_EMBEDDING_MODEL },
+      { reading_id: "rd_old", model: OPENAI_EMBEDDING_MODEL },
+    ]);
+
+    expect(await run("--execute")).toMatchObject({ missing: 0, embedded: 0 });
+    expect(inputs).toHaveLength(1);
   });
 });
 

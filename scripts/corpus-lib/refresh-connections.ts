@@ -3,7 +3,6 @@ import {
   ConnectionSchema,
   NoveltyVerdictSchema,
 } from "../../src/schemas/reading-summary";
-import { SIMILARITY_FLOOR } from "../../src/modules/stores/similarity";
 
 const RefreshFlagSchema = z.enum([
   "stale_connection",
@@ -65,13 +64,6 @@ export const RefreshConnectionsReportSchema = z
   })
   .strict()
   .superRefine((report, ctx) => {
-    if (report.floor !== SIMILARITY_FLOOR) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["floor"],
-        message: `expected ${SIMILARITY_FLOOR}`,
-      });
-    }
     const seen = new Set<string>();
     report.readings.forEach((reading, index) => {
       if (seen.has(reading.id)) {
@@ -94,8 +86,14 @@ export type RefreshConnectionsReportReading =
 export function parseRefreshConnectionsReport(
   raw: unknown,
   expectedTenant: string,
+  expectedFloor: number,
 ): RefreshConnectionsReport {
   const report = RefreshConnectionsReportSchema.parse(raw);
+  // A report measured under another model's floor describes another
+  // neighbourhood, so nothing in it may be acted on.
+  if (report.floor !== expectedFloor) {
+    throw new Error(`report floor ${report.floor} does not match this corpus's floor ${expectedFloor}`);
+  }
   if (report.tenant !== expectedTenant) {
     throw new Error(
       `report tenant ${JSON.stringify(report.tenant)} does not match --tenant ${JSON.stringify(expectedTenant)}`,

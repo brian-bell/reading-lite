@@ -511,7 +511,8 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   sample library, linked card by card and as a whole at `/samples`. Signed in,
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
   first unfiltered page has no readings opens the desk on three steps: open
-  the samples, connect a key (the provider page's OpenAI key section, embedded),
+  the samples, connect a key (the provider page's OpenAI key section, embedded,
+  with the Anthropic section beside it under Workers AI embeddings),
   and save. The save step is an `aria-disabled` button until the key connects,
   then a link to `/save` in the same document. The `/` loader reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
@@ -528,6 +529,11 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   and no Try again. Connecting a key clears the flag in the cached identity.
   A removal reads identity again, since only the backend knows whether a key
   is required.
+- **Embedding provider.** `vite.config.ts` reads `EMBEDDING_MODEL` from the
+  root `wrangler.toml` for the environment being built (`CLOUDFLARE_ENV`). With
+  a Workers AI model the key gate, account copy, and legal pages stop asking for
+  an OpenAI key for embeddings. A build without the root file, such as the
+  docker compose frontend, reads as OpenAI.
 - **Theme.** A `theme` cookie (`system`, `light`, `dark`; no identity) is read
   during the server render and sets `<html data-theme>`. System leaves the
   attribute off and follows `prefers-color-scheme`. Tokens in

@@ -28,7 +28,6 @@ import {
   PostReadingReprocessBodySchema,
   PostReadingsBodySchema,
   PostReadingsImportMarkdownBodySchema,
-  PostReadingsSimilarBodySchema,
   type DeskFullResponse,
   type DeskNotReadyResponse,
   type DeskWriteResponse,
@@ -56,7 +55,6 @@ import { pgInboxStoreFor } from "./modules/stores/postgres/inbox-store";
 import { pgDeskStoreFor } from "./modules/stores/postgres/desk-store";
 import { inboxMessageBytes, stageInboxItem, type InboxStageOutcome } from "./inbox/stage";
 import { promoteInboxItem, type InboxPromoteOutcome } from "./inbox/promote";
-import { pgSimilarityStoreFor } from "./modules/stores/postgres/similarity-store";
 import { handleMeaningSearch, handleSimilarReadings } from "./similar-readings";
 import { defaultServices, type Services } from "./services";
 import { readingIntakeFor, type IntakeOutcome, type ReadingIntake } from "./intake";
@@ -505,16 +503,14 @@ export function createApp(opts: AppOptions = {}) {
     return c.json(body);
   });
 
-  app.post("/api/readings/similar", requireScope("readings:write"), async (c) => {
-    const json = await c.req.json().catch(() => null);
-    const parsed = PostReadingsSimilarBodySchema.safeParse(json);
-    if (!parsed.success) {
-      return c.json({ error: "invalid body", details: parsed.error.message }, 400);
-    }
-    const similarity = pgSimilarityStoreFor(c.get("sql"), { tenantId: c.get("principal").tenantId });
-    const items = await similarity.query(parsed.data.query_embedding, parsed.data.k);
-    return c.json({ items });
-  });
+  // Retired: a caller's own vector means nothing without the model that made
+  // it, and the model is the server's choice.
+  app.post("/api/readings/similar", requireScope("readings:write"), (c) =>
+    c.json(
+      { error: "retired; use POST /api/readings/search with a question, or GET /api/readings/{id}/similar" },
+      410,
+    ),
+  );
 
   app.post("/api/readings/search", requireScope("readings:write"), (c) => handleMeaningSearch(c, services));
 

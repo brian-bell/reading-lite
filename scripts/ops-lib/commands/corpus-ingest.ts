@@ -11,6 +11,7 @@
 
 import { requireTenantRows } from "../../pg-lib/operator-corpus";
 import { withBatchCorpus } from "../../corpus-lib/batch/postgres";
+import { embeddingModelForBucket, withOperatorEmbedder } from "../operator-embedding";
 import { parseArgs } from "node:util";
 import { resolveBatchConfig, type BatchConfig } from "../../corpus-lib/config";
 import { operatorTenantSelector, type OperatorTenant } from "../../corpus-lib/tenant";
@@ -310,7 +311,7 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
       const { prepareFreshMarkdown } = await import("../../corpus-lib/batch/prepare-fresh-markdown");
       const { newBatchAttemptId } = await import("../../corpus-lib/batch/run");
       const { mintReadingId } = await import("../../../src/services");
-      return withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), (corpus) => prepareFreshMarkdown(eligible, {
+      return withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), embeddingModelForBucket(cfg.r2.bucket), (corpus) => prepareFreshMarkdown(eligible, {
         ...corpus,
         newId: mintReadingId, newAttemptId: newBatchAttemptId,
         now: () => new Date().toISOString(),
@@ -319,7 +320,7 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
     executeBatch: async (eligible, cfg, opts) => {
       const { randomUUID } = await import("node:crypto");
       const { makeR2Client, withKeyRoot } = await import("../../lib/cf-clients");
-      const { makeAnthropicBatchClient, makeOpenAIBatchClient, makeOpenAIEmbedClient } =
+      const { makeAnthropicBatchClient, makeOpenAIBatchClient, makeBatchEmbedClient } =
         await import("../../corpus-lib/batch/clients");
       const { clearSidecar, loadInputJsonl, loadSidecar, saveInputJsonl, saveSidecar } =
         await import("../../corpus-lib/batch/sidecar");
@@ -327,7 +328,9 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
       const { mintReadingId } = await import("../../../src/services");
       const fetchFn = globalThis.fetch;
       const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-      return withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), (corpus) => runFreshMarkdownBatch(eligible, {
+      return withOperatorEmbedder(
+        { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-ingest", paid: opts.paid, apiKey: cfg.openaiApiKey },
+        (embeddings) => withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), embeddings.model, (corpus) => runFreshMarkdownBatch(eligible, {
         ...(opts.limit === undefined ? {} : { limit: opts.limit }),
         r2: withKeyRoot(makeR2Client(cfg.r2, fetchFn), cfg.keyRoot),
         corpus,
@@ -335,7 +338,7 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
           ? { batch: makeAnthropicBatchClient({ fetch: fetchFn, apiKey: cfg.anthropicApiKey }) }
           : {}),
         openaiBatch: makeOpenAIBatchClient({ fetch: fetchFn, apiKey: cfg.openaiApiKey }),
-        embed: makeOpenAIEmbedClient({ fetch: opts.paid.fetch, apiKey: cfg.openaiApiKey }),
+        embed: makeBatchEmbedClient(embeddings),
         spend: opts.paid.spend,
         // The fresh-markdown path never fetches a URL; this is only here to satisfy
         // the shared BatchRunDeps shape and must never be called.
@@ -359,7 +362,8 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
         loadInputJsonl: () => loadInputJsonl(opts.sidecar),
         sidecarFilePath: opts.sidecar,
         log: (line) => io.stderr(line),
-      }));
+      })),
+      );
     },
   };
 }

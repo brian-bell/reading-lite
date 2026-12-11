@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AccountRead, AccountRefusal } from "./account-state";
 import { ApiError } from "./api/errors";
+import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
 import { actingTenantOf, messageOf } from "./reading";
 
 // Provider settings from /api/auth/provider (reading-lite-gh341.8; ADR 0004):
@@ -70,7 +71,7 @@ export const ProviderSettingsSchema = z.looseObject({
 });
 /** The fields this app reads; the schema lets the rest pass through. */
 export interface ProviderSettings {
-  /** The OpenAI key, which every reading needs: embeddings always use it. */
+  /** The OpenAI key: needed to summarize with OpenAI, and for embeddings when OpenAI makes them. */
   credential: ProviderCredential | null;
   anthropic_credential: ProviderCredential | null;
   /** Who writes summaries and judges connections and tensions. */
@@ -229,26 +230,25 @@ export function keyStateOf(settings: ProviderSettings, provider: ProviderId, rem
 
 /**
  * The key a save waits for, by the backend's rule (providerKeyNeeded in
- * src/control-plane/tenant-provider-keys.ts): the OpenAI key first, since
- * embeddings always need it, then the Anthropic key while Anthropic
- * summarizes. Null when nothing is missing. It applies only while the
- * backend requires reader keys, which whoami's `needs_provider_key` says.
+ * src/control-plane/tenant-provider-keys.ts): the OpenAI key first while
+ * OpenAI makes the embeddings, then the summarizing provider's key. Null when
+ * nothing is missing. It applies only while the backend requires reader keys,
+ * which whoami's `needs_provider_key` says.
  */
 export function keyGateOf(settings: ProviderSettings): ProviderId | null {
-  if (settings.credential?.status !== "active") return "openai";
-  if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status !== "active") {
-    return "anthropic";
-  }
-  return null;
+  if (!WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active") return "openai";
+  const summarizer = settings.summarization_provider;
+  return credentialOf(settings, summarizer)?.status === "active" ? null : summarizer;
 }
 
 /**
- * The key the backend refuses work for and the reader has to replace: the
- * OpenAI key, or the Anthropic key while Anthropic summarizes. A refused
- * Anthropic key that summarizes nothing pauses nothing.
+ * The key the backend refuses work for and the reader has to replace: one the
+ * save gate would name, refused by its provider. A refused key that does no
+ * work pauses nothing.
  */
 export function rejectedKeyOf(settings: ProviderSettings): ProviderId | null {
-  if (settings.credential?.status === "invalid") return "openai";
+  const openAiWorks = !WORKERS_AI_EMBEDDINGS || settings.summarization_provider === "openai";
+  if (openAiWorks && settings.credential?.status === "invalid") return "openai";
   if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status === "invalid") {
     return "anthropic";
   }

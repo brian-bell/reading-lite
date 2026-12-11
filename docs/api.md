@@ -71,15 +71,15 @@ owners reprocess under the same ID. Tenant rate/quota denials return 429 with
 | `GET /api/readings/:id` | Full manifest with pending/ready/failed status, plus read-time `relationship_targets` |
 | `PATCH /api/readings/:id` | `{ title }`, trimmed, 1 to 1000 UTF-16 code units, well-formed Unicode, no control characters. Requires `readings:write`. Returns the same body as GET. Keeps the id, connections, tensions, captured content, embedding, and `updated_at`. 404 for an unknown id, including another tenant's. A later successful publish still sets the title from the new summary |
 | `GET /api/readings/:id/diagnostics` | Manifest, list row, URL ownership (reported in the `pointers` shape), the R2 objects under its key prefix, and up to 20 recent attempt records |
-| `GET /api/readings/:id/similar` | More like this: `{ items }`, at most 5 readings scoring at or above the 0.55 similarity floor against this reading's stored embedding. The reading and its connection and tension targets are excluded before the limit. No provider call. Empty when the reading has no embedding; 404 for an unknown ID |
+| `GET /api/readings/:id/similar` | More like this: `{ items }`, at most 5 readings scoring at or above the embedding model's similarity floor against this reading's stored embedding. The reading and its connection and tension targets are excluded before the limit. No provider call. Empty when the reading has no embedding; 404 for an unknown ID |
 | `POST /api/readings/:id/reprocess` | Fresh attempt on the same ID; optional `force` bypasses an active-attempt conflict, and optional `source: { kind: "markdown", markdown, title? }` supplies replacement text |
 | `GET /api/readings/:id/content` | Streams the extracted Markdown; 404 if content is not captured |
 | `GET /api/readings/:id/content/raw` | Raw bytes with their stored content type |
 | `DELETE /api/readings/:id` | Requires `readings:delete`; 409 while a non-stale attempt runs, 404 for unknown ID. Returns `{ id, vector_delete_requested, list_row_removed, by_url_released, objects_deleted }` |
-| `POST /api/readings/similar` | `{ query_embedding: number[1536], k? }` (`k` defaults to 10, max 50); returns `{ items }`, an exact cosine scan over the caller's ready readings' embeddings |
-| `POST /api/readings/search` | Meaning search: `{ query }`, trimmed, 1 to 500 characters. Embeds the question with one paid OpenAI request and returns `{ items }`, at most 10 readings at or above the 0.55 floor. 409 `provider_key_required` with `provider`, or another `provider_*` code, when the reader's OpenAI key must change. 429 with `code` `SpendAdmissionError`, `hosted_provider_quota`, or `DeferPaidWorkError`, and no `Retry-After`. 503 when the provider did not answer. See [meaning search spend](paid-provider-spend.md#meaning-search) |
+| `POST /api/readings/similar` | Retired: 410. Use `POST /api/readings/search` or `GET /api/readings/:id/similar` |
+| `POST /api/readings/search` | Meaning search: `{ query }`, trimmed, 1 to 500 characters. Embeds the question with one paid request to the embedding model's provider and returns `{ items }`, at most 10 readings at or above the model's floor, each with `closeness` `close`, `near`, or `faint`. With an OpenAI model, 409 `provider_key_required` with `provider`, or another `provider_*` code, when the reader's OpenAI key must change. 429 with `code` `SpendAdmissionError`, `hosted_provider_quota`, or `DeferPaidWorkError`, and no `Retry-After`. 503 when the provider did not answer. See [meaning search spend](paid-provider-spend.md#meaning-search) |
 
-Read routes require `readings:read`; submit, reprocess, similar, and search
+Read routes require `readings:read`; submit, reprocess, and search
 require `readings:write`, and Markdown import requires `readings:import`.
 List filtering is one query over the tenant's `readings` rows in PostgreSQL;
 `q` text search does not use embeddings.

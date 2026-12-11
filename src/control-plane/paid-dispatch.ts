@@ -1,10 +1,18 @@
 import type { Env } from "../index";
-import { actualPaidCost, quotePaidRequest, type PaidProvider } from "../modules/paid-pricing";
+import {
+  actualPaidCost,
+  quotePaidRequest,
+  quoteWorkersAiRequest,
+  type PaidProvider,
+  type PaidQuote,
+} from "../modules/paid-pricing";
+import type { AiRunner } from "../modules/ai-runner";
 import { GLOBAL_USAGE_GUARD_NAME } from "./constants";
 import { DeferPaidWorkError } from "./processing-leases";
 import type { SpendPayer } from "./spend-ledger";
 
-// The hosted pipeline's only paid fetch seam. Install INSIDE provider retry:
+// The only paid-dispatch seam, for provider HTTP requests and Workers AI
+// binding calls. Install INSIDE provider retry:
 // each invocation is a new possible bill and gets a fresh operation UUID. RPC
 // replay uses the same UUID; queue redelivery and HTTP retries must never reuse
 // a previously dispatched operation to authorize another provider request.
@@ -44,12 +52,15 @@ export class ProviderAccountError extends Error {
   constructor(
     readonly code: ProviderAccountErrorCode,
     readonly status: number,
-    readonly provider: PaidProvider,
+    readonly provider: KeyedProvider,
   ) {
     super(ACCOUNT_ERROR_MESSAGES[code]);
     this.name = code;
   }
 }
+
+/** The providers a request carries a key for; the Workers AI binding takes none. */
+type KeyedProvider = Exclude<PaidProvider, "workers_ai">;
 
 type RpcDecision = { ok: boolean; state?: string; fresh?: boolean; reason?: string };
 export type SpendRpc = (body: Record<string, unknown>) => Promise<RpcDecision>;
@@ -59,11 +70,11 @@ export type PaidAuthorization =
   | {
     mode: "tenant";
     // The key for the provider the quote names; each provider is its own row.
-    resolve: (provider: PaidProvider) => Promise<{ key: string; credentialVersion: number }>;
+    resolve: (provider: KeyedProvider) => Promise<{ key: string; credentialVersion: number }>;
     // Fenced by the provider and version that were sent, so an Anthropic 401
     // leaves the OpenAI row alone and a key replaced while the rejected
     // request was in flight stays active.
-    markInvalid: (provider: PaidProvider, credentialVersion: number, nowMs: number) => Promise<void>;
+    markInvalid: (provider: KeyedProvider, credentialVersion: number, nowMs: number) => Promise<void>;
   };
 
 export interface PaidFetchDeps {
@@ -111,6 +122,98 @@ function isUnfollowedRedirect(response: Response): boolean {
   return response.status === 0 || (response.status >= 300 && response.status < 400);
 }
 
+type PaidDispatchDeps = Pick<
+  PaidFetchDeps,
+  "tenantId" | "attemptId" | "stage" | "rpc" | "now" | "newDispatchId" | "beforeDispatch" | "onAuthorizedDispatch"
+>;
+
+interface PaidCall<T> {
+  quote: PaidQuote;
+  payer: SpendPayer;
+  signal?: AbortSignal | null | undefined;
+  /** Attaches whatever the send needs, after permission and again after onAuthorizedDispatch. */
+  attachKey?: () => Promise<void>;
+  /** The one provider request, and its charge when the answer states usage. */
+  send: () => Promise<{ result: T; actualMicrodollars: number | null }>;
+}
+
+// One paid request, however it reaches its provider: reserve, mark, run,
+// settle. A send that throws, or an answer without usable usage, leaves the
+// maximum charged.
+async function dispatchPaid<T>(deps: PaidDispatchDeps, request: PaidCall<T>): Promise<T> {
+  const { quote, payer, signal } = request;
+  if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+  await deps.beforeDispatch?.();
+  const opId = `${deps.attemptId}:${deps.stage}:${(deps.newDispatchId ?? (() => crypto.randomUUID()))()}`;
+  const nowMs = deps.now();
+  const identity = { tenantId: deps.tenantId, opId, quote: {
+    dayKey: new Date(nowMs).toISOString().slice(0, 10),
+    catalogVersion: quote.catalogVersion, requestFingerprint: quote.fingerprint, maxMicrodollars: quote.maxMicrodollars,
+  }};
+  const reserve = { ...identity, kind: "reserve_spend", nowMs, payer };
+  const call = async (body: Record<string, unknown>): Promise<RpcDecision> => {
+    try { return await deps.rpc(body); }
+    catch { return { ok: false, reason: "unavailable" }; }
+  };
+  const report = (state: string, fields: Record<string, unknown> = {}) => console.info(JSON.stringify({
+    event: "paid_spend", tenant_id: deps.tenantId, op_id: opId, payer, provider: quote.provider,
+    state, max_microdollars: quote.maxMicrodollars, ...fields,
+  }));
+  const result = await call(reserve);
+  if (!result.ok || result.state !== "reserved") {
+    // A lost reserve response needs no distributed compensation. The single
+    // authority expires any unused hold; no dispatch permission was granted.
+    report("blocked", {reason: result.reason ?? "operation_conflict"});
+    throw new SpendAdmissionError(result.reason ?? "operation_conflict");
+  }
+  report("reserved");
+  if (signal?.aborted) {
+    await call({ ...identity, kind: "release_spend" });
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
+  const permission = await call({ ...identity, kind: "mark_spend_dispatched" });
+  if (!permission.ok || permission.fresh !== true) {
+    await call({ ...identity, kind: "release_spend" });
+    report("blocked", {reason: permission.reason ?? "dispatch_uncertain"});
+    throw new SpendAdmissionError(permission.reason ?? "dispatch_uncertain");
+  }
+  const attachKey = async () => {
+    try {
+      await request.attachKey?.();
+    } catch (error) {
+      const canceled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: 0 });
+      report(canceled.ok ? "settled" : "unresolved", {actual_microdollars: 0, reason: "credential_unavailable"});
+      throw error;
+    }
+  };
+  await attachKey();
+  try {
+    await deps.onAuthorizedDispatch?.();
+  } catch (error) {
+    // Permission is fresh and nothing has been sent. Zero is a known outcome,
+    // unlike a transport failure after sending the provider request.
+    const canceled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: 0 });
+    report(canceled.ok ? "settled" : "unresolved", {actual_microdollars: 0, reason: "quota_commit_failed"});
+    throw error;
+  }
+  await attachKey();
+  let sent: { result: T; actualMicrodollars: number | null };
+  try {
+    sent = await request.send();
+  } catch (error) {
+    report("unresolved", {reason: "transport_error"});
+    throw error;
+  }
+  const actual = sent.actualMicrodollars;
+  if (actual !== null) {
+    const settled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: actual });
+    if (settled.ok) report("settled", {actual_microdollars: actual});
+    else report("unresolved", {reason: "settlement_unavailable"});
+    if (!settled.ok) console.warn(JSON.stringify({ event: "paid_spend_settlement_held", op_id: opId, reason: settled.reason }));
+  } else report("unresolved", {reason: "missing_valid_usage"});
+  return sent.result;
+}
+
 export function createPaidFetch(deps: PaidFetchDeps): typeof fetch {
   return async (input, init) => {
     // Provider adapters supply a URL and an explicit JSON body. Do not inherit
@@ -127,92 +230,60 @@ export function createPaidFetch(deps: PaidFetchDeps): typeof fetch {
       } catch { /* The quote rejects invalid JSON. */ }
     }
     const quote = await quotePaidRequest(url, init ?? {});
-    if (!quote) throw new SpendAdmissionError("unbounded_request");
-    if (init?.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
-    await deps.beforeDispatch?.();
-    const opId = `${deps.attemptId}:${deps.stage}:${(deps.newDispatchId ?? (() => crypto.randomUUID()))()}`;
-    const nowMs = deps.now();
-    const identity = { tenantId: deps.tenantId, opId, quote: {
-      dayKey: new Date(nowMs).toISOString().slice(0, 10),
-      catalogVersion: quote.catalogVersion, requestFingerprint: quote.fingerprint, maxMicrodollars: quote.maxMicrodollars,
-    }};
+    // An HTTP request is never quoted for the Workers AI binding.
+    if (!quote || quote.provider === "workers_ai") throw new SpendAdmissionError("unbounded_request");
+    const provider = quote.provider;
     // The tenant pays only when its own key is attached; deployment keys and
     // operator tools bill the operator.
     const payer: SpendPayer = deps.authorization?.mode === "tenant" ? "tenant" : "operator";
-    const reserve = { ...identity, kind: "reserve_spend", nowMs, payer };
-    const call = async (body: Record<string, unknown>): Promise<RpcDecision> => {
-      try { return await deps.rpc(body); }
-      catch { return { ok: false, reason: "unavailable" }; }
-    };
-    const report = (state: string, fields: Record<string, unknown> = {}) => console.info(JSON.stringify({
-      event: "paid_spend", tenant_id: deps.tenantId, op_id: opId, payer,
-      state, max_microdollars: quote.maxMicrodollars, ...fields,
-    }));
-    const result = await call(reserve);
-    if (!result.ok || result.state !== "reserved") {
-      // A lost reserve response needs no distributed compensation. The single
-      // authority expires any unused hold; no dispatch permission was granted.
-      report("blocked", {reason: result.reason ?? "operation_conflict"});
-      throw new SpendAdmissionError(result.reason ?? "operation_conflict");
-    }
-    report("reserved");
-    if (init?.signal?.aborted) {
-      await call({ ...identity, kind: "release_spend" });
-      throw new DOMException("The operation was aborted.", "AbortError");
-    }
-    const permission = await call({ ...identity, kind: "mark_spend_dispatched" });
-    if (!permission.ok || permission.fresh !== true) {
-      await call({ ...identity, kind: "release_spend" });
-      report("blocked", {reason: permission.reason ?? "dispatch_uncertain"});
-      throw new SpendAdmissionError(permission.reason ?? "dispatch_uncertain");
-    }
     let sentCredentialVersion: number | null = null;
-    const attachTenantKey = async () => {
-      if (deps.authorization?.mode !== "tenant") return;
-      try {
-        const resolved = await deps.authorization.resolve(quote.provider);
-        init = withProviderKey(init, quote.provider, resolved.key);
+    const response = await dispatchPaid(deps, {
+      quote,
+      payer,
+      signal: init?.signal,
+      attachKey: async () => {
+        if (deps.authorization?.mode !== "tenant") return;
+        const resolved = await deps.authorization.resolve(provider);
+        init = withProviderKey(init, provider, resolved.key);
         sentCredentialVersion = resolved.credentialVersion;
-      } catch (error) {
-        const canceled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: 0 });
-        report(canceled.ok ? "settled" : "unresolved", {actual_microdollars: 0, reason: "credential_unavailable"});
-        throw error;
-      }
-    };
-    await attachTenantKey();
-    try {
-      await deps.onAuthorizedDispatch?.();
-    } catch (error) {
-      // Permission is fresh and fetch has not run. Zero is a known outcome,
-      // unlike a transport failure after sending the provider request.
-      const canceled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: 0 });
-      report(canceled.ok ? "settled" : "unresolved", {actual_microdollars: 0, reason: "quota_commit_failed"});
-      throw error;
-    }
-    await attachTenantKey();
-    let response: Response;
-    try {
-      // workerd rejects `redirect: "error"`; manual + refuse-3xx is the fail-closed equivalent.
-      response = await deps.fetch(input, { ...init, redirect: "manual" });
-      if (isUnfollowedRedirect(response)) {
-        response.body?.cancel().catch(() => {});
-        throw new TypeError(`paid dispatch refused redirect (${response.status})`);
-      }
-    } catch (error) {
-      report("unresolved", {reason: "transport_error"});
-      throw error;
-    }
-    let actual: number | null = null;
-    try { if (response.ok) actual = actualPaidCost(quote, await response.clone().json()); }
-    catch { /* Invalid/missing usage leaves the maximum charged. */ }
-    if (actual !== null) {
-      const result = await call({ ...identity, kind: "settle_spend", actualMicrodollars: actual });
-      if (result.ok) report("settled", {actual_microdollars: actual});
-      else report("unresolved", {reason: "settlement_unavailable"});
-      if (!result.ok) console.warn(JSON.stringify({ event: "paid_spend_settlement_held", op_id: opId, reason: result.reason }));
-    } else report("unresolved", {reason: "missing_valid_usage"});
-    await throwIfAccountFailure(response, deps, quote.provider, sentCredentialVersion);
+      },
+      send: async () => {
+        // workerd rejects `redirect: "error"`; manual + refuse-3xx is the fail-closed equivalent.
+        const response = await deps.fetch(input, { ...init, redirect: "manual" });
+        if (isUnfollowedRedirect(response)) {
+          response.body?.cancel().catch(() => {});
+          throw new TypeError(`paid dispatch refused redirect (${response.status})`);
+        }
+        let actualMicrodollars: number | null = null;
+        try { if (response.ok) actualMicrodollars = actualPaidCost(quote, await response.clone().json()); }
+        catch { /* Invalid/missing usage leaves the maximum charged. */ }
+        return { result: response, actualMicrodollars };
+      },
+    });
+    await throwIfAccountFailure(response, deps, provider, sentCredentialVersion);
     return response;
+  };
+}
+
+/**
+ * The paid seam for the Workers AI binding. The operator's Cloudflare account
+ * pays and no key is involved. Workers AI states no usage, so a call settles
+ * at the maximum it reserved.
+ */
+export function createPaidAi(deps: PaidDispatchDeps & { ai: AiRunner }): AiRunner {
+  return {
+    run: async (model, input) => {
+      const quote = await quoteWorkersAiRequest(model, input);
+      if (!quote) throw new SpendAdmissionError("unbounded_request");
+      return dispatchPaid(deps, {
+        quote,
+        payer: "operator",
+        send: async () => ({
+          result: await deps.ai.run(model, input),
+          actualMicrodollars: quote.maxMicrodollars,
+        }),
+      });
+    },
   };
 }
 
@@ -225,7 +296,7 @@ export function createPaidFetch(deps: PaidFetchDeps): typeof fetch {
 async function throwIfAccountFailure(
   response: Response,
   deps: PaidFetchDeps,
-  provider: PaidProvider,
+  provider: KeyedProvider,
   credentialVersion: number | null,
 ): Promise<void> {
   const fail = (code: ProviderAccountErrorCode): never => {
@@ -263,7 +334,7 @@ async function throwIfAccountFailure(
 // credit balance, or a 429 naming the usage limit (a monthly cap that keeps
 // failing until access resumes). The Anthropic messages are matched loosely
 // until a real key confirms their wording (reading-lite-gh341.15.8).
-async function isAccountExhausted(response: Response, provider: PaidProvider): Promise<boolean> {
+async function isAccountExhausted(response: Response, provider: KeyedProvider): Promise<boolean> {
   if (provider === "anthropic" && response.status === 402) return true;
   if (response.status !== 429 && !(provider === "anthropic" && response.status === 400)) return false;
   try {
@@ -283,7 +354,7 @@ async function isAccountExhausted(response: Response, provider: PaidProvider): P
 
 // Each provider reads its own header; drop the other so a deployment key an
 // adapter set can never ride along with the tenant's.
-function withProviderKey(init: RequestInit | undefined, provider: PaidProvider, key: string): RequestInit {
+function withProviderKey(init: RequestInit | undefined, provider: KeyedProvider, key: string): RequestInit {
   const headers = new Headers(init?.headers);
   headers.delete("authorization");
   headers.delete("x-api-key");

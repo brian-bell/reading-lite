@@ -14,9 +14,9 @@
 //   changed   rows created or reprocessed since the marker (`created_at` /
 //             `updated_at`), whatever their status
 //   reverse   the reverse neighbourhood of each changed reading's own vector:
-//             a topK-100 query, keeping ids at or above REVERSE_SCORE_BOUND
+//             a topK-100 query, keeping ids at or above reverseScoreBound
 //
-// The bound sits a margin below SIMILARITY_FLOOR: a reading that far from the
+// The bound sits a margin below the model's floor: a reading that far from the
 // changed vector cannot cross the floor because that one vector changed, so it
 // cannot gain or lose a floored neighbour. Where that reasoning runs out — a
 // hundred results all at or above the bound, meaning the query was truncated
@@ -115,7 +115,6 @@
 // command and handed in as data, so every rule here is unit-testable without a
 // database.
 
-import { SIMILARITY_FLOOR } from "../../src/modules/stores/similarity";
 import type { RefreshRow } from "./refresh-neighbours";
 
 /** topK for a reverse-neighbour query. */
@@ -123,13 +122,13 @@ export const REVERSE_TOP_K = 100;
 
 /**
  * The score at or above which a reverse match is taken into scope. Derived from
- * the floor rather than written next to it: the question is not "is this a
- * neighbour" but "could this reading's floored neighbourhood have moved", and
- * the margin is the room a single vector's arrival or departure has to push a
- * score across the floor. Lowering SIMILARITY_FLOOR must lower this with it,
- * which a literal would not.
+ * the model's floor: the question is not "is this a neighbour" but "could this
+ * reading's floored neighbourhood have moved", and the margin is the room a
+ * single vector's arrival or departure has to push a score across the floor.
  */
-export const REVERSE_SCORE_BOUND = SIMILARITY_FLOOR - 0.1;
+export function reverseScoreBound(floor: number): number {
+  return floor - 0.1;
+}
 
 /**
  * The stored marker's format. Bumped from 1 when `list_row_count` became
@@ -342,7 +341,9 @@ export function incrementalScope(
   list: readonly RefreshRow[],
   marker: RefreshState | null,
   reverseNeighbours: ReadonlyMap<string, ReverseMatches>,
+  floor: number,
 ): RefreshScope {
+  const bound = reverseScoreBound(floor);
   const base = changedSince(list, marker);
   if (base.kind === "full") return base;
 
@@ -373,11 +374,11 @@ export function incrementalScope(
       if (statusById.get(id) === "ready") vectorless.push(id);
       continue;
     }
-    if (isSaturated(matches)) {
+    if (isSaturated(matches, bound)) {
       saturated.push(id);
       continue;
     }
-    for (const match of reverseScopeIds(matches, known)) scope.add(match);
+    for (const match of reverseScopeIds(matches, known, bound)) scope.add(match);
   }
 
   // One reason carrying every count, rather than the first cause found: a
@@ -393,7 +394,7 @@ export function incrementalScope(
   if (saturated.length > 0) {
     causes.push(
       `${saturated.length} saturated reverse neighbourhood(s) ` +
-      `(no match below ${REVERSE_SCORE_BOUND.toFixed(2)}), first ${saturated[0]}`,
+      `(no match below ${bound.toFixed(2)}), first ${saturated[0]}`,
     );
   }
   if (causes.length > 0) {
@@ -452,7 +453,9 @@ export function scopeCostTally(
   list: readonly RefreshRow[],
   changed: readonly string[],
   marker: RefreshState | null,
+  floor: number,
 ): ScopeCostTally {
+  const bound = reverseScoreBound(floor);
   const known = new Set(list.map((row) => row.id));
   const ready = new Set(list.filter((row) => row.status === "ready").map((row) => row.id));
   // The ready ids the pass will measure, as far as is known so far. A set, so a
@@ -467,8 +470,8 @@ export function scopeCostTally(
     add(matches) {
       // A saturated or missing answer escalates on its own at the end; its
       // matches are not a scope, so they are not a cost either.
-      if (matches === null || isSaturated(matches)) return;
-      for (const id of reverseScopeIds(matches, known)) admit(id);
+      if (matches === null || isSaturated(matches, bound)) return;
+      for (const id of reverseScopeIds(matches, known, bound)) admit(id);
     },
     check(asked) {
       const remaining = changed.length - asked;
@@ -506,14 +509,14 @@ export function describeScope(scope: RefreshScope): string {
  * nothing in the query path sorts or asserts a descending order and this
  * escalation is too important to rest on an ordering nobody guarantees.
  */
-function isSaturated(matches: readonly { score: number }[]): boolean {
+function isSaturated(matches: readonly { score: number }[], bound: number): boolean {
   // Empty is unknown, not complete — a vector that exists always matches
   // itself. The command normalises both adapters' spellings of "no reverse
   // set" to null before this, so an empty list should not arrive; treating it
   // as unknown keeps the rule safe if one ever does.
   if (matches.length === 0) return true;
   if (matches.length < REVERSE_TOP_K) return false;
-  return Math.min(...matches.map((match) => match.score)) >= REVERSE_SCORE_BOUND;
+  return Math.min(...matches.map((match) => match.score)) >= bound;
 }
 
 /**
@@ -523,9 +526,10 @@ function isSaturated(matches: readonly { score: number }[]): boolean {
 function reverseScopeIds(
   matches: readonly { id: string; score: number }[],
   known: ReadonlySet<string>,
+  bound: number,
 ): string[] {
   return matches
-    .filter((match) => match.score >= REVERSE_SCORE_BOUND && known.has(match.id))
+    .filter((match) => match.score >= bound && known.has(match.id))
     .map((match) => match.id);
 }
 

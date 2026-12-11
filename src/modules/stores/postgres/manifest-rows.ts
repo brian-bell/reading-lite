@@ -13,6 +13,7 @@
 import type { Manifest, ProcessingAttempt } from "../../../schemas/manifest";
 import type { SqlQuery } from "../../db/sql";
 import { vectorLiteral } from "../../db/sql";
+import type { Embedding } from "../../embeddings/models";
 import { r2KeyLayout, rawExtFromContentType } from "../layout";
 
 export { compareUrlOwnership } from "../list-items";
@@ -21,9 +22,9 @@ export interface ManifestRowsInput {
   tenantId: string;
   keyPrefix: string;
   ownsUrl: boolean;
-  // The reading's 1536-dimension vector, when the caller has one. Only ready
-  // readings are searchable, so it is ignored (and noted) for other statuses.
-  embedding?: readonly number[];
+  // The reading's vector, when the caller has one. Only ready readings are
+  // searchable, so it is ignored (and noted) for other statuses.
+  embedding?: Embedding;
   // The runtime publishes under the attempt's id and its immutable revision
   // keys. Omitted by the seeders, whose content sits at the legacy spelling
   // under key_prefix, as the 2026-09-24 import's does.
@@ -95,7 +96,7 @@ export interface ReadingRows {
   ownsUrl: boolean;
   revision: RevisionRow | null;
   relationships: RelationshipRow[];
-  embedding: readonly number[] | null;
+  embedding: Embedding | null;
   // What the rows could not carry. The importer reports these; an empty list
   // means the manifest round-trips exactly.
   notes: string[];
@@ -311,12 +312,12 @@ export async function upsertEmbedding(
   tx: SqlQuery,
   tenantId: string,
   readingId: string,
-  embedding: readonly number[],
+  embedding: Embedding,
 ): Promise<void> {
   await tx.query(
-    `INSERT INTO reading_embeddings (tenant_id, reading_id, embedding) VALUES ($1, $2, $3::vector)
-     ON CONFLICT (tenant_id, reading_id) DO UPDATE SET embedding = EXCLUDED.embedding`,
-    [tenantId, readingId, vectorLiteral(embedding)],
+    `INSERT INTO reading_embeddings (tenant_id, reading_id, model, embedding) VALUES ($1, $2, $3, $4::vector)
+     ON CONFLICT (tenant_id, reading_id, model) DO UPDATE SET embedding = EXCLUDED.embedding`,
+    [tenantId, readingId, embedding.model, vectorLiteral(embedding.vector)],
   );
 }
 

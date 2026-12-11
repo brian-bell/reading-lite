@@ -16,7 +16,7 @@ const READER: Identity = {
   csrf_token: "csrf-a",
 };
 const FOUND = {
-  items: [{ id: "rd_a", url: "https://a.example/ada", title: "Ada", score: 0.9 }],
+  items: [{ id: "rd_a", url: "https://a.example/ada", title: "Ada", score: 0.9, closeness: "close" }],
 };
 
 interface SearchPost {

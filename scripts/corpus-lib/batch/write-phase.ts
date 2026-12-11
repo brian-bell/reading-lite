@@ -24,6 +24,7 @@ export interface WriteDeps {
   corpus: BatchCorpus;
   r2: Pick<R2Client, "delete">;
   embedMany(inputs: string[]): Promise<EmbedResult>;
+  embeddingModel: string;
   now(): string;
   log?: (line: string) => void;
 }
@@ -344,8 +345,12 @@ async function writeNormalizedResults(
   for (let i = 0; i < resolvedSuccess.length; i++) {
     const { target, reading, usage } = resolvedSuccess[i]!;
     const embedding = embeddings[i]!;
-    // Mirror process-reading.ts: openai_embedding_tokens = query + tldr embed.
-    const embeddingTokens = target.queryEmbedTokens + (tldrTokens[i] ?? 0);
+    // Mirror process-reading.ts: embedding tokens are query + tldr embed, and
+    // unknown when either count is.
+    const tldrCount = tldrTokens[i] ?? null;
+    const embeddingTokens = target.queryEmbedTokens === null || tldrCount === null
+      ? null
+      : target.queryEmbedTokens + tldrCount;
     const finishedAt = deps.now();
     const manifest = readyManifest(
       {
@@ -355,7 +360,7 @@ async function writeNormalizedResults(
         ...(target.similarity === undefined ? {} : { similarity: target.similarity }),
         ...(target.neighbourhoodIds === undefined ? {} : { neighbourhoodIds: target.neighbourhoodIds }),
         content: contentFactsOf(target),
-        usage: { summarization: usage, openai_embedding_tokens: embeddingTokens },
+        usage: { summarization: usage, embedding: { model: deps.embeddingModel, tokens: embeddingTokens } },
         attempt: terminalAttempt(target, "succeeded", finishedAt),
         ...(target.sourceDate === undefined ? {} : { source_date: target.sourceDate }),
       },

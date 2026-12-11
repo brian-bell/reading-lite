@@ -36,6 +36,7 @@ import { corpusIngestCommand } from "./commands/corpus-ingest";
 import { corpusPurgeConnectionsCommand } from "./commands/corpus-purge-connections";
 import { corpusRedactKeyEchoesCommand } from "./commands/corpus-redact-key-echoes";
 import { corpusRecoverCommand } from "./commands/corpus-recover";
+import { corpusReembedCommand } from "./commands/corpus-reembed";
 import { corpusSweepCommand } from "./commands/corpus-sweep";
 import { importBookmarksCommand } from "./commands/import-bookmarks";
 import { importMarkdownCommand } from "./commands/import-markdown";
@@ -77,6 +78,7 @@ export const defaultRegistry: Registry = {
     corpusAuditCommand,
     corpusRecoverCommand,
     corpusIngestCommand,
+    corpusReembedCommand,
     corpusDropCommand,
     corpusSweepCommand,
     corpusRefreshNeighboursCommand,

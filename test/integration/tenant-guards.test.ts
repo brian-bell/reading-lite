@@ -50,6 +50,7 @@ import {
   queuedEnvelopes,
   queuedJobs,
   TOKEN,
+  unusedAi,
 } from "./readings-harness";
 
 const workerEnv = env as unknown as Env;
@@ -119,6 +120,7 @@ async function call(path: string, init: CallInit = {}) {
   const app = createApp({
     services: {
       fetch: init.fetch ?? globalThis.fetch,
+      ai: unusedAi,
       lookup: PUBLIC_LOOKUP,
       now: () => new Date().toISOString(),
       newId: mintReadingId,
@@ -430,12 +432,12 @@ describe("tenant guards", () => {
 
       const list = (await (await bearer(app, t.token, "/api/readings")).json()) as { readings: { id: string }[] };
       expect(list.readings.map((r) => r.id).sort(), `${t.label} list`).toEqual(own);
-      const similar = await bearer(app, t.token, "/api/readings/similar", {
+      const search = await bearer(app, t.token, "/api/readings/search", {
         method: "POST",
-        json: { query_embedding: new Array(1536).fill(0.1), k: 20 },
+        json: { query: "an article" },
       });
-      const items = ((await similar.json()) as { items: { id: string }[] }).items.map((item) => item.id);
-      expect(items.sort(), `${t.label} similar`).toEqual(own);
+      const items = ((await search.json()) as { items: { id: string }[] }).items.map((item) => item.id);
+      expect(items.sort(), `${t.label} meaning search`).toEqual(own);
 
       expect(await t.readings.urlOwnerId(shared), `${t.label} URL owner`).toBe(t.sharedId);
       expect(await t.readings.hasEmbedding(t.sharedId), `${t.label} embedding`).toBe(true);
@@ -843,6 +845,30 @@ describe("tenant guards", () => {
       ),
       "stored keys",
     ).toEqual([]);
+  });
+
+  // Goal: an Anthropic-only reader selects Anthropic. With OpenAI embeddings
+  // that reader still needs an OpenAI key, so their selection is left alone.
+  it.each([
+    ["@cf/qwen/qwen3-embedding-0.6b", "anthropic"],
+    ["text-embedding-3-small", "openai"],
+  ])("connecting only an Anthropic key under %s leaves %s selected", async (model, selected) => {
+    const session = await signIn(FOUNDER_EMAIL, "clm_guards_anthropic_select");
+    const { res } = await call("/api/auth/provider/anthropic", {
+      method: "POST",
+      cookie: session.cookie,
+      csrf: session.csrf,
+      body: { api_key: "sk-ant-guards-only-5555" },
+      fetch: async () => Response.json({ type: "model", id: workerEnv.ANTHROPIC_MODEL }),
+      env: { ...workerEnv, PROVIDER_KEY_SECRET: PROVIDER_SECRET, EMBEDDING_MODEL: model },
+    });
+    expect(res.status).toBe(200);
+    expect(
+      await testControlPlane(workerEnv).first(
+        "SELECT summarization_provider FROM user_settings WHERE user_id = ?",
+        FOUNDER_TENANT_ID,
+      ),
+    ).toEqual({ summarization_provider: selected });
   });
 
   it("stores only the Anthropic key's mask, versions that key alone, and hides it from another tenant", async () => {

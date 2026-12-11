@@ -9,6 +9,7 @@ import { providerQueryOptions } from "../provider-query";
 import { Icon } from "./Icon";
 import { KEY_CONNECTED_SENTENCE, KeyTerms, ProviderKeySection } from "./ProviderKey";
 import { InlineNotice, LoadingRegion } from "./ReadingStates";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: Identity }) {
   const queryClient = useQueryClient();
@@ -29,9 +30,16 @@ export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: 
             <Link to="/samples">Open the samples</Link>
           </p>
         </Step>
-        <Step mark={2} done={connected} title="Connect your OpenAI key">
+        <Step
+          mark={2}
+          done={connected}
+          title={WORKERS_AI_EMBEDDINGS ? "Connect an OpenAI or Anthropic key" : "Connect your OpenAI key"}
+        >
           <p id={keyHintId} className="form-hint">
-            Summaries and embeddings run with it; you pay OpenAI directly. Saving is off until a key is connected.
+            {WORKERS_AI_EMBEDDINGS
+              ? "Summaries run with it; you pay the provider directly."
+              : "Summaries and embeddings run with it; you pay OpenAI directly."}{" "}
+            Saving is off until a key is connected.
           </p>
           <KeyStepForm view={view} onRetry={() => void provider.refetch()} />
         </Step>
@@ -76,7 +84,8 @@ function settingsOf(view: AccountView<ProviderSettings>): ProviderSettings | und
 function keyPresenceOf(view: AccountView<ProviderSettings>): KeyPresence {
   const settings = settingsOf(view);
   if (settings === undefined) return "unknown";
-  return settings.credential === null ? "absent" : "present";
+  const anyKey = settings.credential ?? (WORKERS_AI_EMBEDDINGS ? settings.anthropic_credential : null);
+  return anyKey === null ? "absent" : "present";
 }
 
 function KeyStepForm({ view, onRetry }: { view: AccountView<ProviderSettings>; onRetry: () => void }) {
@@ -86,6 +95,7 @@ function KeyStepForm({ view, onRetry }: { view: AccountView<ProviderSettings>; o
     return (
       <>
         <ProviderKeySection provider="openai" settings={settings} next={null} />
+        {WORKERS_AI_EMBEDDINGS ? <ProviderKeySection provider="anthropic" settings={settings} next={null} /> : null}
         <KeyTerms />
       </>
     );

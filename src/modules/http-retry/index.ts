@@ -54,7 +54,7 @@ export async function fetchWithRetry(
       await sleepWithAbort(wait, deps.sleep, init.signal);
     } catch (e) {
       if (e instanceof RateLimitedError) throw e;
-      if (NOT_RETRIED_ERROR_NAMES.has(errorName(e) ?? "")) throw e;
+      if (isDispatchVerdict(e)) throw e;
       // AbortError signals caller-driven cancellation (e.g. an AbortSignal
       // tripping). Retrying would mask the cancellation intent, so surface it.
       if (isAbortError(e)) throw e;
@@ -107,6 +107,11 @@ const NOT_RETRIED_ERROR_NAMES = new Set([
   "provider_insufficient_quota",
   "hosted_provider_quota",
 ]);
+
+/** True for a refusal from the paid-dispatch seam, which no retry can change. */
+export function isDispatchVerdict(error: unknown): boolean {
+  return NOT_RETRIED_ERROR_NAMES.has(errorName(error) ?? "");
+}
 
 function urlToString(input: URL | string): string {
   return input instanceof URL ? input.toString() : input;

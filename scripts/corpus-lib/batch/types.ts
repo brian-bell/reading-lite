@@ -58,8 +58,8 @@ export interface SummarizeTarget {
   similar: SimilarContext[];
   // Tokens billed embedding this reading's source to query for similar readings
   // (the realtime "query" embedding). Summed with the tldr embedding at write
-  // time to mirror process-reading.ts's openai_embedding_tokens.
-  queryEmbedTokens: number;
+  // time to mirror process-reading.ts's embedding token count.
+  queryEmbedTokens: number | null;
   // Measured closeness to the neighbours above, mirroring process-reading.ts so
   // a batch-written reading is indistinguishable from a realtime one.
   similarity: SimilaritySnapshot;
@@ -102,7 +102,7 @@ export interface SidecarTarget {
   sourceDate?: string;
   // Persisted so the write phase records the full embedding cost even on a
   // resumed run (the similar phase, which computes it, doesn't re-run on resume).
-  queryEmbedTokens: number;
+  queryEmbedTokens: number | null;
   // Same reason: the similar phase measures it and does not re-run on resume.
   // Optional so sidecars written before this field still load.
   similarity?: SimilaritySnapshot;

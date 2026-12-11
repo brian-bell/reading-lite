@@ -1,4 +1,6 @@
 // Public legal notices. Keep operational instructions in the product documentation.
+import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
+
 export const LEGAL_PATHS = { terms: "/terms", privacy: "/privacy", dmca: "/dmca" } as const;
 export const OPERATOR_CONTACT_EMAIL = "operator@readinglite.app";
 export const PUBLIC_HOST = "readinglite.ai";
@@ -20,7 +22,7 @@ const p = (text: string): LegalBlock => ({ type: "p", text });
 const ul = (items: string[]): LegalBlock => ({ type: "ul", items });
 const section = (id: string, title: string, ...blocks: LegalBlock[]): LegalSection => ({ id, title, blocks });
 // Update this date when substantive legal copy changes; do not derive it at render time.
-const updated = p("Last updated: December 1, 2026. Effective when published.");
+const updated = p(`Last updated: December ${WORKERS_AI_EMBEDDINGS ? 11 : 1}, 2026. Effective when published.`);
 
 export const TERMS_DOCUMENT: LegalDocument = {
   path: LEGAL_PATHS.terms,
@@ -40,7 +42,9 @@ export const TERMS_DOCUMENT: LegalDocument = {
       p("You grant us a nonexclusive, worldwide, royalty-free permission to retrieve, copy, store, process, and display your submissions, and to create summaries and search representations, solely to operate and maintain the service for you. This permission extends to service providers performing those tasks for us and lasts only as needed for those purposes, including the retention and deletion process described in Privacy."),
       p("You must have the rights or other lawful authority needed for that processing. Do not submit material that infringes copyright or privacy rights, bypass access restrictions, compromise another account, interfere with the service, or evade usage limits. Private storage does not by itself make copying lawful.")),
     section("provider-key", "Your own AI provider keys",
-      p("Some accounts process readings with AI provider keys you connect on the Provider page: an OpenAI API key, and optionally an Anthropic API key that you can choose to write summaries. When yours does, the requests that summarize and index your readings are made with your keys and charged to your OpenAI or Anthropic account under your own agreement with that provider. We do not pay for those requests or refund them, and we never fall back to another key or provider when yours is missing or refused."),
+      p(WORKERS_AI_EMBEDDINGS
+        ? "Some accounts process readings with an AI provider key you connect on the Provider page: an OpenAI or Anthropic API key, for the provider you choose to write summaries. When yours does, the requests that summarize your readings and compare them are made with your key and charged to your OpenAI or Anthropic account under your own agreement with that provider. We do not pay for those requests or refund them, and we never fall back to another key or provider when yours is missing or refused. Search representations are not made with your key."
+        : "Some accounts process readings with AI provider keys you connect on the Provider page: an OpenAI API key, and optionally an Anthropic API key that you can choose to write summaries. When yours does, the requests that summarize and index your readings are made with your keys and charged to your OpenAI or Anthropic account under your own agreement with that provider. We do not pay for those requests or refund them, and we never fall back to another key or provider when yours is missing or refused."),
       p("You are responsible for keeping your keys valid and funded and for the charges made through them, including requests already sent when you remove or replace a key, which may still finish and be charged. We use your keys only to process your own readings. The daily spending limit on the Provider page is our own estimate across both providers, checked before we send requests; it is not a limit OpenAI or Anthropic enforces, and you can set limits in your provider accounts as well. Usage limits we set for hosting apply whoever pays.")),
     section("suspension", "Suspension and ending use",
       p("You may stop using the service at any time and request deletion as described in Privacy. We may restrict access or remove material to address violations of these terms, security risks, unlawful activity, or legal requirements. We terminate accounts of repeat copyright infringers in appropriate circumstances."),
@@ -74,8 +78,12 @@ export const PRIVACY_DOCUMENT: LegalDocument = {
     section("providers", "Who receives information",
       ul([
         "Cloudflare hosts the website, application, account database, saved content, search index, and background processing. Its Turnstile service may help protect sign-in from abuse.",
-        "OpenAI receives text from processed readings to create search representations. The configured summarization provider, OpenAI or Anthropic, receives reading text and relevant material from earlier readings in your archive to generate summaries. The service does not silently switch summarization providers after a failure.",
-        "When your account uses your own provider keys, requests to OpenAI, and to Anthropic if you choose it for summaries, are made with your keys. Each provider handles them under the terms and policies of your account with it and bills you for them. Checking a key when you connect it asks its provider about the models the key can use, which is not charged.",
+        `${WORKERS_AI_EMBEDDINGS
+          ? "Cloudflare Workers AI receives text from processed readings, and the questions you search by meaning, to create search representations."
+          : "OpenAI receives text from processed readings to create search representations."} The configured summarization provider, OpenAI or Anthropic, receives reading text and relevant material from earlier readings in your archive to generate summaries. The service does not silently switch summarization providers after a failure.`,
+        `${WORKERS_AI_EMBEDDINGS
+          ? "When your account uses your own provider key, requests to the summarization provider you choose, OpenAI or Anthropic, are made with your key."
+          : "When your account uses your own provider keys, requests to OpenAI, and to Anthropic if you choose it for summaries, are made with your keys."} Each provider handles them under the terms and policies of your account with it and bills you for them. Checking a key when you connect it asks its provider about the models the key can use, which is not charged.`,
         "Resend receives email addresses and message content to deliver sign-in links, security messages, and reading notifications. Reading notifications can contain information from your archive.",
         "When you submit a URL, the source website receives a request for that page. Some imports also contact platform APIs, including YouTube or X, with the URL or identifiers needed to retrieve the material."
       ]),

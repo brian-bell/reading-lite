@@ -12,6 +12,7 @@ import {
   type PgReadingWriter,
 } from "./modules/stores/postgres/reading-writer";
 import { pgSimilarityStoreFor, type PgSimilarityStore } from "./modules/stores/postgres/similarity-store";
+import { embeddingModelFor } from "./modules/embeddings/models";
 import type { Manifest, ProcessingAttempt } from "./schemas/manifest";
 
 // Everything one processing attempt reads and writes, bound to that attempt:
@@ -28,7 +29,7 @@ const layout = r2KeyLayout("");
 
 export function attemptIoFor(
   sql: Sql,
-  env: { READINGS_BUCKET: R2Bucket; TENANT_DATA_PLANE?: string },
+  env: { READINGS_BUCKET: R2Bucket; TENANT_DATA_PLANE?: string; EMBEDDING_MODEL?: string },
   tenant: TenantContext,
   args: ProcessReadingArgs,
 ): AttemptIo {
@@ -36,7 +37,7 @@ export function attemptIoFor(
     pgReadingStoreFor(sql, tenant),
     pgReadingWriterFor(sql, tenant),
     contentStoreFor(env.READINGS_BUCKET, tenant, env),
-    pgSimilarityStoreFor(sql, tenant),
+    pgSimilarityStoreFor(sql, tenant, embeddingModelFor(env)),
     fromSql(sql),
     args,
   );

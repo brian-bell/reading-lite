@@ -16,6 +16,11 @@ import {
   summarizeReading as summarizeWithAnthropic,
 } from "../../src/modules/anthropic";
 import { RateLimitedError, type RetryDeps } from "../../src/modules/http-retry";
+import {
+  closenessOf,
+  embeddingModel,
+  OPENAI_EMBEDDING_MODEL,
+} from "../../src/modules/embeddings/models";
 import { isBlockedHost } from "../../src/modules/extractor";
 import {
   buildSummarizeRequestBody as buildOpenAISummarizeRequestBody,
@@ -354,6 +359,21 @@ function openaiMessage(input: Record<string, unknown>): Response {
     },
   });
 }
+
+// REL-23: closeness bands belong to the embedding model, and the backend names
+// them. These are the OpenAI edges the app held before.
+describe("closenessOf", () => {
+  it.each([
+    [0.55, "faint"],
+    [0.5999, "faint"],
+    [0.6, "near"],
+    [0.6499, "near"],
+    [0.65, "close"],
+    [1, "close"],
+  ])("bands an OpenAI score of %s as %s", (score, closeness) => {
+    expect(closenessOf(score, embeddingModel(OPENAI_EMBEDDING_MODEL))).toBe(closeness);
+  });
+});
 
 describe("isBlockedHost", () => {
   // Takes a normalized hostname: lowercased, IPv6 brackets already stripped.

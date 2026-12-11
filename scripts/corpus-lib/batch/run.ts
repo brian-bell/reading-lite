@@ -4,7 +4,7 @@ import type { R2Client } from "../../lib/cf-clients";
 import type {
   AnthropicBatchClient,
   OpenAIBatchClient,
-  OpenAIEmbedClient,
+  BatchEmbedClient,
   OpenAIBatchInfo,
 } from "./clients";
 import type { AuditRow } from "../types";
@@ -63,7 +63,7 @@ export interface BatchRunDeps {
   corpus: BatchCorpus;
   batch?: AnthropicBatchClient;
   openaiBatch?: OpenAIBatchClient;
-  embed: OpenAIEmbedClient;
+  embed: BatchEmbedClient;
   // Fresh extraction (browser UA) for readings without saved markdown.
   extract(url: string): Promise<ExtractedContent>;
   configuredProvider?: "openai" | "anthropic";
@@ -278,6 +278,7 @@ export async function runBatchPipeline(
 
   let summarizeTargets = await resolveSimilar(extracted, {
     embedMany: (inputs) => deps.embed.embedMany(inputs),
+    floor: deps.embed.model.floor,
     query: deps.corpus.query,
     now: () => deps.now(),
   });
@@ -604,6 +605,7 @@ async function pollAndWrite(
     corpus: deps.corpus,
     r2: deps.r2,
     embedMany: (inputs) => deps.embed.embedMany(inputs),
+    embeddingModel: deps.embed.model.id,
     now: deps.now,
     ...(deps.log ? { log: deps.log } : {}),
   });
@@ -674,6 +676,7 @@ async function pollAndWriteOpenAI(
       corpus: deps.corpus,
       r2: deps.r2,
       embedMany: (inputs) => deps.embed.embedMany(inputs),
+      embeddingModel: deps.embed.model.id,
       now: deps.now,
       ...(deps.log ? { log: deps.log } : {}),
     },

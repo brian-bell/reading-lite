@@ -131,23 +131,36 @@ after the cap is lowered. The cap comes from PostgreSQL and the total from the
 guard; they are separate observations, and an unreachable guard answers 503
 with no figure.
 
+## Embeddings
+
+The environment's `EMBEDDING_MODEL` decides who embeds
+([ADR 0006](decisions/0006-workers-ai-embeddings.md)). An OpenAI model is an
+HTTP request through `createPaidFetch`. A Workers AI model is a binding call
+through `createPaidAi`. Both go through the same `dispatchPaid` step: lease,
+reserve, mark, run, settle. The Workers AI quote bounds input at one token per
+byte of the serialized input, at 2 catalog units per million (the list price is
+1.2). The model reports no usage, so every call settles at that maximum, about
+$0.0002 for a reading, with payer `operator` and provider `workers_ai`. No
+reader key is read.
+
 ## Meaning search
 
-`POST /api/readings/search` (`src/similar-readings.ts`) makes one paid OpenAI
-embedding of the reader's question, paid-dispatch stage `embed_query`. It wraps
-`embed`'s fetch in `createPaidFetch` inside the HTTP retry loop, as the
-consumer does, so the daily caps, the payer, and the settlement rules on this
-page apply unchanged. More like this (`GET /api/readings/:id/similar`) reads
+`POST /api/readings/search` (`src/similar-readings.ts`) makes one paid
+embedding of the reader's question, paid-dispatch stage `embed_query`, through
+the seam above inside the HTTP retry loop, as the consumer does, so the daily
+caps, the payer, and the settlement rules on this page apply unchanged. More
+like this (`GET /api/readings/:id/similar`) reads
 stored vectors and pays nothing.
 
 The handler decides in this order, and reserves nothing until the first two
 steps pass:
 
-1. The OpenAI key check. With `TENANT_PROVIDER_KEYS=1` the tenant needs an
-   active OpenAI credential, whatever summarizer the reader chose, because a
-   search embeds and never summarizes. Without one the answer is 409
-   `provider_key_required` with `provider: openai`. With tenant keys off, the
-   deployment key pays.
+1. The key check, only with an OpenAI embedding model. With
+   `TENANT_PROVIDER_KEYS=1` the tenant needs an active OpenAI credential,
+   whatever summarizer the reader chose, because a search embeds and never
+   summarizes. Without one the answer is 409 `provider_key_required` with
+   `provider: openai`. With tenant keys off, the deployment key pays. A Workers
+   AI model needs no key and the operator pays.
 2. The processing lease. The search acquires the tenant and global leases
    under the attempt id `search:<uuid>`, so it shares the concurrent-work limit
    with reading processing. Contention answers 429 `DeferPaidWorkError`. A
@@ -165,15 +178,13 @@ attempt, or job. The daily spend cap still bounds it: a reader who keeps
 searching reaches the cap and gets 429 `SpendAdmissionError` until the UTC day
 resets.
 
-Meaning search keeps only results at or above `SIMILARITY_FLOOR` (0.55), the
-floor calibrated for reading-to-reading neighbours. A short question compared
-with a whole reading's embedding may score lower than two readings do. The test
-fixtures use pseudo-random vectors, so this slice did not measure that, and no
-separate floor exists until a measurement on real questions justifies one. The
-frontend labels results in three provisional bands above the floor: Close from
-0.65, Near from 0.60, and Faint below that. Their 0.05 step is the gap
-between the two floors the calibration compared, 0.55 and 0.60.
-`app/src/similar-readings.ts` owns them, and the reader never sees the score.
+Meaning search keeps only results at or above the model's floor, the floor for
+reading-to-reading neighbours. A short question compared with a whole reading's
+embedding may score lower than two readings do. The test fixtures use
+pseudo-random vectors, so no separate floor exists until a measurement on real
+questions justifies one. The backend names each result Close, Near, or Faint
+from the model's band edges in `src/modules/embeddings/models.ts`, and the
+reader never sees the score.
 
 ## Operator policy and accounting
 
@@ -292,8 +303,8 @@ without `--batch` submits through the hosted API and is already enforced there.
 
 `corpus ingest` and `corpus recover --batch` admit each provider batch as one
 operation (`scripts/corpus-lib/batch/spend.ts`), over the same `OperatorSpend`
-route and billed the same way. Their embedding calls go through `createPaidFetch`
-like any synchronous client.
+route and billed the same way. Their embedding calls, and `corpus reembed`'s,
+go through the same paid seam as any synchronous client.
 
 - **Bound.** The maximum is the sum of the synchronous quote of every request in
   the batch: each OpenAI JSONL body against `/v1/responses`, each Anthropic

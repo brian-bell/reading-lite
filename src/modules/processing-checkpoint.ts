@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { EMBEDDING_DIM } from "../schemas/api";
 import {
   ReadingSummarySchema,
   SimilaritySnapshotSchema,
@@ -40,13 +39,17 @@ const SimilarContextSchema = z
   })
   .strip();
 
+// A stage is reused only under the embedding model that made it, so its
+// length needs no check here. A checkpoint written before `tokens` carried the
+// provider's usage object.
 const EmbedSourceSchema = z.object({
-  embedding: z.array(z.number()).length(EMBEDDING_DIM),
-  usage: z.object({
-    prompt_tokens: z.number().int().nonnegative(),
-    total_tokens: z.number().int().nonnegative(),
-  }),
-});
+  embedding: z.array(z.number()).min(1),
+  tokens: z.number().int().nonnegative().nullable().optional(),
+  usage: z.object({ total_tokens: z.number().int().nonnegative() }).optional(),
+}).transform(({ embedding, tokens, usage }) => ({
+  embedding,
+  tokens: tokens !== undefined ? tokens : usage?.total_tokens ?? null,
+}));
 
 export const ProcessingCheckpointSchema = z
   .object({

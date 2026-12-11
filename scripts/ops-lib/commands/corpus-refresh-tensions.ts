@@ -42,6 +42,7 @@ import {
   parseRefreshConnectionsReport,
   type RefreshConnectionsReport,
 } from "../../corpus-lib/refresh-connections";
+import { embeddingModelForBucket } from "../operator-embedding";
 import {
   buildTensionJudgementInput,
   deriveTensionSides,
@@ -349,7 +350,11 @@ async function refreshTensions(
   const report: RefreshConnectionsReport | null =
     rawReport === null
       ? null
-      : parseRefreshConnectionsReport(JSON.parse(rawReport) as unknown, selector);
+      : parseRefreshConnectionsReport(
+          JSON.parse(rawReport) as unknown,
+          selector,
+          embeddingModelForBucket(args.bucket, args.local).floor,
+        );
   const provider = await deps.loadProvider(args.execute, paidFetch);
   return deps.withStore(
     {

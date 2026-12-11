@@ -199,10 +199,19 @@ export function resendCalls(fetchFn: ReturnType<typeof makeStubFetch>) {
   });
 }
 
+// Test environments name the OpenAI model, so nothing should reach the
+// binding; a test of a Workers AI environment passes its own stub.
+export const unusedAi: Services["ai"] = () => ({
+  run: async () => {
+    throw new Error("this test makes no Workers AI call");
+  },
+});
+
 export function makeServices(fetchFn: typeof fetch, idCounter = { n: 0 }, baseTime = "2026-04-26T20:00:00.000Z"): Services {
   const start = Date.parse(baseTime);
   return {
     fetch: fetchFn,
+    ai: unusedAi,
     lookup: PUBLIC_LOOKUP,
     now: () => new Date(start + idCounter.n * 1000).toISOString(),
     newId: () => {
