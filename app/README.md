@@ -547,11 +547,12 @@ snapshot's `generated_at`, so the `pending` fixture stays pending and evidence
 is reproducible.
 
 Every route in `e2e/coverage.ts` — the desk signed out and signed in, the
-library, `/save`, the account and provider pages, a ready reading, `/threads`, and one thread — runs at 390 px and 1440 px in
-light and dark, as one test per route and project: axe (WCAG 2.2 AA), a layout
-check that no positioned panel escapes the viewport, and the keyboard pass
-(skip link first, a visible focus indicator on every tab stop, no focus trap)
-fail the run. `e2e/specs/onboarding.spec.ts` (the `onboarding` project) walks a
+library, the catalog, `/save`, the account and provider pages, a ready
+reading, `/threads`, one thread, and the digest preview — runs at 390 px and
+1440 px in light and dark, as one test per route and project: axe (WCAG 2.2
+AA), layout checks that no positioned panel escapes the viewport and that the
+page never scrolls sideways, and the keyboard pass (skip link first, a visible
+focus indicator on every tab stop, no focus trap) fail the run. `e2e/specs/onboarding.spec.ts` (the `onboarding` project) walks a
 new reader from the signed-out landing through the samples, sign-in, the
 three steps, connecting a key inside those steps, and the first save, and
 checks on the way that the session cookie is out of page script's reach, the
