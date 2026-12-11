@@ -1,7 +1,8 @@
-// Nothing the reader is meant to see may sit outside the viewport. Horizontal
-// page scroll only catches overflow past the right edge; a popover anchored to
-// the wrong side runs off the left instead, where the page never scrolls and
-// the content is simply lost.
+// Nothing the reader is meant to see may sit outside the viewport. Overflow
+// past the right edge makes the whole page scroll sideways, which the
+// Connected spec rules out at 390 px; a popover anchored to the wrong side
+// runs off the left instead, where the page never scrolls and the content is
+// simply lost.
 
 import { expect, type Page } from "@playwright/test";
 
@@ -41,4 +42,18 @@ export async function expectNothingOffscreen(page: Page): Promise<void> {
     return escaped;
   });
   expect(offscreen, "positioned elements stay inside the viewport").toEqual([]);
+}
+
+/**
+ * The page never scrolls sideways (Connected spec: "no page-level horizontal
+ * scroll"). This catches in-flow content the offscreen check skips, such as
+ * the phone bar's labels, whose width depends on the platform's UI face
+ * because no font is bundled.
+ */
+export async function expectNoPageScroll(page: Page): Promise<void> {
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(widths.page, "the page is no wider than the viewport").toBeLessThanOrEqual(widths.viewport);
 }

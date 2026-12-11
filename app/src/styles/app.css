@@ -4301,7 +4301,9 @@ a.thread-step:hover {
   }
 }
 
-@container shell (max-width: 389px) {
+/* The five labels with their icons need 399 px in Apple's system face, and
+   no font is bundled to pin that, so the icons go a little early. */
+@container shell (max-width: 419px) {
   .nav-item svg {
     display: none;
   }

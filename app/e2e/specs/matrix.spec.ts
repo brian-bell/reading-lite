@@ -1,11 +1,11 @@
 // Every covered route (e2e/coverage.ts) in every matrix project
 // (playwright.config.ts): 390 px and 1440 px, light and dark. Axe, the
-// offscreen check, and the keyboard pass fail the job; the screenshot is
-// evidence for review.
+// offscreen and sideways-scroll checks, and the keyboard pass fail the job;
+// the screenshot is evidence for review.
 
 import { EVIDENCE_CASES } from "../coverage";
 import { expectNoAxeViolations } from "../checks/axe";
-import { expectNothingOffscreen } from "../checks/layout";
+import { expectNoPageScroll, expectNothingOffscreen } from "../checks/layout";
 import {
   expectNoFocusTrap,
   expectSkipLinkFirst,
@@ -34,6 +34,7 @@ for (const evidence of EVIDENCE_CASES) {
       await expect(page.locator("details.account-menu")).toHaveCount(0);
     }
     await expectNothingOffscreen(page);
+    await expectNoPageScroll(page);
     await captureEvidence(page, testInfo, evidence.name);
     await expectNoAxeViolations(page, testInfo);
 
