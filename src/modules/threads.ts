@@ -234,27 +234,24 @@ const ACTIVE_VOICE: Partial<Record<TensionKind, ActiveTensionKind>> = {
 };
 
 /**
- * One pair per unordered {a, b}, from whichever side's row reads in the
- * active voice, newest first by the later of the two readings. Tensions are
- * stored on both sides with inverse kinds and the same reason.
+ * One pair per unordered {a, b}, read in the active voice, newest first by
+ * the later of the two readings. Tensions are stored on both sides with
+ * inverse kinds and the same reason, so the first row read stands for the
+ * pair, flipped when it is passive.
  */
 export function tensionPairs(graph: ThreadGraph): DerivedTensionPair[] {
   const byId = new Map(graph.readings.map((reading) => [reading.id, reading]));
   const pairs = new Map<string, DerivedTensionPair>();
-  const flippedKeys = new Set<string>();
   for (const edge of graph.edges) {
     if (edge.kind !== "tension") continue;
     const source = byId.get(edge.source_id);
     const target = byId.get(edge.target_id);
     if (source === undefined || target === undefined) continue;
     const key = [source.id, target.id].sort(byCodePoint).join("|");
+    if (pairs.has(key)) continue;
     const flipped = ACTIVE_VOICE[edge.tension_kind];
-    // A row already in the active voice wins; otherwise the first row stands.
-    if (pairs.has(key) && (flipped !== undefined || !flippedKeys.has(key))) continue;
     const [a, b] = flipped === undefined ? [source, target] : [target, source];
     pairs.set(key, { a, b, kind: flipped ?? (edge.tension_kind as ActiveTensionKind), reason: edge.reason });
-    if (flipped === undefined) flippedKeys.delete(key);
-    else flippedKeys.add(key);
   }
   const later = (pair: DerivedTensionPair) => Math.max(Date.parse(pair.a.created_at), Date.parse(pair.b.created_at));
   return [...pairs.entries()]
