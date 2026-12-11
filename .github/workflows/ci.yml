@@ -230,10 +230,11 @@ jobs:
       # The suite serves the built Worker against the fixture-pack stub.
       - run: npm run build
       # The essential scope (app/e2e/scope.ts): the covered routes in one light
-      # and one dark project, plus onboarding. Axe (WCAG 2.2 AA), the offscreen
-      # and sideways-scroll checks, and the keyboard pass fail the job;
-      # screenshots are evidence for review, not pixel gates.
-      # `npm run test:browser` is the full matrix, for local verification.
+      # and one dark project, plus onboarding and the Gemini key spec. Axe
+      # (WCAG 2.2 AA), the offscreen and sideways-scroll checks, and the
+      # keyboard pass fail the job; screenshots are evidence for review, not
+      # pixel gates. `npm run test:browser` is the full matrix, for local
+      # verification.
       - run: npm run test:browser:ci
       # The report already attaches every screenshot, so upload it alone; the
       # e2e/screenshots copy would double the artifact. Three days covers a

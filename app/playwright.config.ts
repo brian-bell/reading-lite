@@ -45,6 +45,11 @@ const PROJECTS: NonNullable<PlaywrightTestConfig<EvidenceOptions>["projects"]> =
     testMatch: /onboarding\.spec\.ts/,
     use: { ...devices["Desktop Chrome"], viewport: VIEWPORTS.desktop, theme: "light", colorScheme: "light" },
   },
+  {
+    name: "provider-gemini",
+    testMatch: /provider-gemini\.spec\.ts/,
+    use: { ...devices["Desktop Chrome"], viewport: VIEWPORTS.desktop, theme: "light", colorScheme: "light" },
+  },
 ];
 
 export default defineConfig<EvidenceOptions>({

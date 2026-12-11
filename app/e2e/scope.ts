@@ -15,7 +15,7 @@ export type EvidenceScope = "full" | "essential";
 export const EVIDENCE_SCOPE: EvidenceScope = process.env.BROWSER_EVIDENCE === "essential" ? "essential" : "full";
 
 /** Projects the essential scope keeps; every other project runs only in full. */
-export const ESSENTIAL_PROJECTS = new Set(["phone-dark", "desktop-light", "onboarding"]);
+export const ESSENTIAL_PROJECTS = new Set(["phone-dark", "desktop-light", "onboarding", "provider-gemini"]);
 
 export function inScope(project: { name?: string; metadata?: { anyHost?: boolean } }): boolean {
   if (externalBaseUrl() && !project.metadata?.anyHost) return false;
