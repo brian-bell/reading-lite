@@ -1,7 +1,7 @@
 import { truncateForEmbed } from "../../../src/process-reading";
 import type { SimilarContext } from "../../../src/modules/anthropic";
 import type { EmbedResult } from "./clients";
-import { SIMILAR_TOP_K, SIMILARITY_FLOOR, aboveFloor, excludeSelf, summarizeSimilarity } from "../../../src/modules/stores/similarity";
+import { SIMILAR_TOP_K, aboveFloor, excludeSelf, summarizeSimilarity } from "../../../src/modules/stores/similarity";
 import type { ExtractedTarget, SummarizeTarget } from "./types";
 
 // Mirror the realtime pipeline: embed the source text, query the index for the
@@ -23,6 +23,8 @@ export interface SimilarDeps {
     vector: number[],
     opts: { topK: number; returnMetadata?: boolean },
   ): Promise<SimilarityMatch[]>;
+  /** The embedding model's relatedness floor. */
+  floor: number;
   now(): string;
   topK?: number;
 }
@@ -47,7 +49,7 @@ export async function resolveSimilar(
     const neighbours = excludeSelf(matches, e.target.readingId, topK);
     // Floor the prompt context only; the snapshot below measures the unfloored
     // neighbourhood (see process-reading.ts for why the two differ).
-    const related = aboveFloor(neighbours, SIMILARITY_FLOOR);
+    const related = aboveFloor(neighbours, deps.floor);
     const similar: SimilarContext[] = related
       .map((m) => {
         const md = (m.metadata ?? {}) as { url?: unknown; title?: unknown; tldr?: unknown };
@@ -63,7 +65,7 @@ export async function resolveSimilar(
     out.push({
       extracted: e,
       similar,
-      queryEmbedTokens: tokensByInput[i] ?? 0,
+      queryEmbedTokens: tokensByInput[i] ?? null,
       similarity: summarizeSimilarity(
         neighbours.map((m) => ({ id: m.id, score: m.score, url: "" })),
         deps.now(),

@@ -3,6 +3,7 @@
 // fingerprints and absence checks must be revalidated at application time.
 import type { Sql } from "../../src/modules/db/sql";
 import { parseTenantId } from "../../src/control-plane/ids";
+import { embeddingModelForBucket } from "../ops-lib/operator-embedding";
 import { operatorReadings } from "../pg-lib/operator-corpus";
 import {
   withOperatorSql,
@@ -50,6 +51,7 @@ export async function readContextRows(
     to = parseTenantId(destinationTenant);
   if (!from || !to || from === to)
     throw Error("Distinct canonical tenants required");
+  const sourceModel = embeddingModelForBucket("reading-lite").id;
   const entries = await source.transaction(
     async (tx) => {
       const store = operatorReadings(tx, { tenantId: from });
@@ -66,11 +68,13 @@ export async function readContextRows(
         );
         let embedding: unknown = null;
         if (seedIds.includes(id)) {
+          // The source environment's vector, under its model's name. Where the
+          // destination runs another model, `corpus reembed` adds its vector.
           const [vector] = await tx.query<{ embedding: string }>(
-            "SELECT embedding::text AS embedding FROM reading_embeddings WHERE tenant_id = $1 AND reading_id = $2",
-            [from, id],
+            "SELECT embedding::text AS embedding FROM reading_embeddings WHERE tenant_id = $1 AND reading_id = $2 AND model = $3",
+            [from, id, sourceModel],
           );
-          if (vector) embedding = JSON.parse(vector.embedding);
+          if (vector) embedding = { model: sourceModel, vector: JSON.parse(vector.embedding) };
         }
         entries.push(
           SourceContextSchema.parse({

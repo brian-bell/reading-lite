@@ -4,14 +4,12 @@ import { meaningOutcomeFromResponse } from "../src/similar-readings";
 
 describe("meaningOutcomeFromResponse", () => {
   it.each([
-    [0.55, "Faint"],
-    [0.5999, "Faint"],
-    [0.6, "Near"],
-    [0.6499, "Near"],
-    [0.65, "Close"],
-    [1, "Close"],
-  ])("bands a score of %s as %s, and drops the score", (score, closeness) => {
-    expect(meaningOutcomeFromResponse(200, { items: [{ id: "rd_a", url: "https://a.example/", score }] })).toEqual({
+    ["faint", "Faint"],
+    ["near", "Near"],
+    ["close", "Close"],
+  ])("shows the backend's %s band as %s, and drops the score", (band, closeness) => {
+    const item = { id: "rd_a", url: "https://a.example/", score: 0.6, closeness: band };
+    expect(meaningOutcomeFromResponse(200, { items: [item] })).toEqual({
       kind: "results",
       items: [{ id: "rd_a", url: "https://a.example/", title: "https://a.example/", closeness }],
     });

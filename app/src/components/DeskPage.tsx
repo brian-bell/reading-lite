@@ -61,6 +61,7 @@ import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, 
 import { LandingPage } from "./LandingPage";
 import { Onboarding } from "./Onboarding";
 import { useStatusWatch } from "./use-status-watch";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 const HEADING = "Desk";
 
@@ -547,17 +548,19 @@ function DeskSlots({ filled }: { filled: number }) {
 type TileKey =
   | { kind: "missing" }
   | { kind: "rejected"; provider: ProviderId }
-  | { kind: "connected"; lastFour: string };
+  | { kind: "connected"; provider: ProviderId; lastFour: string };
 
 /**
  * The keys as one state: a refused key that pauses processing, whichever
- * provider's (rejectedKeyOf), then the OpenAI key every reading needs.
+ * provider's (rejectedKeyOf), then the key processing runs on: OpenAI's, or
+ * with Workers AI embeddings the summarizing provider's.
  */
 function tileKeyOf(settings: ProviderSettings): TileKey {
   const rejected = rejectedKeyOf(settings);
   if (rejected !== null) return { kind: "rejected", provider: rejected };
-  const openAi = keyStateOf(settings, "openai", false);
-  return openAi.kind === "connected" ? { kind: "connected", lastFour: openAi.lastFour } : { kind: "missing" };
+  const provider = WORKERS_AI_EMBEDDINGS ? settings.summarization_provider : "openai";
+  const state = keyStateOf(settings, provider, false);
+  return state.kind === "connected" ? { kind: "connected", provider, lastFour: state.lastFour } : { kind: "missing" };
 }
 
 /** The provider at a glance: the key's state, and today's spend against the limit when connected. */
@@ -600,7 +603,9 @@ function ProviderTile({
           : key.kind === "rejected"
             ? `Key rejected by ${PROVIDERS[key.provider].name}`
             : "No key connected"}
-        {key.kind === "connected" ? <span className="desk-tile-title-meta">OpenAI key ending {key.lastFour}</span> : null}
+        {key.kind === "connected" ? <span className="desk-tile-title-meta">
+            {PROVIDERS[key.provider].name} key ending {key.lastFour}
+          </span> : null}
       </p>
       {key.kind === "connected" ? (
         usage ? (
@@ -619,7 +624,11 @@ function ProviderTile({
           Replace the key to resume processing. Requests already sent may still finish and be charged.
         </p>
       ) : (
-        <p className="desk-tile-meta">Summaries and embeddings run with your own OpenAI key.</p>
+        <p className="desk-tile-meta">
+          {WORKERS_AI_EMBEDDINGS
+            ? "Summaries run with your own OpenAI or Anthropic key."
+            : "Summaries and embeddings run with your own OpenAI key."}
+        </p>
       )}
       <div className="desk-tile-actions">
         <Link to="/account/provider" className="button">

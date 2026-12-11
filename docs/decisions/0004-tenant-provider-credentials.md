@@ -15,6 +15,11 @@
   approved before its storage work (`reading-lite-gh341.15.2`) starts.
   Written before [ADR 0005](0005-postgresql-storage.md). Credential storage is
   PostgreSQL. Processing checkpoints live on `reading_attempts.checkpoint`.
+- **Amended 2026-12-11** ([ADR 0006](0006-workers-ai-embeddings.md)): where the
+  environment's `EMBEDDING_MODEL` is a Workers AI model, the operator pays for
+  embeddings, so a reader needs only the summarization provider's key. The
+  rules below that require an OpenAI key for embeddings apply while the model is
+  OpenAI's.
 - **Date:** 2026-09-10
 - **Decision owners:** Brian Bell
 - **Task:** [#341](https://github.com/brian-bell/reading-lite/issues/341), under

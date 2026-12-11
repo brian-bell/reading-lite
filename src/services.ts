@@ -1,4 +1,6 @@
 import { resolve4, resolve6 } from "node:dns/promises";
+import type { Env } from "./index";
+import type { AiRunner } from "./modules/ai-runner";
 import { DestinationResolutionError } from "./modules/extractor/safe-fetch";
 import type { LookupFn, ResolvedAddress } from "./modules/extractor/safe-fetch";
 
@@ -9,6 +11,8 @@ export interface Services {
   lookup: LookupFn;
   now: () => string;
   newId: () => string;
+  /** The Workers AI binding; tests replace it. */
+  ai: (env: Env) => AiRunner;
 }
 
 export interface DnsResolvers {
@@ -90,6 +94,18 @@ export function defaultServices(): Services {
     lookup: nodeDnsLookup,
     now: () => new Date().toISOString(),
     newId: mintReadingId,
+    ai: bindingAi,
+  };
+}
+
+// Local dev and tests declare no AI binding and run an OpenAI model, so a
+// missing binding is reported at the first call rather than at boot.
+function bindingAi(env: Env): AiRunner {
+  return {
+    run: (model, input) => {
+      if (!env.AI) return Promise.reject(new Error("the AI binding is not configured"));
+      return (env.AI as unknown as AiRunner).run(model, input);
+    },
   };
 }
 

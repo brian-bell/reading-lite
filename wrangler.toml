@@ -125,6 +125,11 @@ PENDING_TTL_SECONDS = "900"
 FETCH_TIMEOUT_MS = "20000"
 FETCH_MAX_BYTES = "10485760"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
+# The model that embeds readings and meaning-search questions (ADR 0006). Its
+# provider decides whether embedding needs an OpenAI key. Vectors are stored
+# per model: a change here needs `npm run ops -- corpus reembed` for readings
+# already published.
+EMBEDDING_MODEL = "text-embedding-3-small"
 SUMMARIZER_PROVIDER = "openai"
 OPENAI_SUMMARIZATION_MODEL = "gpt-5.6-terra"
 OPENAI_SUMMARIZATION_REASONING_EFFORT = "low"
@@ -197,6 +202,10 @@ redact_query_string = true
 enabled = true
 invocation_logs = true
 
+# Workers AI, which serves the @cf embedding models (ADR 0006).
+[env.staging.ai]
+binding = "AI"
+
 [env.staging.vars]
 # Staging rollout: two connection judgements and two tension pairs per night.
 RELATIONSHIP_REFRESH = "1"
@@ -213,6 +222,7 @@ PENDING_TTL_SECONDS = "900"
 FETCH_TIMEOUT_MS = "20000"
 FETCH_MAX_BYTES = "10485760"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
+EMBEDDING_MODEL = "@cf/qwen/qwen3-embedding-0.6b"
 SUMMARIZER_PROVIDER = "anthropic"
 OPENAI_SUMMARIZATION_MODEL = "gpt-5.6-terra"
 OPENAI_SUMMARIZATION_REASONING_EFFORT = "high"
@@ -548,6 +558,10 @@ redact_query_string = true
 enabled = true
 invocation_logs = true
 
+# Workers AI, which serves the @cf embedding models (ADR 0006).
+[env.production.ai]
+binding = "AI"
+
 [env.production.vars]
 # Enabled after the accepted 2026-09-08 staging nightly run.
 RELATIONSHIP_REFRESH = "1"
@@ -562,6 +576,7 @@ PENDING_TTL_SECONDS = "900"
 FETCH_TIMEOUT_MS = "20000"
 FETCH_MAX_BYTES = "10485760"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
+EMBEDDING_MODEL = "text-embedding-3-small"
 SUMMARIZER_PROVIDER = "anthropic"
 OPENAI_SUMMARIZATION_MODEL = "gpt-5.6-terra"
 OPENAI_SUMMARIZATION_REASONING_EFFORT = "medium"

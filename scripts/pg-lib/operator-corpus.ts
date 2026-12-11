@@ -24,7 +24,7 @@
 
 import type { TenantContext } from "../../src/control-plane/ids";
 import { parseTenantId } from "../../src/control-plane/ids";
-import type { Sql, SqlQuery } from "../../src/modules/db/sql";
+import { vectorLiteral, type Sql, type SqlQuery } from "../../src/modules/db/sql";
 import {
   PgReadingStore,
   pgTenantId,
@@ -37,6 +37,7 @@ import {
   type SkippedTarget,
 } from "../../src/modules/stores/postgres/reading-writer";
 import { pgSimilarityStoreFor } from "../../src/modules/stores/postgres/similarity-store";
+import type { Embedding, EmbeddingModel } from "../../src/modules/embeddings/models";
 import type { SimilarityMatch } from "../../src/modules/stores/similarity";
 import type { Manifest, SimilaritySnapshot } from "../../src/schemas/manifest";
 import type { ListIndexItem } from "../../src/schemas/api";
@@ -318,10 +319,11 @@ export type { PublishedReplacement, ReplaceSetOutcome, SkippedTarget };
 export function neighboursOf(
   sql: Sql,
   tenant: TenantContext,
+  model: EmbeddingModel,
   id: string,
   topK: number,
 ): Promise<SimilarityMatch[] | null> {
-  return pgSimilarityStoreFor(sql, tenant).queryByVectorId(id, topK);
+  return pgSimilarityStoreFor(sql, tenant, model).queryByVectorId(id, topK);
 }
 
 /**
@@ -434,5 +436,61 @@ export async function writeRefreshState(
        ON CONFLICT (tenant_id) DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at`,
       [tenantId, JSON.stringify(state), now],
     );
+  });
+}
+
+/** A published reading that still needs a vector from some model. */
+export interface UnembeddedReading {
+  id: string;
+  revisionId: string | null;
+  /** What publication embeds. */
+  tldr: string;
+}
+
+/**
+ * The ready readings that own their URL and hold no vector from `modelId`. A
+ * duplicate that does not own its URL publishes without a vector, so it is
+ * not one of them.
+ */
+export async function readingsWithoutEmbedding(
+  sql: SqlQuery,
+  tenantId: string,
+  modelId: string,
+): Promise<UnembeddedReading[]> {
+  const rows = await sql.query<{ id: string; current_revision_id: string | null; tldr: string }>(
+    `SELECT r.id, r.current_revision_id, r.tldr FROM readings r
+     JOIN reading_urls u ON u.tenant_id = r.tenant_id AND u.reading_id = r.id
+     WHERE r.tenant_id = $1 AND r.status = 'ready' AND r.tldr <> ''
+       AND NOT EXISTS (SELECT 1 FROM reading_embeddings e
+         WHERE e.tenant_id = r.tenant_id AND e.reading_id = r.id AND e.model = $2)
+     ORDER BY r.id`,
+    [tenantId, modelId],
+  );
+  return rows.map((row) => ({ id: row.id, revisionId: row.current_revision_id, tldr: row.tldr }));
+}
+
+/**
+ * Adds one model's vector beside whatever the reading already has. Decided
+ * under the reading row lock, like every writer verb: a reading purged or
+ * republished since it was read is left alone (returns false).
+ */
+export function addEmbedding(
+  sql: Sql,
+  tenantId: string,
+  reading: UnembeddedReading,
+  embedding: Embedding,
+): Promise<boolean> {
+  return sql.transaction(async (tx) => {
+    const [row] = await tx.query<{ current_revision_id: string | null; status: string }>(
+      "SELECT current_revision_id, status FROM readings WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+      [tenantId, reading.id],
+    );
+    if (!row || row.status !== "ready" || row.current_revision_id !== reading.revisionId) return false;
+    const added = await tx.execute(
+      `INSERT INTO reading_embeddings (tenant_id, reading_id, model, embedding) VALUES ($1, $2, $3, $4::vector)
+       ON CONFLICT (tenant_id, reading_id, model) DO NOTHING`,
+      [tenantId, reading.id, embedding.model, vectorLiteral(embedding.vector)],
+    );
+    return added > 0;
   });
 }

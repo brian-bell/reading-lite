@@ -32,6 +32,7 @@ import {
   OfflineNotice,
   ServerError,
 } from "./ReadingStates";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 // The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
 // optional Anthropic key and which of the two summarizes (gh341.15), summary
@@ -207,8 +208,11 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
         Summaries
       </h2>
       <p className="provider-text">
-        The provider you choose writes each summary and decides how readings connect and where they disagree.
-        Embeddings always use your OpenAI key. A change applies to readings processed after it.
+        The provider you choose writes each summary and decides how readings connect and where they disagree.{" "}
+        {WORKERS_AI_EMBEDDINGS
+          ? "Search and related readings need neither key. "
+          : "Embeddings always use your OpenAI key. "}
+        A change applies to readings processed after it.
       </p>
       <ProviderChoice settings={settings} />
       <EffortChoice settings={settings} />
@@ -219,19 +223,25 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
 const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic"];
 
 /**
- * What the Anthropic option says after its model: why it can't be chosen
- * yet, or, when it is the choice and its key is refused, the two ways on.
- * Only an option that isn't the choice is disabled: a checked, disabled radio
- * reads as if nothing were chosen.
+ * What an option says after its model: why it can't be chosen yet, or, when
+ * it is the choice and its key can't be used, the two ways on. Only an option
+ * that isn't the choice is disabled: a checked, disabled radio reads as if
+ * nothing were chosen. The OpenAI option says nothing while OpenAI makes the
+ * embeddings, since its key is then needed whichever is chosen.
  */
-function anthropicNoteOf(settings: ProviderSettings): { text: string; disabled: boolean } | null {
-  const status = settings.anthropic_credential?.status;
+function providerNoteOf(settings: ProviderSettings, provider: ProviderId): { text: string; disabled: boolean } | null {
+  if (provider === "openai" && !WORKERS_AI_EMBEDDINGS) return null;
+  const status = (provider === "openai" ? settings.credential : settings.anthropic_credential)?.status;
   if (status === "active") return null;
-  if (settings.summarization_provider === "anthropic") {
-    return { text: "Saving is paused until you replace your Anthropic key or choose OpenAI.", disabled: false };
+  const { name } = PROVIDERS[provider];
+  const article = provider === "openai" ? "an OpenAI" : "an Anthropic";
+  if (settings.summarization_provider === provider) {
+    const other = PROVIDERS[provider === "openai" ? "anthropic" : "openai"].name;
+    const act = status === "invalid" ? `replace your ${name}` : `connect ${article}`;
+    return { text: `Saving is paused until you ${act} key or choose ${other}.`, disabled: false };
   }
   return {
-    text: status === "invalid" ? "Replace your Anthropic key first." : "Connect an Anthropic key first.",
+    text: status === "invalid" ? `Replace your ${name} key first.` : `Connect ${article} key first.`,
     disabled: true,
   };
 }
@@ -242,7 +252,6 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
   const failure = failureOf(save.error);
   const unsaved = save.isPending || failure !== undefined ? save.variables?.summarization_provider : undefined;
   const shown = unsaved ?? settings.summarization_provider;
-  const anthropicNote = anthropicNoteOf(settings);
   const refused = save.data?.kind === "anthropic-key-required";
   return (
     <fieldset className="provider-choice" disabled={save.isPending}>
@@ -266,7 +275,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
         </p>
       ) : null}
       {PROVIDER_ORDER.map((provider) => {
-        const note = provider === "anthropic" ? anthropicNote : null;
+        const note = providerNoteOf(settings, provider);
         const hintId = `${id}-${provider}-hint`;
         return (
           <label key={provider} className="provider-choice-option">

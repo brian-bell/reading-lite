@@ -1,6 +1,6 @@
 import { retryDepsFromEnv } from "./modules/http-retry";
 import { buildKeyPrefix, rawExtFromContentType } from "./modules/stores/layout";
-import { SIMILAR_TOP_K, SIMILARITY_FLOOR, aboveFloor, excludeSelf, summarizeSimilarity } from "./modules/stores/similarity";
+import { SIMILAR_TOP_K, aboveFloor, excludeSelf, summarizeSimilarity } from "./modules/stores/similarity";
 import { attemptIoFor, type AttemptIo } from "./attempt-io";
 import { sqlSessionFor, type Sql } from "./modules/db/sql";
 import { fromSql } from "./control-plane/db";
@@ -19,7 +19,8 @@ import {
   sourceDateFromMarkdownFrontMatter,
   type ExtractedContent,
 } from "./modules/extractor";
-import { embed } from "./modules/embeddings";
+import { embed, type EmbeddingsDeps } from "./modules/embeddings";
+import { embeddingModelFor, type Embedding } from "./modules/embeddings/models";
 import {
   summarizeReading,
   type SimilarContext,
@@ -64,7 +65,7 @@ import {
   type ProcessingLeaseHold,
 } from "./control-plane/processing-leases";
 import { recoverProcessingLeases } from "./control-plane/processing-lease-recovery";
-import { createPaidFetch, ProviderAccountError, spendRpcFor } from "./control-plane/paid-dispatch";
+import { createPaidAi, createPaidFetch, ProviderAccountError, spendRpcFor } from "./control-plane/paid-dispatch";
 import { PROCESSING_DEFER_MAX_AGE_MS } from "./control-plane/constants";
 import type { TenantContext } from "./control-plane/ids";
 import type { Env } from "./index";
@@ -152,8 +153,10 @@ async function runAttempt(
     // that lapses fails at commit rather than summarizing uncharged.
     await refreshReadingSlot(env, tenantId, opId, clock());
     const tenantKeys = tenantProviderKeysEnabled(env);
+    const model = embeddingModelFor(env);
     validateProcessingCredentials({
       tenantProviderKeys: tenantKeys,
+      embeddingProvider: model.provider,
       provider: env.SUMMARIZER_PROVIDER,
       openaiApiKey: env.OPENAI_API_KEY,
       anthropicApiKey: env.ANTHROPIC_API_KEY,
@@ -208,11 +211,10 @@ async function runAttempt(
 
     const controlPlane = fromSql(sql);
     const authorization = paidAuthorizationFor(env, controlPlane, tenantId);
-    const paidFetch = (stage: "embed_source" | "summarize" | "embed_summary") => createPaidFetch({
-      tenantId, attemptId: opId, stage, fetch: services.fetch,
+    const paidDispatch = (stage: "embed_source" | "summarize" | "embed_summary") => ({
+      tenantId, attemptId: opId, stage,
       // Spend admission uses wall time even when artifact timestamps are injected.
       rpc: spendRpcFor(env), now: Date.now,
-      authorization,
       beforeDispatch: () => presentLeaseBeforePaidDispatch(env, acquired, clock),
       onAuthorizedDispatch: async () => {
         if (stage !== "summarize") return;
@@ -225,6 +227,15 @@ async function runAttempt(
         readingSlotConsumed = true;
       },
     });
+    const paidFetch = (stage: "embed_source" | "summarize" | "embed_summary") =>
+      createPaidFetch({ ...paidDispatch(stage), fetch: services.fetch, authorization });
+    const embedder = (stage: "embed_source" | "embed_summary"): EmbeddingsDeps => ({
+      model,
+      fetch: paidFetch(stage),
+      ai: createPaidAi({ ...paidDispatch(stage), ai: services.ai(env) }),
+      ...(tenantKeys ? {} : { apiKey: env.OPENAI_API_KEY }),
+      retry,
+    });
     // Record the configuration on the attempt and drop any stage it no longer
     // matches: settings changed since a stage ran make the stage run again.
     const config = await resolveProcessingConfig(env, controlPlane, tenantId);
@@ -235,11 +246,8 @@ async function runAttempt(
     // Embed the extracted text to get top-K similar.
     const queryEmbed = await runStage(attempt, io, services, "embed_source", async () => {
       if (checkpoint.embed_source) return checkpoint.embed_source;
-      const result = await embed(truncateForEmbed(promptText), {
-        fetch: paidFetch("embed_source"),
-        ...(tenantKeys ? {} : { apiKey: env.OPENAI_API_KEY }),
-        retry,
-      });
+      const { embeddings, tokens } = await embed([truncateForEmbed(promptText)], "document", embedder("embed_source"));
+      const result = { embedding: embeddings[0]!, tokens };
       checkpoint = { ...checkpoint, embed_source: result };
       await io.writeCheckpoint(checkpoint);
       return result;
@@ -267,7 +275,7 @@ async function runAttempt(
       // under a heading that presupposes relatedness is what made everything look
       // familiar, so those get dropped.
       const neighbours = excludeSelf(similar, args.id, SIMILAR_TOP_K);
-      const related = aboveFloor(neighbours, SIMILARITY_FLOOR);
+      const related = aboveFloor(neighbours, model.floor);
       similarContext = related.map((s) => ({
         id: s.id,
         url: s.url,
@@ -316,13 +324,10 @@ async function runAttempt(
 
     // Embed the TL;DR for the persistent vector (more representative than the full text).
     await presentLeaseBeforePaidDispatch(env, acquired, clock);
-    const tldrEmbed = await runStage(attempt, io, services, "embed_summary", () =>
-      embed(llm.reading.tldr, {
-        fetch: paidFetch("embed_summary"),
-        ...(tenantKeys ? {} : { apiKey: env.OPENAI_API_KEY }),
-        retry,
-      }),
-    );
+    const tldrEmbed = await runStage(attempt, io, services, "embed_summary", async () => {
+      const { embeddings, tokens } = await embed([llm.reading.tldr], "document", embedder("embed_summary"));
+      return { embedding: embeddings[0]!, tokens };
+    });
 
     attempt.status = "succeeded";
     attempt.finished_at = services.now();
@@ -339,8 +344,12 @@ async function runAttempt(
         content: contentFactsOf(extracted),
         usage: {
           summarization: llm.usage,
-          openai_embedding_tokens:
-            queryEmbed.usage.total_tokens + tldrEmbed.usage.total_tokens,
+          embedding: {
+            model: model.id,
+            tokens: queryEmbed.tokens === null || tldrEmbed.tokens === null
+              ? null
+              : queryEmbed.tokens + tldrEmbed.tokens,
+          },
         },
         attempt,
         ...(source_date === undefined ? {} : { source_date }),
@@ -350,7 +359,7 @@ async function runAttempt(
     await writeAttemptSafe(io, attempt);
 
     const { published } = await runStage(attempt, io, services, "write_manifest", () =>
-      publishReady(io, args, finalManifest, tldrEmbed.embedding),
+      publishReady(io, args, finalManifest, { model: model.id, vector: tldrEmbed.embedding }),
     );
 
     if (published && itemRequestsImmediateEmail(args)) {
@@ -923,7 +932,7 @@ async function publishReady(
   io: AttemptIo,
   args: ProcessReadingArgs,
   manifest: Manifest,
-  embedding: number[],
+  embedding: Embedding,
 ): Promise<{ committed: boolean; published: boolean }> {
   const content = io.capturedContent();
   if (!content) throw new Error("publishReady: the attempt captured no content");

@@ -399,7 +399,10 @@
           "cached_input_tokens": 2200,
           "cache_write_tokens": 850
         },
-        "openai_embedding_tokens": 1167
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1167
+        }
       },
       "relationship_targets": {
         "rd_FXGARDEN01": {
@@ -686,7 +689,10 @@
           "cached_input_tokens": 6100,
           "cache_write_tokens": 2114
         },
-        "openai_embedding_tokens": 2349
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 2349
+        }
       },
       "desk_position": 1,
       "relationship_targets": {
@@ -759,7 +765,10 @@
           "cached_input_tokens": 0,
           "cache_write_tokens": 4211
         },
-        "openai_embedding_tokens": 1710
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1710
+        }
       },
       "relationship_targets": {}
     },
@@ -872,7 +881,10 @@
           "cached_input_tokens": 2200,
           "cache_write_tokens": 920
         },
-        "openai_embedding_tokens": 1180
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1180
+        }
       },
       "relationship_targets": {
         "rd_FXATTENT01": {
@@ -960,7 +972,10 @@
           "cached_input_tokens": 4800,
           "cache_write_tokens": 2108
         },
-        "openai_embedding_tokens": 1976
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1976
+        }
       },
       "relationship_targets": {
         "rd_FXPENDNG01": {
@@ -1092,7 +1107,10 @@
           "cached_input_tokens": 3900,
           "cache_write_tokens": 1533
         },
-        "openai_embedding_tokens": 1892
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1892
+        }
       },
       "relationship_targets": {
         "rd_FXATTENT01": {
@@ -1198,7 +1216,10 @@
           "cached_input_tokens": 4100,
           "cache_write_tokens": 1429
         },
-        "openai_embedding_tokens": 1786
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1786
+        }
       },
       "relationship_targets": {}
     },
@@ -1306,7 +1327,10 @@
           "cached_input_tokens": 0,
           "cache_write_tokens": 3987
         },
-        "openai_embedding_tokens": 1698
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1698
+        }
       },
       "relationship_targets": {
         "rd_FXATTENT01": {
@@ -1381,7 +1405,10 @@
           "cached_input_tokens": 3500,
           "cache_write_tokens": 1160
         },
-        "openai_embedding_tokens": 1744
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1744
+        }
       },
       "relationship_targets": {
         "rd_FXGARDEN01": {
@@ -1460,7 +1487,10 @@
           "cached_input_tokens": 2100,
           "cache_write_tokens": 860
         },
-        "openai_embedding_tokens": 1138
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1138
+        }
       },
       "relationship_targets": {
         "rd_FXMDPAGE01": {
@@ -1548,7 +1578,10 @@
           "cached_input_tokens": 2900,
           "cache_write_tokens": 1040
         },
-        "openai_embedding_tokens": 1415
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1415
+        }
       },
       "relationship_targets": {
         "rd_FXCMMNBK01": {
@@ -1625,7 +1658,10 @@
           "cached_input_tokens": 3700,
           "cache_write_tokens": 1422
         },
-        "openai_embedding_tokens": 1803
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1803
+        }
       },
       "relationship_targets": {}
     },
@@ -1713,7 +1749,10 @@
           "cached_input_tokens": 3600,
           "cache_write_tokens": 1270
         },
-        "openai_embedding_tokens": 1622
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1622
+        }
       },
       "desk_position": 2,
       "relationship_targets": {
@@ -1839,7 +1878,10 @@
           "cached_input_tokens": 0,
           "cache_write_tokens": 2810
         },
-        "openai_embedding_tokens": 1104
+        "embedding": {
+          "model": "text-embedding-3-small",
+          "tokens": 1104
+        }
       },
       "relationship_targets": {
         "rd_FXCMMNBK01": {
@@ -2589,7 +2631,10 @@
             "cached_input_tokens": 2200,
             "cache_write_tokens": 850
           },
-          "openai_embedding_tokens": 1167
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1167
+          }
         }
       },
       "index_item": {
@@ -3786,7 +3831,10 @@
             "cached_input_tokens": 6100,
             "cache_write_tokens": 2114
           },
-          "openai_embedding_tokens": 2349
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 2349
+          }
         }
       },
       "index_item": {
@@ -4063,7 +4111,10 @@
             "cached_input_tokens": 0,
             "cache_write_tokens": 4211
           },
-          "openai_embedding_tokens": 1710
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1710
+          }
         }
       },
       "index_item": {
@@ -4526,7 +4577,10 @@
             "cached_input_tokens": 2200,
             "cache_write_tokens": 920
           },
-          "openai_embedding_tokens": 1180
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1180
+          }
         }
       },
       "index_item": {
@@ -4882,7 +4936,10 @@
             "cached_input_tokens": 4800,
             "cache_write_tokens": 2108
           },
-          "openai_embedding_tokens": 1976
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1976
+          }
         }
       },
       "index_item": {
@@ -5294,7 +5351,10 @@
             "cached_input_tokens": 3900,
             "cache_write_tokens": 1533
           },
-          "openai_embedding_tokens": 1892
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1892
+          }
         }
       },
       "index_item": {
@@ -5752,7 +5812,10 @@
             "cached_input_tokens": 4100,
             "cache_write_tokens": 1429
           },
-          "openai_embedding_tokens": 1786
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1786
+          }
         }
       },
       "index_item": {
@@ -6222,7 +6285,10 @@
             "cached_input_tokens": 0,
             "cache_write_tokens": 3987
           },
-          "openai_embedding_tokens": 1698
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1698
+          }
         }
       },
       "index_item": {
@@ -6484,7 +6550,10 @@
             "cached_input_tokens": 3500,
             "cache_write_tokens": 1160
           },
-          "openai_embedding_tokens": 1744
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1744
+          }
         }
       },
       "index_item": {
@@ -6755,7 +6824,10 @@
             "cached_input_tokens": 2100,
             "cache_write_tokens": 860
           },
-          "openai_embedding_tokens": 1138
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1138
+          }
         }
       },
       "index_item": {
@@ -7051,7 +7123,10 @@
             "cached_input_tokens": 2900,
             "cache_write_tokens": 1040
           },
-          "openai_embedding_tokens": 1415
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1415
+          }
         }
       },
       "index_item": {
@@ -7336,7 +7411,10 @@
             "cached_input_tokens": 3700,
             "cache_write_tokens": 1422
           },
-          "openai_embedding_tokens": 1803
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1803
+          }
         }
       },
       "index_item": {
@@ -7646,7 +7724,10 @@
             "cached_input_tokens": 3600,
             "cache_write_tokens": 1270
           },
-          "openai_embedding_tokens": 1622
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1622
+          }
         }
       },
       "index_item": {
@@ -8182,7 +8263,10 @@
             "cached_input_tokens": 0,
             "cache_write_tokens": 2810
           },
-          "openai_embedding_tokens": 1104
+          "embedding": {
+            "model": "text-embedding-3-small",
+            "tokens": 1104
+          }
         }
       },
       "index_item": {

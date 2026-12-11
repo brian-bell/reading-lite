@@ -25,7 +25,7 @@ deletion, immediate notification mail, and daily or weekly digests. Digest
 cadence `off` disables digests independently of immediate notifications.
 
 Staging and production summarize with Anthropic (Claude Sonnet 5, medium
-effort); local development defaults to OpenAI. Both use OpenAI embeddings. The selected provider must be configured correctly; there is no
+effort); local development defaults to OpenAI. `EMBEDDING_MODEL` picks the embeddings: Workers AI in staging, OpenAI in production and locally. The selected provider must be configured correctly; there is no
 automatic fallback. See [configuration](docs/configuration.md).
 
 ## Local development

@@ -51,7 +51,8 @@ The packet contains no database connection strings or authorization material.
 The planner uses `PgReadingStore` for the same reading projection, URL owner
 and current content keys as the runtime. It refuses non-ready readings, a
 mismatched URL owner, fresh active attempts, invalid hashes/sizes, unsafe keys,
-and missing or malformed seed embeddings (1536 finite dimensions). Historical
+and missing or malformed seed embeddings (the source environment's model, with
+that model's dimensions). Historical
 expired ready attempts use the existing `applyStaleness/900s` projection;
 active/last attempt references and old checkpoints are omitted from the packet.
 Source row fingerprints identify the original observation before that projection.

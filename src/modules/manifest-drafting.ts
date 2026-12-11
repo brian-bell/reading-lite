@@ -7,7 +7,7 @@ import {
   type ReadingSummary,
   type SimilaritySnapshot,
   type SourceType,
-  type SummarizationUsage,
+  type UsageV3,
 } from "../schemas/manifest";
 import { normalizeTags } from "./tags";
 
@@ -276,7 +276,7 @@ export interface ReadyFacts {
   summary: ReadingSummary;
   similarity?: SimilaritySnapshot;
   content: ContentFacts;
-  usage: { summarization: SummarizationUsage; openai_embedding_tokens: number };
+  usage: UsageV3;
   /**
    * Floored neighbour IDs shown to the summarizer (the judged candidate set),
    * including IDs the model did not cite. Undefined means the writer has no

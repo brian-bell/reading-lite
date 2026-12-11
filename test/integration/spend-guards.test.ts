@@ -27,6 +27,7 @@ import {
 import { updateProviderPreferences } from "../../src/control-plane/provider-settings";
 import type { Env } from "../../src/index";
 import { actualPaidCost, quotePaidRequest } from "../../src/modules/paid-pricing";
+import { WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
 import { createApp } from "../../src/router";
@@ -36,7 +37,7 @@ import { mintReadingId, sha256Hex, type Services } from "../../src/services";
 import { testControlPlane } from "../helpers/control-plane-db";
 import { testReadingsFor } from "../helpers/test-readings";
 import { FOUNDER_TENANT_ID, insertQuotaTenant, PUBLIC_LOOKUP, reserveReadingSlot } from "../helpers/tenant-fixtures";
-import { clearBucket, installQueueStub } from "./readings-harness";
+import { clearBucket, installQueueStub, unusedAi } from "./readings-harness";
 
 const EMBED_URL = "https://api.openai.com/v1/embeddings";
 const EMBED_INIT = {
@@ -173,7 +174,7 @@ async function seedPending(tenant: TenantContext, url: string): Promise<ProcessR
 }
 
 function services(fetchFn: typeof fetch): Services {
-  return { fetch: fetchFn, lookup: PUBLIC_LOOKUP, now: () => SERVICES_NOW, newId: mintReadingId };
+  return { fetch: fetchFn, ai: unusedAi, lookup: PUBLIC_LOOKUP, now: () => SERVICES_NOW, newId: mintReadingId };
 }
 
 const isEmbed = (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input).startsWith(EMBED_URL);
@@ -256,7 +257,13 @@ const PROVIDER_KEY_GATE: Array<{
   openai: "none" | "invalid" | "active";
   anthropic: "none" | "invalid" | "active";
   needed: "openai" | "anthropic" | null;
+  /** The environment's embedding model, where it is not the OpenAI one. */
+  embeddings?: "workers_ai";
 }> = [
+  // Goal: with Workers AI embeddings the OpenAI key is needed only for OpenAI summaries.
+  { name: "workers ai, anthropic, openai none, anthropic active -> null", keys: true, embeddings: "workers_ai", selection: "anthropic", openai: "none", anthropic: "active", needed: null },
+  { name: "workers ai, anthropic, openai none, anthropic none -> anthropic", keys: true, embeddings: "workers_ai", selection: "anthropic", openai: "none", anthropic: "none", needed: "anthropic" },
+  { name: "workers ai, openai, openai none, anthropic active -> openai", keys: true, embeddings: "workers_ai", selection: "openai", openai: "none", anthropic: "active", needed: "openai" },
   { name: "keys on, openai, openai none, anthropic none -> openai", keys: true, selection: "openai", openai: "none", anthropic: "none", needed: "openai" },
   { name: "keys on, openai, openai none, anthropic invalid -> openai", keys: true, selection: "openai", openai: "none", anthropic: "invalid", needed: "openai" },
   { name: "keys on, openai, openai none, anthropic active -> openai", keys: true, selection: "openai", openai: "none", anthropic: "active", needed: "openai" },
@@ -766,6 +773,97 @@ describe("spend guards", () => {
     }
   });
 
+  // Goal: on a Workers AI environment an Anthropic-only reader saves to ready
+  // with related readings and search answers, with no OpenAI key or request.
+  it("an Anthropic-only reader on Workers AI embeddings saves, relates and searches within that model's vectors, billed to the operator", async () => {
+    installQueueStub();
+    const { tenantId, token } = await newTenant();
+    await sql("UPDATE user_settings SET summarization_provider = 'anthropic' WHERE user_id = ?", tenantId);
+    await storeKey(tenantId, "sk-ant-reader-4242", "anthropic");
+    const readings = testReadingsFor(tenantOf(tenantId));
+    await readings.seedListItems(["rd_qwen", "rd_openai"].map((id) => ({
+      id,
+      key_prefix: buildKeyPrefix(id, CREATED_AT),
+      url: `https://workers.example/${id}`,
+      status: "ready" as const,
+      created_at: CREATED_AT,
+    })));
+    const vector = new Array<number>(1024).fill(0.1);
+    await readings.putEmbedding("rd_qwen", vector, WORKERS_AI_EMBEDDING_MODEL);
+    await readings.putEmbedding("rd_openai", new Array(1536).fill(0.1));
+
+    const embedded: unknown[] = [];
+    const aiServices = (fetchFn: typeof fetch): Services => ({
+      ...services(fetchFn),
+      ai: () => ({
+        run: async (model, input) => {
+          embedded.push({ model, ...input });
+          const texts = (input.documents ?? input.queries) as string[];
+          return { data: texts.map(() => vector), shape: [texts.length, 1024] };
+        },
+      }),
+    });
+    const fetched: string[] = [];
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      fetched.push(String(input instanceof Request ? input.url : input));
+      return anthropicSummaryResponse();
+    });
+    const spend: Array<Record<string, any>> = [];
+    const restore = interceptGuard("GLOBAL_USAGE_GUARD", async (body, next) => {
+      spend.push(body);
+      return next();
+    });
+    const runEnv: Env = { ...keysOn(), EMBEDDING_MODEL: WORKERS_AI_EMBEDDING_MODEL };
+    const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    try {
+      const job = await seedPending(tenantOf(tenantId), "https://workers.example/new");
+      await processReading(job, runEnv, aiServices(fetchFn), tenantOf(tenantId));
+
+      const manifest = (await readings.manifest(job.id))!;
+      expect(manifest.status).toBe("ready");
+      expect(manifest.connections_neighbourhood_ids, "only the same model's vectors are neighbours").toEqual(["rd_qwen"]);
+      expect(manifest).toMatchObject({ usage: { embedding: { model: WORKERS_AI_EMBEDDING_MODEL, tokens: null } } });
+      expect(await readings.sql.query("SELECT model FROM reading_embeddings WHERE tenant_id = $1 AND reading_id = $2", [tenantId, job.id]))
+        .toEqual([{ model: WORKERS_AI_EMBEDDING_MODEL }]);
+      expect(fetched, "no OpenAI request").toEqual(["https://api.anthropic.com/v1/messages"]);
+
+      const search = await createApp({ services: aiServices(fetchFn) }).request(
+        "/api/readings/search",
+        { method: "POST", headers: auth, body: JSON.stringify({ query: "quiet tools" }) },
+        runEnv,
+      );
+      expect(search.status).toBe(200);
+      const { items } = (await search.json()) as { items: { id: string; closeness: string }[] };
+      expect(items.map((item) => [item.id, item.closeness]).sort()).toEqual([["rd_qwen", "close"], [job.id, "close"]].sort());
+
+      // Documents are embedded bare; a question carries Qwen3's instruction.
+      expect(embedded.map((call) => Object.keys(call as object).sort())).toEqual([
+        ["documents", "model"],
+        ["documents", "model"],
+        ["instruction", "model", "queries"],
+      ]);
+
+      // Each call reserves and settles its maximum against the operator; the
+      // reader's own key pays only the summary.
+      const reserved = spend.filter((body) => body.kind === "reserve_spend");
+      expect(reserved.map((body) => body.payer)).toEqual(["operator", "tenant", "operator", "operator"]);
+      const operatorOps = new Map(reserved.filter((body) => body.payer === "operator").map((body) => [body.opId, body.quote.maxMicrodollars]));
+      expect(operatorOps.size).toBe(3);
+      for (const [opId, max] of operatorOps) {
+        expect(spend.find((body) => body.kind === "settle_spend" && body.opId === opId)?.actualMicrodollars).toBe(max);
+      }
+
+      const retired = await createApp({ services: aiServices(fetchFn) }).request(
+        "/api/readings/similar",
+        { method: "POST", headers: auth, body: JSON.stringify({ query_embedding: vector }) },
+        runEnv,
+      );
+      expect(retired.status).toBe(410);
+    } finally {
+      restore();
+    }
+  });
+
   it("intake refuses paid work it cannot admit and claims nothing", async () => {
     const rows: Array<{
       name: string;
@@ -837,7 +935,8 @@ describe("spend guards", () => {
           kinds.push(String(body.kind));
           return next();
         });
-    const runEnv = row.keys ? keysOn() : env;
+    const keyed = row.keys ? keysOn() : env;
+    const runEnv = row.embeddings ? { ...keyed, EMBEDDING_MODEL: WORKERS_AI_EMBEDDING_MODEL } : keyed;
     const app = createApp({ services: services(vi.fn<typeof fetch>()) });
     try {
       const whoami = await app.request("/api/whoami", { headers: { authorization: `Bearer ${token}` } }, runEnv);

@@ -96,7 +96,18 @@ const UsageV2Schema = z.object({
   openai_embedding_tokens: z.number().int().nonnegative(),
 });
 
-export const UsageSchema = z.union([LegacyUsageSchema, UsageV2Schema]);
+// v3 names the embedding model and counts its tokens, null when the provider
+// states none (Workers AI).
+const UsageV3Schema = z.object({
+  summarization: SummarizationUsageSchema,
+  embedding: z.object({
+    model: z.string().min(1),
+    tokens: z.number().int().nonnegative().nullable(),
+  }),
+});
+export type UsageV3 = z.infer<typeof UsageV3Schema>;
+
+export const UsageSchema = z.union([LegacyUsageSchema, UsageV2Schema, UsageV3Schema]);
 export type Usage = z.infer<typeof UsageSchema>;
 
 /** An upstream HTTP response status, as the error classes that carry one record it. */

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { providerIdOf, type ProviderId } from "./provider";
 import { messageOf } from "./reading";
 import { dateTimeOn } from "./reading-presentation";
+import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
 
 // The refusals every capture write can meet — a save (save.ts) and a
 // reprocess (reprocess.ts) — and their words, so the reading page renders a
@@ -132,10 +133,14 @@ export function captureRefusalSentence(refusal: CaptureRefusal, unavailable: str
  * has tried, naming the key the backend waits for. It waits for the Anthropic
  * key only while Anthropic summarizes and that key is refused (choosing
  * Anthropic needs an active key, and removing the key chooses OpenAI), so
- * switching summaries to OpenAI is a way on as well.
+ * switching summaries to OpenAI is a way on as well. With Workers AI
+ * embeddings either provider's key lets a new reader save.
  */
 export function keyRequiredSentence(provider: ProviderId): string {
-  return provider === "anthropic"
-    ? "Replace your Anthropic key first, or switch summaries to OpenAI. Summaries use Anthropic, which no longer accepts your key."
+  if (provider === "anthropic") {
+    return "Replace your Anthropic key first, or switch summaries to OpenAI. Summaries use Anthropic, which no longer accepts your key.";
+  }
+  return WORKERS_AI_EMBEDDINGS
+    ? "Connect an OpenAI or Anthropic key first. Reading Lite summarizes each reading with your own provider key."
     : "Connect your OpenAI key first. Reading Lite processes each reading with your own provider key.";
 }

@@ -5,6 +5,7 @@ import { LoginLegalLinks } from "./LegalPages";
 import { PageHeading } from "./PageHeading";
 import { SampleCard } from "./SamplePages";
 import { SignInForm } from "./SignInPage";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 export function LandingPage() {
   const signInId = useId();
@@ -15,7 +16,7 @@ export function LandingPage() {
         <PageHeading>Reading Lite summarizes what you save and connects it to what you have already read.</PageHeading>
         <p className="auth-lede">
           Save an article. Get its summary, what it adds to your library, and the readings it agrees or argues with.
-          Your own OpenAI key does the work; the library is yours.
+          Your own {WORKERS_AI_EMBEDDINGS ? "OpenAI or Anthropic" : "OpenAI"} key does the work; the library is yours.
         </p>
       </div>
       <div className="landing-columns">
@@ -26,8 +27,8 @@ export function LandingPage() {
           <p className="form-hint">We’ll email you a sign-in link. No password needed.</p>
           <SignInForm next="/" />
           <p className="form-hint">
-            After signing in you connect an OpenAI key, then save your first reading. Until then the samples show what
-            a processed reading looks like.
+            After signing in you connect {WORKERS_AI_EMBEDDINGS ? "an OpenAI or Anthropic key" : "an OpenAI key"}, then
+            save your first reading. Until then the samples show what a processed reading looks like.
           </p>
           <LoginLegalLinks />
         </section>

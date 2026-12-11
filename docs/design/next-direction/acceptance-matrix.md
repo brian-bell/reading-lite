@@ -54,7 +54,7 @@ stored `/?q=…` is rewritten to `/library?q=…`.
 | Preview the digest | `GET /api/digest/preview` | `/digest`, desk tile | New | kl7y.10 |
 | Preview, add, discard inbox items | Existing inbox API | Desk Inbox section | Relocate | kl7y.8 |
 | Reorder the desk | — | — | Deferred | — |
-| Supply an embedding for similar | `POST /api/readings/similar` | — | Not in UI | — |
+| Supply an embedding for similar | `POST /api/readings/similar` | — | Removed, answers 410 ([ADR 0006](../../decisions/0006-workers-ai-embeddings.md)) | — |
 
 Each write invalidates the queries it affects:
 

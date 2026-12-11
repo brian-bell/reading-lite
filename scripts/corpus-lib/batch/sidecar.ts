@@ -36,7 +36,7 @@ const SidecarTargetSchema = z
     extractedBytes: z.number().int().nonnegative().optional(),
     enrichmentDegradation: EnrichmentDegradationSchema.optional(),
     sourceDate: z.string().date().optional(),
-    queryEmbedTokens: z.number().int().nonnegative(),
+    queryEmbedTokens: z.number().int().nonnegative().nullable(),
     // Optional: sidecars written before the similarity snapshot existed must
     // still load, so a run in flight across the upgrade can resume.
     similarity: z

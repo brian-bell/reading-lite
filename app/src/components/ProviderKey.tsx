@@ -22,6 +22,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PendingLabel } from "./PendingLabel";
 import { InlineNotice } from "./ReadingStates";
+import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 export const KEY_CONNECTED_SENTENCE = "Your key is connected. You can save readings now.";
 
@@ -50,13 +51,13 @@ type KeyFieldError = "empty" | "malformed" | "invalid_key" | "model_access";
 /** What differs between the two cards; everything else is said once, with the provider's name. */
 interface KeyCopy {
   /** What the key does with this provider summarizing, and with the other. */
-  roles(summarizes: boolean): readonly { term: string; detail: string }[];
+  roles(summarizes: boolean, settings: ProviderSettings): readonly { term: string; detail: string }[];
   missing: string;
   modelAccess: string;
   invalid(summarizes: boolean): string;
   /** What a removal changes, in the dialog before it and the note after it. */
-  removing(summarizes: boolean): string;
-  removed: string;
+  removing(settings: ProviderSettings): string;
+  removed(settings: ProviderSettings): string;
 }
 
 const KEY_COPY: Record<ProviderId, KeyCopy> = {
@@ -66,36 +67,57 @@ const KEY_COPY: Record<ProviderId, KeyCopy> = {
         term: "Summaries",
         detail: summarizes ? "Main ideas and comparisons" : "Anthropic writes them instead",
       },
-      { term: "Embeddings", detail: "Find related readings" },
+      ...(WORKERS_AI_EMBEDDINGS ? [] : [{ term: "Embeddings", detail: "Find related readings" }]),
     ],
-    missing:
-      "Connect your OpenAI API key to prepare summaries, assess novelty, and find connections for the readings you save.",
+    missing: WORKERS_AI_EMBEDDINGS
+      ? `Summarize with ${PROVIDERS.openai.model} using your own OpenAI key.`
+      : "Connect your OpenAI API key to prepare summaries, assess novelty, and find connections for the readings you save.",
     modelAccess:
       "This key can't use the models Reading Lite needs. Allow them for the key's project in OpenAI, then try again.",
-    invalid: () => "Replace your key to resume summaries and connections.",
-    removing: () =>
-      "New summaries, novelty checks, and connections stop until you connect an OpenAI key again. Your readings, their sources, and search stay as they are.",
-    removed:
-      "Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key.",
+    invalid: (summarizes) =>
+      WORKERS_AI_EMBEDDINGS && !summarizes
+        ? "Replace it to summarize with OpenAI again."
+        : "Replace your key to resume summaries and connections.",
+    removing: (settings) =>
+      WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "anthropic"
+        ? "Summaries already use Anthropic, so nothing else changes. Your readings and their summaries stay as they are."
+        : "New summaries, novelty checks, and connections stop until you connect an OpenAI key again. Your readings, their sources, and search stay as they are.",
+    removed: (settings) =>
+      WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "anthropic"
+        ? "Your key was removed. Summaries use Anthropic. Your readings and their summaries stay as they are."
+        : "Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key.",
   },
   anthropic: {
-    roles: (summarizes) => [
+    // With Workers AI embeddings, connecting this key alone chooses Anthropic.
+    roles: (summarizes, settings) => [
       {
         term: "Summaries",
-        detail: summarizes ? "Main ideas and comparisons" : "Not chosen; OpenAI writes them",
+        detail:
+          summarizes || (WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active")
+            ? "Main ideas and comparisons"
+            : "Not chosen; OpenAI writes them",
       },
     ],
-    missing: `Optional. Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key. Embeddings still use your OpenAI key.`,
+    missing: WORKERS_AI_EMBEDDINGS
+      ? `Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key.`
+      : `Optional. Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key. Embeddings still use your OpenAI key.`,
     modelAccess: `This key can't use ${PROVIDERS.anthropic.model}, which Reading Lite summarizes with. Check the key's access in Anthropic, then try again.`,
     invalid: (summarizes) =>
       summarizes
         ? "Replace it to keep summarizing. Saving is paused until the key is replaced."
         : "Replace it to keep summarizing with Anthropic.",
-    removing: (summarizes) =>
-      summarizes
-        ? "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are."
-        : "Summaries already use OpenAI, so nothing else changes. Your readings and their summaries stay as they are.",
-    removed: "Your Anthropic key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.",
+    removing: (settings) => {
+      if (settings.summarization_provider !== "anthropic") {
+        return "Summaries already use OpenAI, so nothing else changes. Your readings and their summaries stay as they are.";
+      }
+      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+        ? "Summaries go back to OpenAI, so saving waits until you connect an OpenAI key. Your readings and their summaries stay as they are."
+        : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
+    },
+    removed: (settings) =>
+      WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+        ? "Your Anthropic key was removed. Connect an OpenAI key to keep saving. Your readings and their summaries stay as they are."
+        : "Your Anthropic key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.",
   },
 };
 
@@ -170,9 +192,10 @@ export function ProviderKeySection({
       if (outcome.kind !== "saved") return;
       setApiKey("");
       const cached = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
-      // Only the key the gate named can clear it; the connected settings say
-      // whether another key is still missing.
-      if (needsProviderKey(cached) && providerIdOf(cached?.provider_key_provider) === provider) {
+      // Only the key the gate named can clear it, or with Workers AI embeddings
+      // either one; the connected settings say whether a key is still missing.
+      const gated = WORKERS_AI_EMBEDDINGS || providerIdOf(cached?.provider_key_provider) === provider;
+      if (needsProviderKey(cached) && gated) {
         const waitingOn = keyGateOf(outcome.settings);
         if (waitingOn === null) setFirstKey(true);
         // An in-flight whoami can land after this write and put the flag back.
@@ -246,14 +269,14 @@ export function ProviderKeySection({
         <p className={`provider-status provider-status-${state.kind}`}>{KEY_STATUS[state.kind]}</p>
       </div>
       <dl className="provider-roles">
-        {copy.roles(summarizes).map((role) => (
+        {copy.roles(summarizes, settings).map((role) => (
           <div key={role.term}>
             <dt>{role.term}</dt>
             <dd>{role.detail}</dd>
           </div>
         ))}
       </dl>
-      <KeyStateText provider={provider} state={state} summarizes={summarizes} alreadySent={alreadySent} />
+      <KeyStateText provider={provider} state={state} settings={settings} alreadySent={alreadySent} />
       {firstKey && state.kind === "connected" ? next : null}
       {connectFailure ? (
         <InlineNotice
@@ -347,7 +370,7 @@ export function ProviderKeySection({
           onClose={() => setConfirmRemove(false)}
           returnFocus={() => removeRef.current}
         >
-          <p>{copy.removing(summarizes)}</p>
+          <p>{copy.removing(settings)}</p>
           <p>{alreadySent}</p>
         </ConfirmDialog>
       ) : null}
@@ -357,7 +380,7 @@ export function ProviderKeySection({
 
 /**
  * Who pays and how keys are kept, said once wherever key cards are: under
- * both cards on the provider page, and under the OpenAI card in onboarding.
+ * both cards on the provider page, and under onboarding's key cards.
  */
 export function KeyTerms() {
   return (
@@ -378,12 +401,12 @@ export function KeyTerms() {
 function KeyStateText({
   provider,
   state,
-  summarizes,
+  settings,
   alreadySent,
 }: {
   provider: ProviderId;
   state: KeyState;
-  summarizes: boolean;
+  settings: ProviderSettings;
   alreadySent: string;
 }) {
   const { name } = PROVIDERS[provider];
@@ -402,13 +425,13 @@ function KeyStateText({
       return (
         <p className="provider-text provider-text-warning">
           {name} no longer accepts the key ending in <strong className="provider-last-four">{state.lastFour}</strong>.{" "}
-          {copy.invalid(summarizes)}
+          {copy.invalid(settings.summarization_provider === provider)}
         </p>
       );
     case "removed":
       return (
         <div className="provider-removed">
-          <p className="provider-text">{copy.removed}</p>
+          <p className="provider-text">{copy.removed(settings)}</p>
           <p className="provider-text">{alreadySent}</p>
         </div>
       );

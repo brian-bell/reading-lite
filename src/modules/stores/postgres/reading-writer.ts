@@ -31,6 +31,7 @@ import {
   type ProcessingAttemptSummary,
 } from "../../../schemas/manifest";
 import type { Sql, SqlQuery } from "../../db/sql";
+import type { Embedding } from "../../embeddings/models";
 import {
   insertReading,
   insertRelationships,
@@ -293,7 +294,7 @@ export class PgReadingWriter {
   async publish(
     ref: AttemptRef & { urlHash: string },
     ready: Manifest,
-    opts: { keyPrefix: string; content: AttemptContentKeys; embedding: readonly number[] | null; claimMissingUrl: boolean },
+    opts: { keyPrefix: string; content: AttemptContentKeys; embedding: Embedding | null; claimMissingUrl: boolean },
   ): Promise<PublishOutcome> {
     if (ready.status !== "ready") throw new Error("publish: manifest is not ready");
     const attemptId = resolveAttemptId(ref);
@@ -329,6 +330,12 @@ export class PgReadingWriter {
       // it kept none in Vectorize.
       const searchable = tenantActive && ownsUrl && opts.embedding !== null;
       if (searchable) {
+        // A vector of another model came from the content this replaces, so
+        // keeping it would serve stale neighbours after a switch back.
+        await tx.query(
+          "DELETE FROM reading_embeddings WHERE tenant_id = $1 AND reading_id = $2 AND model <> $3",
+          [this.tenantId, ref.id, opts.embedding!.model],
+        );
         await upsertEmbedding(tx, this.tenantId, ref.id, opts.embedding!);
       } else {
         await this.deleteEmbedding(tx, ref.id);

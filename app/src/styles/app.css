@@ -2013,6 +2013,13 @@ textarea {
   box-shadow: none;
 }
 
+/* The step is already one box: the second key card needs no rule above it. */
+.onboarding-step .account-section.provider-card + .account-section.provider-card {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: var(--space-4);
+}
+
 .onboarding .form-status:empty {
   margin: 0;
 }

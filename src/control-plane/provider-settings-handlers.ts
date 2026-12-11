@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { OPENAI_EMBEDDING_MODEL } from "../modules/embeddings";
+import { embeddingModelFor } from "../modules/embeddings/models";
 import { DEFAULT_OPENAI_SUMMARIZATION_MODEL } from "../modules/summarizer";
 import {
   PostProviderKeyBodySchema,
@@ -9,12 +9,13 @@ import {
 } from "../schemas/api";
 import type { AppBindings } from "../middleware";
 import { jsonAuth, type AuthRuntime } from "./auth-handlers";
-import { fromSql } from "./db";
+import { fromSql, type ControlPlaneDb } from "./db";
 import { checkAnthropicProviderKey, checkOpenAIProviderKey, type ProviderKeyRejection } from "./provider-key-check";
 import {
   deleteProviderCredential,
   PROVIDER_ANTHROPIC,
   PROVIDER_OPENAI,
+  readProviderCredential,
   upsertProviderCredential,
   type ProviderName,
 } from "./provider-credentials";
@@ -41,6 +42,19 @@ function keyRejection(code: ProviderKeyRejection): Response {
   return jsonAuth(body, rejection.status);
 }
 
+// With Workers AI embeddings a reader needs no OpenAI key, so one who connects
+// only an Anthropic key means Anthropic to write their summaries.
+async function selectAnthropicWithoutOpenAI(
+  env: AppBindings["Bindings"],
+  db: ControlPlaneDb,
+  userId: string,
+  nowMs: number,
+): Promise<void> {
+  if (embeddingModelFor(env).provider === "openai") return;
+  if ((await readProviderCredential(db, userId, PROVIDER_OPENAI))?.status === "active") return;
+  await updateProviderPreferences(db, { userId, nowMs, summarizationProvider: PROVIDER_ANTHROPIC });
+}
+
 async function storeValidatedProviderKey(
   c: Context<AppBindings>,
   nowMs: number,
@@ -60,6 +74,7 @@ async function storeValidatedProviderKey(
     provider,
   });
   if (stored.kind === "inactive") return jsonAuth({ error: "forbidden" }, 403);
+  if (provider === PROVIDER_ANTHROPIC) await selectAnthropicWithoutOpenAI(c.env, db, userId, nowMs);
   const user = await db.first<{ email_canonical: string; email_display: string }>(
     "SELECT email_canonical, email_display FROM users WHERE id = ?",
     userId,
@@ -125,11 +140,12 @@ export async function handleConnectProviderKey(
     return jsonAuth({ error: "auth misconfigured" }, 500);
   }
 
+  const model = embeddingModelFor(c.env);
   const check = await checkOpenAIProviderKey({
     fetch: fetchImpl,
     apiKey: parsed.data.api_key,
     summarizationModel: summarizationModel(c.env),
-    embeddingModel: OPENAI_EMBEDDING_MODEL,
+    ...(model.provider === "openai" ? { embeddingModel: model.id } : {}),
   });
   if (!check.ok) return keyRejection(check.code);
 

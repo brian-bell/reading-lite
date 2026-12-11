@@ -47,6 +47,7 @@ import { tenantKeyRoot } from "./modules/stores/tenant-root";
 import { r2KeyLayout } from "./modules/stores/layout";
 import { pgReadingStoreFor } from "./modules/stores/postgres/reading-store";
 import { pgSimilarityStoreFor } from "./modules/stores/postgres/similarity-store";
+import { embeddingModelFor } from "./modules/embeddings/models";
 import { diffNeighbourhood, flooredNeighbours, resolveJudgedAt, REFRESH_CANDIDATE_TOP_K } from "./modules/refresh-neighbours";
 import { orderPair, pairTensionRepairs, tensionPairEligible, tensionPartnerIds, type RawManifest } from "./modules/tension-judgement/refresh";
 import type { Manifest } from "./schemas/manifest";
@@ -224,7 +225,8 @@ async function processScanWith(sql: Sql, env: Env, job: Extract<RefreshEnvelope,
     const repairCandidates = [...c.repair_candidates];
     const seenRepairs = new Set(repairCandidates.map(p => orderPair(p.a, p.b).key));
     const store = pgReadingStoreFor(sql, tenant);
-    const similarity = pgSimilarityStoreFor(sql, tenant);
+    const model = embeddingModelFor(env);
+    const similarity = pgSimilarityStoreFor(sql, tenant, model);
     const list = await store.allListItems();
     const live = new Map(list.map(r => [r.id, r]));
     const readyIds = new Set(list.flatMap(r => r.status === "ready" ? [r.id] : []));
@@ -250,7 +252,7 @@ async function processScanWith(sql: Sql, env: Env, job: Extract<RefreshEnvelope,
       const matches = await similarity.queryByVectorId(target.id, REFRESH_CANDIDATE_TOP_K);
       if (matches === null) continue;
       const judged = resolveJudgedAt({ ...manifest, key_prefix: target.key_prefix });
-      if (diffNeighbourhood({ ...manifest, key_prefix: target.key_prefix }, matches, list, judged.judged_at).length > 0) candidates.push(target);
+      if (diffNeighbourhood({ ...manifest, key_prefix: target.key_prefix }, matches, list, model.floor, judged.judged_at).length > 0) candidates.push(target);
       // Free repairs for every pair the target names, including a partner
       // that is gone: its dangling entry is what tier 1 keeps flagging.
       for (const partnerId of new Set(tensionPartnerIds(manifest))) {
@@ -266,7 +268,7 @@ async function processScanWith(sql: Sql, env: Env, job: Extract<RefreshEnvelope,
       }
       // Tension pairs: the same floored ready neighbourhood the diff judged.
       const ready = matches.filter(m => live.get(m.id)?.status === "ready");
-      for (const neighbour of flooredNeighbours(target.id, ready)) {
+      for (const neighbour of flooredNeighbours(target.id, ready, model.floor)) {
         const pair = orderPair(target.id, neighbour.id);
         if (seenPairs.has(pair.key)) continue;
         const partner = await manifestOf(neighbour.id);

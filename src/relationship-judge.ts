@@ -29,6 +29,7 @@ import type { TenantContext } from "./control-plane/ids";
 import { pgReadingStoreFor } from "./modules/stores/postgres/reading-store";
 import { pgReadingWriterFor } from "./modules/stores/postgres/reading-writer";
 import { pgSimilarityStoreFor } from "./modules/stores/postgres/similarity-store";
+import { embeddingModelFor } from "./modules/embeddings/models";
 import { buildReportReading, diffNeighbourhood, resolveJudgedAt, REFRESH_CANDIDATE_TOP_K } from "./modules/refresh-neighbours";
 import { judgeRelationships } from "./modules/relationship-judgement";
 import { buildRelationshipJudgementInput, mergeRelationshipJudgement } from "./modules/relationship-judgement/refresh";
@@ -136,19 +137,20 @@ async function judgeWith(sql: Sql, tenant: TenantContext, job: JudgeJob, env: En
     return;
   }
   const list = await rows.allListItems();
-  const matches = await pgSimilarityStoreFor(sql, tenant).queryByVectorId(job.readingId, REFRESH_CANDIDATE_TOP_K);
+  const model = embeddingModelFor(env);
+  const matches = await pgSimilarityStoreFor(sql, tenant, model).queryByVectorId(job.readingId, REFRESH_CANDIDATE_TOP_K);
   if (matches === null) {
     logNoop("not_ready");
     return;
   }
   const row = { ...original.manifest, key_prefix: job.keyPrefix };
   const judgedAt = resolveJudgedAt(row);
-  const reasons = diffNeighbourhood(row, matches, list, judgedAt.judged_at);
+  const reasons = diffNeighbourhood(row, matches, list, model.floor, judgedAt.judged_at);
   if (reasons.length === 0) {
     logNoop("empty_diff");
     return;
   }
-  const report = buildReportReading(row, matches, list, reasons, judgedAt);
+  const report = buildReportReading(row, matches, list, reasons, judgedAt, model.floor);
   const neighbourVersions: SavedRefreshResult["neighbour_versions"] = [];
   for (const neighbour of report.current_neighbours) {
     const row = await store.findListIndexItem(neighbour.id);

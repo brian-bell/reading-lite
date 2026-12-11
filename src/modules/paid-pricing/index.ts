@@ -99,7 +99,15 @@ const OPENAI_EMBEDDING_RATES: Record<string, Rate> = {
   "text-embedding-3-small": 2,
 };
 
-export type PaidProvider = "openai" | "anthropic";
+// Workers AI bills the operator's Cloudflare account. The list price is $0.012
+// per million input tokens (1.2 here), rounded up to keep money integral:
+// https://developers.cloudflare.com/workers-ai/platform/pricing/
+// Verified 2026-12-11.
+const WORKERS_AI_EMBEDDING_RATES: Record<string, Rate> = {
+  "@cf/qwen/qwen3-embedding-0.6b": 2,
+};
+
+export type PaidProvider = "openai" | "anthropic" | "workers_ai";
 export type PaidRequestKind = "embedding" | "responses" | "messages";
 
 export interface PaidQuote {
@@ -151,6 +159,32 @@ export async function quotePaidRequest(
     ...quote,
     fingerprint: await sha256Hex(`${PAID_PRICE_CATALOG_VERSION}:${url}:${init.body}`),
   };
+}
+
+/**
+ * Quotes a Workers AI binding call. Only embedding inputs are priced, bounded
+ * like the HTTP requests by one token per byte of the serialized input.
+ */
+export async function quoteWorkersAiRequest(model: string, input: unknown): Promise<PaidQuote | null> {
+  const rate = WORKERS_AI_EMBEDDING_RATES[model];
+  if (!rate || !isRecord(input) || !isWorkersAiEmbeddingInput(input)) return null;
+  const serialized = JSON.stringify(input);
+  const maxMicrodollars = microdollars([{ tokens: utf8Bytes(serialized) + PROTOCOL_OVERHEAD_TOKENS, rate }]);
+  if (maxMicrodollars === null) return null;
+  return {
+    catalogVersion: PAID_PRICE_CATALOG_VERSION,
+    provider: "workers_ai",
+    kind: "embedding",
+    model,
+    maxMicrodollars,
+    fingerprint: await sha256Hex(`${PAID_PRICE_CATALOG_VERSION}:workers_ai:${model}:${serialized}`),
+  };
+}
+
+function isWorkersAiEmbeddingInput(input: Record<string, unknown>): boolean {
+  if (hasExactKeys(input, ["documents"])) return isEmbeddingInput(input.documents);
+  return hasExactKeys(input, ["queries", "instruction"]) &&
+    isEmbeddingInput(input.queries) && typeof input.instruction === "string";
 }
 
 /**

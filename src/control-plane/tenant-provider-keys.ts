@@ -1,5 +1,5 @@
 import type { ControlPlaneDb } from "./db";
-import { OPENAI_EMBEDDING_MODEL } from "../modules/embeddings";
+import { embeddingModelFor } from "../modules/embeddings/models";
 import { PAID_PRICE_CATALOG_VERSION } from "../modules/paid-pricing";
 import type { ProcessingConfig } from "../modules/processing-checkpoint";
 import {
@@ -23,23 +23,35 @@ export function tenantProviderKeysEnabled(env: { TENANT_PROVIDER_KEYS?: string }
   return env.TENANT_PROVIDER_KEYS === "1";
 }
 
+/**
+ * The key a reader still has to connect before paid work, or null. OpenAI
+ * embeddings need the OpenAI key whoever summarizes; with Workers AI
+ * embeddings only the summarizing provider's key is needed.
+ */
 export async function providerKeyNeeded(
-  env: { TENANT_PROVIDER_KEYS?: string },
+  env: { TENANT_PROVIDER_KEYS?: string; EMBEDDING_MODEL?: string },
   db: ControlPlaneDb,
   tenantId: string,
   providers?: readonly ProviderName[],
 ): Promise<ProviderName | null> {
   if (!tenantProviderKeysEnabled(env)) return null;
-  const needed = providers ?? (
-    (await readSummarizationSettings(db, tenantId))?.provider === "anthropic"
-      ? [PROVIDER_OPENAI, PROVIDER_ANTHROPIC]
-      : [PROVIDER_OPENAI]
-  );
+  const needed = providers ?? await providersNeeded(env, db, tenantId);
   for (const provider of needed) {
     const row = await readProviderCredential(db, tenantId, provider);
     if (row?.status !== "active") return provider;
   }
   return null;
+}
+
+async function providersNeeded(
+  env: { EMBEDDING_MODEL?: string },
+  db: ControlPlaneDb,
+  tenantId: string,
+): Promise<ProviderName[]> {
+  if ((await readSummarizationSettings(db, tenantId))?.provider !== "anthropic") return [PROVIDER_OPENAI];
+  return embeddingModelFor(env).provider === "openai"
+    ? [PROVIDER_OPENAI, PROVIDER_ANTHROPIC]
+    : [PROVIDER_ANTHROPIC];
 }
 
 export class TenantProviderKeyError extends Error {
@@ -132,6 +144,7 @@ type ProcessingConfigEnv = {
   OPENAI_SUMMARIZATION_REASONING_EFFORT?: string;
   ANTHROPIC_MODEL: string;
   ANTHROPIC_SUMMARIZATION_REASONING_EFFORT?: string;
+  EMBEDDING_MODEL?: string;
 };
 
 /**
@@ -144,7 +157,7 @@ type ProcessingConfigEnv = {
 export function processingConfigFor(env: ProcessingConfigEnv, tenant?: SummarizationSettings): ProcessingConfig {
   const tenantKeys = tenantProviderKeysEnabled(env);
   const provider = tenantKeys ? tenant?.provider ?? "openai" : parseSummarizerProvider(env.SUMMARIZER_PROVIDER);
-  const common = { embedding_model: OPENAI_EMBEDDING_MODEL, catalog_version: PAID_PRICE_CATALOG_VERSION };
+  const common = { embedding_model: embeddingModelFor(env).id, catalog_version: PAID_PRICE_CATALOG_VERSION };
   if (provider === "anthropic") {
     return {
       provider,

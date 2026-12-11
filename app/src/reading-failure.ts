@@ -186,6 +186,7 @@ const PROVIDER_CODES: ReadonlySet<string> = new Set([
   "OpenAIResponseError",
   "OversizedResponseError",
   "RateLimitedError",
+  "WorkersAiError",
 ]);
 
 export function categorize(error: ReadingError): Failure {

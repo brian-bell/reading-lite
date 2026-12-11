@@ -3,6 +3,7 @@
 import { sqlSession, type Sql } from "../../../src/modules/db/sql";
 import { openOperatorSql, withOperatorSql } from "../../pg-lib/operator-db";
 import type { TenantContext } from "../../../src/control-plane/ids";
+import type { EmbeddingModel } from "../../../src/modules/embeddings/models";
 import type { Manifest, ManifestStatus } from "../../../src/schemas/manifest";
 import { compareUrlOwnership } from "../../../src/modules/stores/list-items";
 import { pgReadingStoreFor } from "../../../src/modules/stores/postgres/reading-store";
@@ -43,10 +44,10 @@ export interface BatchCorpus
   fail(target: SidecarTarget, failed: Manifest): Promise<boolean>;
 }
 
-export function batchCorpusFor(sql: Sql, tenant: TenantContext): BatchCorpus {
+export function batchCorpusFor(sql: Sql, tenant: TenantContext, model: EmbeddingModel): BatchCorpus {
   const store = pgReadingStoreFor(sql, tenant);
   const writer = pgReadingWriterFor(sql, tenant);
-  const similarity = pgSimilarityStoreFor(sql, tenant);
+  const similarity = pgSimilarityStoreFor(sql, tenant, model);
   const byPrefix = async (keyPrefix: string) => {
     const [row] = await sql.query<{ id: string }>(
       "SELECT id FROM readings WHERE tenant_id = $1 AND key_prefix = $2",
@@ -180,7 +181,7 @@ export function batchCorpusFor(sql: Sql, tenant: TenantContext): BatchCorpus {
         await writer.publish(target, ready, {
           keyPrefix: target.keyPrefix,
           content,
-          embedding,
+          embedding: { model: model.id, vector: embedding },
           claimMissingUrl: true,
         })
       ).committed;
@@ -201,11 +202,12 @@ export function batchCorpusFor(sql: Sql, tenant: TenantContext): BatchCorpus {
 export function withBatchCorpus<T>(
   url: string,
   tenant: TenantContext,
+  model: EmbeddingModel,
   work: (corpus: BatchCorpus) => Promise<T>,
 ): Promise<T> {
   return withOperatorSql(
     url,
-    (sql) => work(batchCorpusFor(sql, tenant)),
+    (sql) => work(batchCorpusFor(sql, tenant, model)),
     (connection) => sqlSession(() => openOperatorSql(connection)),
   );
 }

@@ -3,6 +3,7 @@
 // ownership included.
 
 import { localSeedEmbedding, type LocalSeedPlan } from "../../test/fixtures/local-seed";
+import { OPENAI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import type { ProcessingAttempt } from "../../src/schemas/manifest";
 import { manifestToRows, type ReadingRows } from "./manifest-rows";
 
@@ -12,7 +13,9 @@ export function localSeedRows(plan: LocalSeedPlan, tenantId: string): ReadingRow
       tenantId,
       keyPrefix: fixture.keyPrefix,
       ownsUrl: fixture.ownsUrl,
-      embedding: fixture.manifest.status === "ready" ? localSeedEmbedding(fixture.id) : undefined,
+      embedding: fixture.manifest.status === "ready"
+        ? { model: OPENAI_EMBEDDING_MODEL, vector: localSeedEmbedding(fixture.id) }
+        : undefined,
     }),
   );
 }

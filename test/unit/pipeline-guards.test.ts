@@ -16,6 +16,13 @@ import {
   summarizeReading as summarizeWithAnthropic,
 } from "../../src/modules/anthropic";
 import { RateLimitedError, type RetryDeps } from "../../src/modules/http-retry";
+import { embed, WorkersAiError } from "../../src/modules/embeddings";
+import {
+  closenessOf,
+  embeddingModel,
+  OPENAI_EMBEDDING_MODEL,
+  WORKERS_AI_EMBEDDING_MODEL,
+} from "../../src/modules/embeddings/models";
 import { isBlockedHost } from "../../src/modules/extractor";
 import {
   buildSummarizeRequestBody as buildOpenAISummarizeRequestBody,
@@ -354,6 +361,44 @@ function openaiMessage(input: Record<string, unknown>): Response {
     },
   });
 }
+
+// Goal: moving embeddings to Workers AI keeps the pipeline's failure rules. A
+// capacity or rate refusal goes back to the queue; any other failure is tried
+// again here and then fails the reading.
+describe("Workers AI embedding failures", () => {
+  it.each([
+    ["3040: Capacity temporarily exceeded, please try again.", RateLimitedError, 1],
+    ["429: you have exceeded the rate limit", RateLimitedError, 1],
+    ["5006: internal server error", WorkersAiError, 3],
+  ])("%s", async (message, errorClass, attempts) => {
+    const run = vi.fn(async () => {
+      throw new Error(message);
+    });
+
+    await expect(embed(["a summary"], "document", {
+      model: embeddingModel(WORKERS_AI_EMBEDDING_MODEL),
+      fetch: vi.fn<typeof fetch>(),
+      ai: { run },
+      retry: retryDeps([]),
+    })).rejects.toBeInstanceOf(errorClass);
+    expect(run).toHaveBeenCalledTimes(attempts);
+  });
+});
+
+// reading-lite-pa4e: closeness bands belong to the embedding model, and the
+// backend names them.
+describe("closenessOf", () => {
+  it.each([
+    [0.55, "faint"],
+    [0.5999, "faint"],
+    [0.6, "near"],
+    [0.6499, "near"],
+    [0.65, "close"],
+    [1, "close"],
+  ])("bands an OpenAI score of %s as %s", (score, closeness) => {
+    expect(closenessOf(score, embeddingModel(OPENAI_EMBEDDING_MODEL))).toBe(closeness);
+  });
+});
 
 describe("isBlockedHost", () => {
   // Takes a normalized hostname: lowercased, IPv6 brackets already stripped.

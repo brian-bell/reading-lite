@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { applyStaleness } from "../../src/modules/staleness";
+import { embeddingModel } from "../../src/modules/embeddings/models";
 import { ManifestSchema } from "../../src/schemas/manifest";
 import { parseTenantId } from "../../src/control-plane/ids";
 import { manifestToRows, type ReadingRows } from "../pg-lib/manifest-rows";
@@ -55,7 +56,9 @@ export const SourceContextSchema = z.object({
     extractedKey: z.string().nullable(),
     contentType: z.string(),
   }),
-  embedding: z.array(z.number().finite()).length(1536).nullable(),
+  embedding: z.object({ model: z.string(), vector: z.array(z.number().finite()) })
+    .refine((e) => e.vector.length === embeddingModel(e.model).dimensions, "Embedding dimensions do not match its model")
+    .nullable(),
 });
 export type SourceContext = z.infer<typeof SourceContextSchema>;
 export const copyHash = (body: Uint8Array | string) =>

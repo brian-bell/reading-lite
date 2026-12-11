@@ -95,6 +95,11 @@ export interface Env {
   GUARD_POLICY_CACHE_MS?: string;
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY: string;
+  // The embedding model's id (src/modules/embeddings/models.ts).
+  EMBEDDING_MODEL?: string;
+  // The Workers AI binding, declared by the environments that may run a Workers
+  // AI embedding model, whichever EMBEDDING_MODEL names now.
+  AI?: Ai;
   X_API_BEARER_TOKEN?: string;
   RESEND_API_KEY: string;
   EMAIL_FROM: string;

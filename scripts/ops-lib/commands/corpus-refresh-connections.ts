@@ -25,6 +25,7 @@ import {
   parseRefreshConnectionsReport,
   type RefreshConnectionsReportReading,
 } from "../../corpus-lib/refresh-connections";
+import { embeddingModelForBucket } from "../operator-embedding";
 import { describeReportScope } from "../../corpus-lib/refresh-neighbours";
 import { operatorTenantSelector, type OperatorTenant } from "../../corpus-lib/tenant";
 import { soleWriterGuard } from "../../corpus-lib/sole-writer";
@@ -290,6 +291,7 @@ async function refreshConnections(
   const report = parseRefreshConnectionsReport(
     JSON.parse(await deps.readReport(args.report)) as unknown,
     selector,
+    embeddingModelForBucket(args.bucket, args.local).floor,
   );
   const provider = await deps.loadProvider(args.execute, paidFetch);
   // One phase covers every manifest read: they all happen while planning, and

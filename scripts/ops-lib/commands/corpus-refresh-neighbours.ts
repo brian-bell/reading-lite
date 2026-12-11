@@ -5,7 +5,7 @@
 //
 // Zero LLM / embedding spend: each reading is measured from the vector it
 // already owns, through the exact pgvector cosine scan over the tenant's rows —
-// the same scan the Worker serves `/api/readings/similar` from, so an operator
+// the same scan the Worker serves `/api/readings/:id/similar` from, so an operator
 // pass and the product cannot disagree about a neighbourhood. Plan-first: a
 // mode-less run reads, scores, prints the inventory, and writes
 // refresh-report.json; --execute also writes the drifted `similarity`
@@ -53,6 +53,7 @@ import {
   type RefreshState,
   type ReverseMatches,
 } from "../../corpus-lib/refresh-scope";
+import { embeddingModelForBucket } from "../operator-embedding";
 import { snapshotFor } from "../../corpus-lib/backfill-similarity";
 import { operatorTenantSelector, type OperatorTenant } from "../../corpus-lib/tenant";
 import { soleWriterGuard } from "../../corpus-lib/sole-writer";
@@ -297,8 +298,9 @@ async function resolveScope(args: {
   io: CommandIo;
   items: RefreshRow[];
   marker: RefreshState | null;
+  floor: number;
 }): Promise<RefreshScope> {
-  const { store, io, items, marker } = args;
+  const { store, io, items, marker, floor } = args;
   const base = changedSince(items, marker);
   if (base.kind === "full") return base;
 
@@ -307,7 +309,7 @@ async function resolveScope(args: {
   // Checked before every query, the first included: a bulk ingest that already
   // outweighs the sweep escalates without making any, and one that grows past
   // it partway through stops making them there.
-  const cost = scopeCostTally(items, base.changed, marker);
+  const cost = scopeCostTally(items, base.changed, marker, floor);
   let consecutiveFailures = 0;
   let attempted = 0;
   for (const id of base.changed) {
@@ -365,7 +367,7 @@ async function resolveScope(args: {
     }
     consecutiveFailures = 0;
   }
-  return incrementalScope(items, marker, reverse);
+  return incrementalScope(items, marker, reverse, floor);
 }
 
 // The block prints in a finally: the passes worth timing most are the ones
@@ -397,8 +399,9 @@ export function openStore(
   env: Record<string, string | undefined>,
 ): CorpusRefreshNeighboursDeps["withStore"] {
   return (target, work) =>
-    withOperatorCorpus(target, env, open, ({ sql, tenant, tenantId, store: rows }) =>
-      work({
+    withOperatorCorpus(target, env, open, ({ sql, tenant, tenantId, store: rows }) => {
+      const model = embeddingModelForBucket(target.bucket, target.local);
+      return work({
         listItems: () => listItems(rows) as Promise<RefreshRow[]>,
         readRefreshState: () => readRefreshState(sql, tenantId),
         writeRefreshState: (state, now) => writeRefreshState(sql, tenantId, state, now),
@@ -406,10 +409,10 @@ export function openStore(
           const found = await rows.loadReadingById(id);
           return found ? (found.manifest as unknown as Record<string, unknown>) : null;
         },
-        queryByVectorId: (id, topK) => neighboursOf(sql, tenant, id, topK),
+        queryByVectorId: (id, topK) => neighboursOf(sql, tenant, model, id, topK),
         setSimilarity: (id, similarity) => setSimilarity(sql, tenantId, id, similarity),
-      }),
-    );
+      });
+    });
 }
 
 async function refreshNeighbours(
@@ -441,6 +444,7 @@ async function refreshNeighbours(
     ...(opts.databaseUrlEnv === undefined ? {} : { databaseUrlEnv: opts.databaseUrlEnv }),
     tenant,
   };
+  const { floor } = embeddingModelForBucket(opts.bucket, opts.local);
   return deps.withStore(target, async (raw) => {
     const store = timedNeighboursStore(raw, timer);
     // Before the list read, not after: the marker this pass may store has to be
@@ -474,7 +478,7 @@ async function refreshNeighbours(
     const scope: RefreshScope =
       opts.full || opts.only.length > 0
         ? { kind: "full", reason: opts.full ? "--full" : `--only names ${opts.only.length} reading(s)` }
-        : await resolveScope({ store, io, items, marker });
+        : await resolveScope({ store, io, items, marker, floor });
     const plan = planRefresh(items, {
       only: opts.only,
       limit: opts.limit,
@@ -559,7 +563,7 @@ async function refreshNeighbours(
         measured++;
         const reading = mergeReading(t, manifest);
         const judged = resolveJudgedAt(reading);
-        const reasons = diffNeighbourhood(reading, matches, items, judged.judged_at);
+        const reasons = diffNeighbourhood(reading, matches, items, floor, judged.judged_at);
         const snapshotDrifted = snapshotChanged(reading.similarity, snap);
         if (snapshotDrifted) drifted++;
 
@@ -571,7 +575,7 @@ async function refreshNeighbours(
         );
 
         if (reasons.length > 0) {
-          flagged.push(buildReportReading(reading, matches, items, reasons, judged));
+          flagged.push(buildReportReading(reading, matches, items, reasons, judged, floor));
         }
 
         if (!opts.execute || !snapshotDrifted) continue;
@@ -595,6 +599,7 @@ async function refreshNeighbours(
     const report = buildRefreshReport({
       generatedAt: now,
       tenant: tenantSelector,
+      floor,
       // Recorded in the header because an incremental report is a statement about
       // its scope, not about the corpus: a reading absent from it was either
       // measured and found fresh, or never looked at this run.

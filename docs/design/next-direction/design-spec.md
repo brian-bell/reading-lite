@@ -7,6 +7,11 @@ Catalog. The [prototype](README.md#frozen-source) is the visual and
 interaction reference. This document is the contract the slices implement.
 Where it is silent, [Connected](../connected/design-spec.md) applies.
 
+Since [ADR 0006](../../decisions/0006-workers-ai-embeddings.md) the similarity
+floor and closeness band edges belong to the embedding model and the backend
+names the band, and `POST /api/readings/similar` answers 410. The text below
+records the contract as specified.
+
 ## Decisions
 
 Recorded October 3, 2026. Brian chose the first four; the rest follow from

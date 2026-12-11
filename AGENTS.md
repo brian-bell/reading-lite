@@ -161,8 +161,9 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
   keep stored `key_prefix` and content keys relative, spelled by `r2KeyLayout`.
   Delete an attempt's content only through `discardUnreferencedContent`, which
   refuses a prefix the reading still points at.
-- Keep embedding vectors at 1536 dimensions unless deliberately re-embedding
-  into a fresh index. Provider selection and model/effort validation fail closed;
+- Embedding dimensions, floor and closeness bands belong to the model in
+  `src/modules/embeddings/models.ts`; every stored vector names its model, and
+  every read filters by the environment's `EMBEDDING_MODEL`. Provider selection and model/effort validation fail closed;
   preserve Anthropic's cached system/tool prefix and its snapshot tests.
 - Hosted provider fetches must retain lease checks and budget admission inside
   the HTTP retry loop. Synchronous operator clients (refresh judgements,

@@ -13,7 +13,7 @@
 // measures and diffs. It never rewrites title, tldr, tags, keywords, entities,
 // or summary_markdown.
 
-import { SIMILAR_TOP_K, SIMILARITY_FLOOR, aboveFloor, excludeSelf, type SimilaritySnapshot } from "./stores/similarity";
+import { SIMILAR_TOP_K, aboveFloor, excludeSelf, type SimilaritySnapshot } from "./stores/similarity";
 
 // Bounded over-fetch leaves room for self and stale vectors before ready filtering.
 // This matches the similarity store query cap; it does not guarantee five live
@@ -23,7 +23,7 @@ export const REFRESH_CANDIDATE_TOP_K = 50;
 // Material-change gate for rewriting a stored snapshot. Count is exact;
 // max/mean use a 0.02 cosine epsilon so nightly jitter around the same
 // neighbourhood does not churn computed_at. Calibrated as a starting point
-// against the same live-corpus sample that set SIMILARITY_FLOOR (rank-1
+// against the same live-corpus sample that set the OpenAI model's floor (rank-1
 // nearest typically moves by more than this when a real neighbour arrives or
 // leaves; the 0.51-0.54 same-domain tail moves by less). Revisit after the
 // first full production run.
@@ -194,8 +194,9 @@ export function snapshotChanged(
 export function flooredNeighbours(
   id: string,
   matches: RefreshNeighbour[],
+  floor: number,
 ): RefreshNeighbour[] {
-  return aboveFloor(excludeSelf(matches, id, SIMILAR_TOP_K), SIMILARITY_FLOOR);
+  return aboveFloor(excludeSelf(matches, id, SIMILAR_TOP_K), floor);
 }
 
 export function resolveNeighbourCreatedAt(
@@ -209,11 +210,12 @@ export function diffNeighbourhood(
   reading: RefreshRow,
   currentMatches: RefreshNeighbour[],
   list: { id: string; status: string; created_at?: string }[],
+  floor: number,
   judgedAt?: string,
 ): RefreshFlag[] {
   const readyIds = new Set(list.filter((row) => row.status === "ready").map((row) => row.id));
   const createdAtById = createdAtMap(list);
-  const related = readyFlooredNeighbours(reading.id, currentMatches, readyIds);
+  const related = readyFlooredNeighbours(reading.id, currentMatches, readyIds, floor);
   const cited = citedIds(reading.connections);
   const relatedIds = new Set(related.map((neighbour) => neighbour.id));
   const flags: RefreshFlag[] = [];
@@ -272,11 +274,12 @@ export function buildReportReading(
   list: { id: string; status: string; created_at?: string }[],
   reasons: RefreshFlag[],
   judged: JudgedAt,
+  floor: number,
 ): RefreshReportReading {
   const createdAtById = createdAtMap(list);
   const readyIds = new Set(list.filter((row) => row.status === "ready").map((row) => row.id));
   const connections = storedConnections(reading.connections);
-  const current_neighbours = readyFlooredNeighbours(reading.id, currentMatches, readyIds).map((neighbour) => {
+  const current_neighbours = readyFlooredNeighbours(reading.id, currentMatches, readyIds, floor).map((neighbour) => {
     const created_at = resolveNeighbourCreatedAt(neighbour, createdAtById);
     const out: RefreshReportNeighbour = { id: neighbour.id, score: neighbour.score };
     if (neighbour.title !== undefined) out.title = neighbour.title;
@@ -328,6 +331,7 @@ export function describeReportScope(scope: RefreshReportScope | undefined): stri
 export function buildRefreshReport(opts: {
   generatedAt: string;
   tenant: string;
+  floor: number;
   scope?: RefreshReportScope;
   readings: RefreshReportReading[];
 }): RefreshReport {
@@ -335,7 +339,7 @@ export function buildRefreshReport(opts: {
     version: 1,
     generated_at: opts.generatedAt,
     tenant: opts.tenant,
-    floor: SIMILARITY_FLOOR,
+    floor: opts.floor,
     ...(opts.scope === undefined ? {} : { scope: opts.scope }),
     readings: opts.readings,
   };
@@ -378,8 +382,9 @@ function readyFlooredNeighbours(
   id: string,
   matches: RefreshNeighbour[],
   readyIds: ReadonlySet<string>,
+  floor: number,
 ): RefreshNeighbour[] {
-  return flooredNeighbours(id, matches.filter((neighbour) => readyIds.has(neighbour.id)));
+  return flooredNeighbours(id, matches.filter((neighbour) => readyIds.has(neighbour.id)), floor);
 }
 
 function staleCitationIds(reading: RefreshRow, readyIds: Set<string>): string[] {

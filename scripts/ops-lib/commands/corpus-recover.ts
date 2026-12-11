@@ -11,6 +11,7 @@
 // acknowledgement that --batch --execute still requires.
 
 import { withBatchCorpus } from "../../corpus-lib/batch/postgres";
+import { embeddingModelForBucket, withOperatorEmbedder } from "../operator-embedding";
 import { parseArgs } from "node:util";
 import type { ExtractedContent } from "../../../src/modules/extractor/index";
 import { DEFAULT_API_BASE, resolveApiTarget, resolveBatchConfig, resolveBucket, type ApiTarget, type BatchConfig } from "../../corpus-lib/config";
@@ -556,7 +557,7 @@ function defaultDeps(io: CommandIo): CorpusRecoverDeps {
         const { randomUUID } = await import("node:crypto");
         const { runBatch } = await import("../../corpus-lib/batch/run");
         const { makeR2Client, withKeyRoot } = await import("../../lib/cf-clients");
-        const { makeAnthropicBatchClient, makeOpenAIBatchClient, makeOpenAIEmbedClient } =
+        const { makeAnthropicBatchClient, makeOpenAIBatchClient, makeBatchEmbedClient } =
           await import("../../corpus-lib/batch/clients");
         const { loadSidecar, saveSidecar, clearSidecar, saveInputJsonl, loadInputJsonl } =
           await import("../../corpus-lib/batch/sidecar");
@@ -567,14 +568,16 @@ function defaultDeps(io: CommandIo): CorpusRecoverDeps {
         const browserFetch = makeBrowserFetch(fetchFn);
         const lookup = (hostname: string) => dnsLookup(hostname, { all: true });
         const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-        return withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), (corpus) => runBatch(rows, {
+        return withOperatorEmbedder(
+          { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-recover", paid: paid, apiKey: cfg.openaiApiKey },
+          (embeddings) => withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), embeddings.model, (corpus) => runBatch(rows, {
           r2: withKeyRoot(makeR2Client(cfg.r2, fetchFn), cfg.keyRoot),
           corpus,
           ...(cfg.anthropicApiKey
             ? { batch: makeAnthropicBatchClient({ fetch: fetchFn, apiKey: cfg.anthropicApiKey }) }
             : {}),
           openaiBatch: makeOpenAIBatchClient({ fetch: fetchFn, apiKey: cfg.openaiApiKey }),
-          embed: makeOpenAIEmbedClient({ fetch: paid.fetch, apiKey: cfg.openaiApiKey }),
+          embed: makeBatchEmbedClient(embeddings),
           spend: paid.spend,
           extract: (url: string) =>
             extractFromUrl(url, {
@@ -598,7 +601,8 @@ function defaultDeps(io: CommandIo): CorpusRecoverDeps {
           loadInputJsonl: () => loadInputJsonl(scPath),
           sidecarFilePath: scPath,
           log: (line) => io.stderr(line),
-        }));
+        })),
+        );
       },
     },
   };

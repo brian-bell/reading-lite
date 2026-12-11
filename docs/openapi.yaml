@@ -852,8 +852,8 @@ paths:
         Session cookie and `X-CSRF-Token`. Recent-auth is not required; a
         stored key sends a security notification (no key material). Bearer 403.
         Validates the key with OpenAI's free model-list endpoint and stores
-        it only when the fixed summarization model and `text-embedding-3-small`
-        are listed. A failed check stores nothing. The write locks the user
+        it only when the fixed summarization model, and `text-embedding-3-small`
+        where OpenAI makes the embeddings, are listed. A failed check stores nothing. The write locks the user
         row and stores nothing when the user is missing or not `active`,
         answering 403. The response is the masked settings view. The key is
         never returned.
@@ -1424,36 +1424,30 @@ paths:
     post:
       tags: [readings]
       operationId: querySimilarReadings
-      summary: Top-K similar readings by embedding
+      summary: Retired
+      deprecated: true
       description: |
-        Exact cosine similarity over the tenant's embeddings in PostgreSQL
-        (pgvector).
+        Took a caller's embedding vector, which only one model's callers could
+        produce. Use `POST /api/readings/search` with a question, or
+        `GET /api/readings/{id}/similar`.
       security:
         - bearerAuth: []
         - sessionCookie: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PostReadingsSimilarBody"
       responses:
-        "200":
-          description: Similarity hits
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PostReadingsSimilarResponse"
-        "400":
-          $ref: "#/components/responses/InvalidBody"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "412":
-          $ref: "#/components/responses/ExpectedTenantMismatch"
+        "410":
+          description: Retired
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
       x-required-scope: readings:write
 
   /api/readings/search:
@@ -1464,14 +1458,16 @@ paths:
       operationId: searchReadingsByMeaning
       summary: Readings close in meaning to a question
       description: |
-        Embeds `query` with one paid OpenAI request (paid-dispatch stage
-        `embed_query`), then compares the vector with the tenant's reading
-        embeddings by exact cosine similarity. Returns at most 10 readings
-        scoring at or above the similarity floor (0.55), nearest first.
+        Embeds `query` with one paid request to the embedding model's provider
+        (paid-dispatch stage `embed_query`), then compares the vector with the
+        tenant's reading embeddings of that model by exact cosine similarity.
+        Returns at most 10 readings scoring at or above the model's floor,
+        nearest first, each with its closeness band.
 
-        The OpenAI key pays whatever summarizer the reader chose. With tenant
-        provider keys on, the tenant needs an active OpenAI key; otherwise the
-        deployment key pays. The key check runs first, then the processing
+        With an OpenAI model the OpenAI key pays whatever summarizer the reader
+        chose: with tenant provider keys on, the tenant needs an active OpenAI
+        key; otherwise the deployment key pays. With a Workers AI model the
+        operator pays and no key is read. The key check runs first, then the processing
         lease, and both refuse before any spend is reserved. A search takes no
         request-rate admission and no reading slot; the daily spend cap applies.
         See `docs/paid-provider-spend.md`.
@@ -1492,7 +1488,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PostReadingsSimilarResponse"
+                $ref: "#/components/schemas/PostReadingsSearchResponse"
         "400":
           $ref: "#/components/responses/InvalidBody"
         "401":
@@ -3781,23 +3777,6 @@ components:
         id:
           type: string
 
-    PostReadingsSimilarBody:
-      type: object
-      additionalProperties: false
-      required: [query_embedding]
-      properties:
-        query_embedding:
-          type: array
-          minItems: 1536
-          maxItems: 1536
-          items:
-            type: number
-        k:
-          type: integer
-          minimum: 1
-          maximum: 50
-          default: 10
-
     SimilarItem:
       type: object
       additionalProperties: false
@@ -3831,6 +3810,40 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SimilarItem"
+
+    PostReadingsSearchResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, url, score, closeness]
+            properties:
+              id:
+                type: string
+              url:
+                type: string
+                format: uri
+              title:
+                type: string
+              tldr:
+                type: string
+              tags:
+                type: array
+                items:
+                  type: string
+              created_at:
+                type: string
+                format: date-time
+              score:
+                type: number
+              closeness:
+                type: string
+                enum: [close, near, faint]
 
     PostReadingsSearchBody:
       type: object
@@ -4268,10 +4281,30 @@ components:
           type: integer
           minimum: 0
 
+    UsageV3:
+      type: object
+      additionalProperties: false
+      required: [summarization, embedding]
+      properties:
+        summarization:
+          $ref: "#/components/schemas/SummarizationUsage"
+        embedding:
+          type: object
+          additionalProperties: false
+          required: [model, tokens]
+          properties:
+            model:
+              type: string
+            tokens:
+              type: [integer, "null"]
+              minimum: 0
+              description: Null when the provider reports no usage.
+
     Usage:
       oneOf:
         - $ref: "#/components/schemas/LegacyUsage"
         - $ref: "#/components/schemas/UsageV2"
+        - $ref: "#/components/schemas/UsageV3"
 
     Manifest:
       description: |

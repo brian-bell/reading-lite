@@ -65,18 +65,21 @@ export const E2E_MEANING_RESULTS = {
       url: "https://fieldnotes.example/2026/a-quieter-internet",
       title: "A quieter internet is a choice we can make",
       score: 0.71,
+      closeness: "close",
     },
     {
       id: "rd_FXFRICTN01",
       url: "https://adjacent.example/the-case-for-a-little-friction",
       title: "The case for a little friction",
       score: 0.62,
+      closeness: "near",
     },
     {
       id: "rd_FXSPARSE01",
       url: "https://small-hours.example/against-the-endless-queue",
       title: "Against the endless queue",
       score: 0.56,
+      closeness: "faint",
     },
   ],
 };

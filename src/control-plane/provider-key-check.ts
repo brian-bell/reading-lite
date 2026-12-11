@@ -21,7 +21,8 @@ export async function checkOpenAIProviderKey(input: {
   fetch: typeof fetch;
   apiKey: string;
   summarizationModel: string;
-  embeddingModel: string;
+  /** Absent when embeddings do not run on this key. */
+  embeddingModel?: string;
   timeoutMs?: number;
 }): Promise<ProviderKeyCheck> {
   const signal = AbortSignal.timeout(input.timeoutMs ?? MODEL_LIST_TIMEOUT_MS);
@@ -55,7 +56,7 @@ export async function checkOpenAIProviderKey(input: {
   const parsed = ModelsPageSchema.safeParse(json);
   if (!parsed.success) return { ok: false, code: "provider_unavailable" };
   const ids = new Set(parsed.data.data.map((model) => model.id));
-  if (!ids.has(input.summarizationModel) || !ids.has(input.embeddingModel)) {
+  if (!ids.has(input.summarizationModel) || (input.embeddingModel !== undefined && !ids.has(input.embeddingModel))) {
     return { ok: false, code: "model_access" };
   }
   return { ok: true };

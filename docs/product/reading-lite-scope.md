@@ -118,10 +118,11 @@ It must never use another tenant's key or fall back to Brian's key.
   retry loops. Update accounting to distinguish user-funded and operator-funded
   requests without bypassing those controls.
 
-The current pipeline always uses OpenAI embeddings at 1536 dimensions. Preserve
-that embedding space initially. Arbitrary endpoints/models, local models, and
-embedding-provider migrations are deferred. Preserve existing provider adapters
-and their supported behavior.
+Embeddings come from the model each environment names: OpenAI at 1536
+dimensions, or Qwen3 on Workers AI at 1024
+([ADR 0006](../decisions/0006-workers-ai-embeddings.md)). Arbitrary
+endpoints/models and local models are deferred. Preserve existing provider
+adapters and their supported behavior.
 
 ### Acceptance
 

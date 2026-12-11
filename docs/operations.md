@@ -409,7 +409,9 @@ production, `"0"` locally.
 With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
 paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
-The OpenAI key pays for embeddings. Summaries and both judges use the key of
+With an OpenAI embedding model the OpenAI key pays for embeddings; with a
+Workers AI model the operator does and no reader key is used for them.
+Summaries and both judges use the key of
 the reader's summarization provider: the OpenAI key by default, or the
 Anthropic key when the reader chose Anthropic on `/account/provider`. Neither
 the staging nor the production Worker holds the deployment keys: both were
@@ -1652,6 +1654,7 @@ first complete calibration run, its costs, and the retained thresholds.
 | `npm run ops -- corpus purge-connections` | delete every `reading_relationships` row naming one already-deleted reading as its target (plan-first; one statement; `--execute` requires `--sole-writer`) |
 | `npm run ops -- corpus redact-key-echoes` | find stored reading and attempt errors that still carry a provider key fragment and redact them in place (plan-first; no provider call; `--execute` re-scans and exits 1 on leftovers) |
 | `npm run ops -- corpus ingest` | bulk-ingest a fresh markdown directory through a provider Batch API |
+| `npm run ops -- corpus reembed` | embed the ready readings that have no vector of a model (plan-first, safe to repeat; see [switching](#switching-the-embedding-model)) |
 
 The `refresh-neighbours`, `refresh-connections`, and `refresh-tensions`
 examples below all select the founder tenant. Since the production cutover, new
@@ -1714,7 +1717,7 @@ block is what makes it visible.
 
 `ops corpus refresh-neighbours` measures each ready reading in scope against
 the tenant's stored vectors — the exact pgvector cosine scan the Worker serves
-`/api/readings/similar` from, so an operator pass and the product cannot
+`/api/readings/:id/similar` from, so an operator pass and the product cannot
 disagree about a neighbourhood — by default the readings that moved since the
 run marker, and under `--full` every one of them, per **Scope** below, with no
 embedding calls and no LLM. It prints the staleness inventory,
@@ -2527,7 +2530,8 @@ for readings already in the corpus. Both use the bucket-paired direct PostgreSQL
 connection for reading state and `CORPUS_R2_*` credentials for captured bytes.
 Source `NEON_MAIN_DATABASE_URL` (production) or `NEON_REHEARSAL_DATABASE_URL`
 (staging), or use the paired deployment variable. `--database-url-env` selects
-an accepted variable explicitly. Both need `OPENAI_API_KEY` for embeddings;
+an accepted variable explicitly. Both embed with the bucket's environment's
+model, which needs `OPENAI_API_KEY` only when it is OpenAI's;
 `ANTHROPIC_API_KEY` is needed only to start or resume an Anthropic batch.
 `--execute` requires the applicable
 credentials; a dry run can show a local plan without them. There is no
@@ -2751,6 +2755,35 @@ and [the fixture-pack design](design/connected/fixture-pack.md)) rather than
 writing objects by hand: a hand-written manifest or list row is invisible to
 the Worker, and a hand-inserted row needs its content objects at the row's
 `key_prefix` for `/content` to serve anything.
+
+## Switching the embedding model
+
+Each environment's `EMBEDDING_MODEL` names the model that embeds, and only that
+model's vectors are read ([ADR 0006](decisions/0006-workers-ai-embeddings.md)).
+A switch made before its vectors exist leaves no related readings and an empty
+meaning search until they do.
+
+1. Apply migration 0013 and deploy the code (`ops deploy worker` does both).
+2. Re-embed each tenant before the switch. The first command prints the plan:
+
+   ```sh
+   npm run ops -- corpus reembed --tenant "$TENANT" --bucket reading-lite-staging
+   npm run ops -- corpus reembed --tenant "$TENANT" --bucket reading-lite-staging \
+     --billing-tenant "$TENANT" --execute
+   ```
+
+   `--model` defaults to the Workers AI model. Workers AI is reached through
+   Wrangler's platform proxy, so the shell needs a Wrangler login for the
+   account. Spend is admitted through `OperatorSpend`, as for other operator
+   tools. Set `OPENAI_API_KEY` only for an OpenAI model.
+3. Set `EMBEDDING_MODEL` for the environment and deploy.
+4. Run `reembed` again for readings published between steps 2 and 3, then
+   `corpus refresh-neighbours --full` so stored similarity snapshots use the new
+   model's scores.
+
+The old model's vectors stay, so switching back is a variable change and a
+deploy. Publication drops a reading's vectors of other models, so run `reembed`
+for the old model afterwards to cover readings published in between.
 
 ## Local Postgres
 

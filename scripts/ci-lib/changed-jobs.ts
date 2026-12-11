@@ -53,13 +53,17 @@ const RULES: Rule[] = [
   [/^app\/src\/server\/http-upgrade\.ts$/, ["worker", "app", "appBrowser"]],
   [/^app\//, ["app", "appBrowser"]],
 
+  // app/vite.config.ts reads the embedding provider from these, which decides
+  // the app's account and legal copy.
+  [/^(wrangler\.toml|src\/modules\/embeddings\/models\.ts)$/, ["worker", "app", "appBrowser"]],
+
   // The root Worker and operator scripts. The node pool's operator guards
   // drive the ops CLI.
   [/^(src|scripts)\//, ["worker"]],
   [/^(package\.json|package-lock\.json|tsconfig\.json|vitest\.config\.ts|vitest\.workspace\.ts)$/, ["worker"]],
   // db/ holds the PostgreSQL migrations the Worker suite's globalSetup applies.
   [/^(test|db)\//, ["worker"]],
-  [/^(wrangler\.toml|wrangler\.test\.toml|worker-configuration\.d\.ts)$/, ["worker"]],
+  [/^(wrangler\.test\.toml|worker-configuration\.d\.ts)$/, ["worker"]],
   [/^\.(dev|stg|corpus)\.vars\.example$/, NONE],
 ];
 

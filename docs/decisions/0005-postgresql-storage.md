@@ -95,7 +95,8 @@ fields are relational columns; summary and diagnostic data are JSONB.
   ordered arrays round-trip exactly. The foreign key covers the source only;
   detail reads tolerate missing targets, as they do today.
 - `reading_embeddings`: `vector(1536)`, kept out of `readings` so list scans
-  never touch it.
+  never touch it. [ADR 0006](0006-workers-ai-embeddings.md) later added a
+  `model` column to the key and dropped the dimension.
 
 ### Tenant isolation, restated for rows
 
