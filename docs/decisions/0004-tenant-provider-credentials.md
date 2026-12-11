@@ -3,8 +3,10 @@
 - **Status:** Accepted. The settings API (`reading-lite-gh341.3`), key
   resolution at dispatch (`reading-lite-gh341.4`), provider error
   classification (`reading-lite-gh341.5`), and configuration snapshots
-  (`reading-lite-gh341.6`) are implemented. Spend attribution and the rollout
-  are not (`reading-lite-gh341` remains open).
+  (`reading-lite-gh341.6`) are implemented, and so is spend attribution
+  (`reading-lite-gh341.7`). Staging and production run with
+  `TENANT_PROVIDER_KEYS=1`; removing the deployment keys after the observation
+  period is the last rollout step (`reading-lite-gh341.13`).
 - **Amended 2026-10-03** (`reading-lite-gh341.15`): Anthropic tenant keys.
   A tenant may add an optional Anthropic key and choose it for summaries and
   the relationship judges; embeddings stay on OpenAI. The amendment is written

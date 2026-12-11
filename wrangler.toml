@@ -56,10 +56,10 @@
 #   `npx wrangler queues create reading-lite-refresh-dlq`
 #   `wrangler secret put READER_API_TOKEN --env production`
 #   `wrangler secret put AUTH_ROOT_SECRET --env production`
-#   `wrangler secret put PROVIDER_KEY_SECRET --env production`  (before TENANT_PROVIDER_KEYS=1)
-#   `wrangler secret put OPENAI_API_KEY --env production`
+#   `wrangler secret put PROVIDER_KEY_SECRET --env production`  (TENANT_PROVIDER_KEYS=1 is on in production)
+#   `wrangler secret put OPENAI_API_KEY --env production`  (rollback while TENANT_PROVIDER_KEYS=1)
 #   `wrangler secret put X_API_BEARER_TOKEN --env production`  (for X status URLs)
-#   `wrangler secret put ANTHROPIC_API_KEY --env production`  (only for SUMMARIZER_PROVIDER=anthropic)
+#   `wrangler secret put ANTHROPIC_API_KEY --env production`  (rollback, only for SUMMARIZER_PROVIDER=anthropic)
 #   `wrangler secret put TURNSTILE_SECRET_KEY --env production`  (required before open-mode signup)
 
 name = "reading-lite-dev"
@@ -597,9 +597,9 @@ WEB_BASE_URL = "https://readinglite.ai/"
 # Legacy global (pre-tenant) objects are retained until a separate signed-off
 # deletion.
 TENANT_DATA_PLANE = "1"
-# Readers' own provider keys (ADR 0004). Off until the founder has connected
-# production keys through /account/provider (reading-lite-gh341.13).
-TENANT_PROVIDER_KEYS = "0"
+# Readers' own provider keys (ADR 0004). Switching this to "0" is the rollback
+# while OPENAI_API_KEY and ANTHROPIC_API_KEY remain on the Worker.
+TENANT_PROVIDER_KEYS = "1"
 RETRY_MAX_ATTEMPTS = "3"
 RETRY_BASE_DELAY_MS = "500"
 RETRY_MAX_DELAY_MS = "8000"
