@@ -176,6 +176,9 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
       const readings = page.getByRole("list", { name: "Readings" });
       await expect(readings.getByRole("listitem").first()).toBeVisible();
+      // A click before hydration is a document load, which drops the catalog
+      // return, so the reading would offer Back to library.
+      await page.waitForLoadState("networkidle");
       await readings.getByRole("link").first().click();
       await page.getByRole("button", { name: "Back to catalog" }).click();
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
