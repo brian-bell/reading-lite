@@ -8,7 +8,7 @@ import {
   type ProviderSettingsError,
 } from "../schemas/api";
 import type { AppBindings } from "../middleware";
-import { jsonAuth } from "./auth-handlers";
+import { jsonAuth, type AuthRuntime } from "./auth-handlers";
 import { fromSql } from "./db";
 import { checkAnthropicProviderKey, checkOpenAIProviderKey, type ProviderKeyRejection } from "./provider-key-check";
 import {
@@ -19,6 +19,7 @@ import {
   type ProviderName,
 } from "./provider-credentials";
 import { readProviderKeyRoots, type ProviderKeyRoot } from "./provider-key-crypto";
+import { deliverSecurityMail } from "./security-mail";
 import { loadProviderSettings, loadSpendCaps, updateProviderPreferences, type ProviderSettingsLoad } from "./provider-settings";
 import { fetchTenantSpendStatus } from "./spend-status";
 
@@ -46,6 +47,7 @@ async function storeValidatedProviderKey(
   provider: ProviderName,
   plaintext: string,
   root: ProviderKeyRoot,
+  runtime: AuthRuntime,
 ): Promise<Response> {
   const userId = String(c.get("principal").userId);
   const db = fromSql(c.get("sql"));
@@ -58,6 +60,20 @@ async function storeValidatedProviderKey(
     provider,
   });
   if (stored.kind === "inactive") return jsonAuth({ error: "forbidden" }, 403);
+  const user = await db.first<{ email_canonical: string; email_display: string }>(
+    "SELECT email_canonical, email_display FROM users WHERE id = ?",
+    userId,
+  );
+  if (user) {
+    await deliverSecurityMail(c.env, {
+      emailCanonical: user.email_canonical,
+      emailDisplay: user.email_display,
+      kind: "provider_key_saved",
+      provider,
+      nowMs,
+      sendSecurityMail: runtime.sendSecurityMail,
+    });
+  }
   return settingsResponse(await loadProviderSettings(db, userId));
 }
 
@@ -96,6 +112,7 @@ export async function handleConnectProviderKey(
   c: Context<AppBindings>,
   nowMs: number,
   fetchImpl: typeof fetch,
+  runtime: AuthRuntime,
 ): Promise<Response> {
   const json: unknown = await c.req.json().catch(() => null);
   const parsed = PostProviderKeyBodySchema.safeParse(json);
@@ -116,7 +133,7 @@ export async function handleConnectProviderKey(
   });
   if (!check.ok) return keyRejection(check.code);
 
-  return storeValidatedProviderKey(c, nowMs, PROVIDER_OPENAI, parsed.data.api_key, roots.providerKeyRoot);
+  return storeValidatedProviderKey(c, nowMs, PROVIDER_OPENAI, parsed.data.api_key, roots.providerKeyRoot, runtime);
 }
 
 export async function handleDeleteProviderKey(c: Context<AppBindings>): Promise<Response> {
@@ -130,6 +147,7 @@ export async function handleConnectAnthropicKey(
   c: Context<AppBindings>,
   nowMs: number,
   fetchImpl: typeof fetch,
+  runtime: AuthRuntime,
 ): Promise<Response> {
   const json: unknown = await c.req.json().catch(() => null);
   const parsed = PostProviderKeyBodySchema.safeParse(json);
@@ -149,7 +167,7 @@ export async function handleConnectAnthropicKey(
   });
   if (!check.ok) return keyRejection(check.code);
 
-  return storeValidatedProviderKey(c, nowMs, PROVIDER_ANTHROPIC, parsed.data.api_key, roots.providerKeyRoot);
+  return storeValidatedProviderKey(c, nowMs, PROVIDER_ANTHROPIC, parsed.data.api_key, roots.providerKeyRoot, runtime);
 }
 
 export async function handleDeleteAnthropicKey(c: Context<AppBindings>): Promise<Response> {

@@ -1,13 +1,22 @@
 import type { Env } from "../index";
 import { logAuthEvent } from "./auth-log";
 import { isAuthMailAllowed } from "./mail-allowlist";
+import type { ProviderName } from "./provider-credentials";
 import { sendAuthMailViaResend } from "./resend-mail";
 
 export type SecurityMailKind =
   | "sessions_revoked_all"
   | "email_changed"
   | "api_token_created"
-  | "account_deletion_started";
+  | "account_deletion_started"
+  | "provider_key_saved";
+
+/** What a message is rendered from. Only a saved provider key names anything. */
+export type SecurityMailContent =
+  | { kind: Exclude<SecurityMailKind, "provider_key_saved"> }
+  | { kind: "provider_key_saved"; provider: ProviderName };
+
+const PROVIDER_NAMES: Record<ProviderName, string> = { openai: "OpenAI", anthropic: "Anthropic" };
 
 export interface SecurityMail {
   to: string;
@@ -19,7 +28,21 @@ export interface SecurityMail {
 
 export type SendSecurityMail = (message: SecurityMail) => Promise<void>;
 
-export function renderSecurityMail(kind: SecurityMailKind): { subject: string; html: string; text: string } {
+export function renderSecurityMail(content: SecurityMailContent): { subject: string; html: string; text: string } {
+  if (content.kind === "provider_key_saved") {
+    const name = PROVIDER_NAMES[content.provider];
+    const lines = [
+      `An API key for ${name} was saved to your reading-lite account.`,
+      "If you did this, no action is needed.",
+      "If you did not, replace or remove the key on the Provider page, revoke other browser sessions, and request a new sign-in link immediately.",
+    ];
+    return {
+      subject: "reading-lite: provider key saved",
+      text: lines.join("\n"),
+      html: lines.map((line) => `<p>${line}</p>`).join("\n"),
+    };
+  }
+  const { kind } = content;
   if (kind === "email_changed") {
     const subject = "reading-lite: login email changed";
     const text = [
@@ -87,10 +110,9 @@ export function assertNoSecrets(body: string): void {
 
 export async function deliverSecurityMail(
   env: Env,
-  input: {
+  input: SecurityMailContent & {
     emailCanonical: string;
     emailDisplay: string;
-    kind: SecurityMailKind;
     nowMs: number;
     sendSecurityMail?: SendSecurityMail;
   },
@@ -99,7 +121,7 @@ export async function deliverSecurityMail(
     logAuthEvent("security_mail_skipped", { email: input.emailDisplay, kind: input.kind });
     return;
   }
-  const rendered = renderSecurityMail(input.kind);
+  const rendered = renderSecurityMail(input);
   assertNoSecrets(`${rendered.subject}\n${rendered.text}\n${rendered.html}`);
   const message: SecurityMail = {
     to: input.emailDisplay,

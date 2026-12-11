@@ -10,8 +10,13 @@ export const MAX_ACTIVE_SESSIONS = 10;
 export const MAX_ACTIVE_TOKENS = 10;
 /** Display name on minted API tokens. */
 export const TOKEN_NAME_MAX = 80;
-/** Fresh magic-link confirmation window for step-up (API tokens, email change, account delete). */
+/** Fresh magic-link confirmation window for step-up before a login-email change or account deletion. */
 export const RECENT_AUTH_WINDOW_MS = 10 * 60 * 1000;
+/**
+ * How old a sign-in may be to create an API token: NIST SP 800-63B-4's
+ * overall re-authentication limit at AAL2. Provider keys need no recent sign-in.
+ */
+export const KEY_CHANGE_AUTH_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const SESSION_CAP_WARNING =
   "This account is at the 10-session limit. Signing in from another device will sign out the least recently used session.";
 

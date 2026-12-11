@@ -136,9 +136,13 @@ operator-funded requests.
 ### Settings API
 
 - Connect, replace, remove, and read masked status through session-only account
-  routes with CSRF. Connect, replace, and remove also require recent sign-in (the
-  existing 10-minute rule). Bearer tokens get 403, so ordinary API and MCP tokens
+  routes with CSRF. Bearer tokens get 403, so ordinary API and MCP tokens
   cannot read or manage credentials.
+- Amended 2026-12-10: connect, replace, and remove no longer require a recent
+  sign-in (they used the 10-minute rule until then), and a stored key sends
+  security mail without key material. Someone at a signed-in browser can swap a
+  key; the mail is how the account holder learns of it. A saved key is never
+  shown back.
 - The routes are `GET`, `POST`, and `DELETE /api/auth/provider`, beside
   `/api/auth/settings`. `POST` and `DELETE /api/auth/provider/anthropic`
   connect, replace, and remove the Anthropic key with the same gates. The

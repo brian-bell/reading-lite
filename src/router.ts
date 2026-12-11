@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { Env } from "./index";
+import { KEY_CHANGE_AUTH_WINDOW_MS } from "./control-plane/constants";
 import {
   corsMiddleware,
   requireExpectedTenant,
@@ -205,7 +206,7 @@ export function createApp(opts: AppOptions = {}) {
   app.post("/api/auth/email-change", (c) => handleEmailChangeRequest(c, authNowMs(), authRuntime));
   app.use("/api/auth/tokens", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
   app.use("/api/auth/tokens/*", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
-  app.post("/api/auth/tokens", requireRecentAuth(authNowMs), (c) =>
+  app.post("/api/auth/tokens", requireRecentAuth(authNowMs, KEY_CHANGE_AUTH_WINDOW_MS), (c) =>
     handleCreateApiToken(c, authNowMs(), authRuntime),
   );
   app.get("/api/auth/tokens", (c) => handleListApiTokens(c, authNowMs()));
@@ -216,14 +217,13 @@ export function createApp(opts: AppOptions = {}) {
   app.use("/api/auth/provider", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
   app.use("/api/auth/provider/*", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
   app.get("/api/auth/provider", (c) => handleGetProviderSettings(c));
-  app.post("/api/auth/provider", requireRecentAuth(authNowMs), (c) =>
-    handleConnectProviderKey(c, authNowMs(), services.fetch),
+  // Provider keys need no recent sign-in; a save is announced by security mail.
+  app.post("/api/auth/provider", (c) => handleConnectProviderKey(c, authNowMs(), services.fetch, authRuntime));
+  app.delete("/api/auth/provider", (c) => handleDeleteProviderKey(c));
+  app.post("/api/auth/provider/anthropic", (c) =>
+    handleConnectAnthropicKey(c, authNowMs(), services.fetch, authRuntime),
   );
-  app.delete("/api/auth/provider", requireRecentAuth(authNowMs), (c) => handleDeleteProviderKey(c));
-  app.post("/api/auth/provider/anthropic", requireRecentAuth(authNowMs), (c) =>
-    handleConnectAnthropicKey(c, authNowMs(), services.fetch),
-  );
-  app.delete("/api/auth/provider/anthropic", requireRecentAuth(authNowMs), (c) => handleDeleteAnthropicKey(c));
+  app.delete("/api/auth/provider/anthropic", (c) => handleDeleteAnthropicKey(c));
   app.post("/api/auth/provider/preferences", (c) => handleUpdateProviderPreferences(c, authNowMs()));
   app.get("/api/auth/provider/usage", (c) => handleGetProviderUsage(c));
   app.get("/api/dev/mailbox", (c) => handleDevMailbox(c));

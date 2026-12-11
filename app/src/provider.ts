@@ -133,8 +133,6 @@ export function usageFromResponse(status: number, body: unknown): ProviderUsageR
   throw new ApiError(status, messageOf(body) ?? `usage returned ${status}`);
 }
 
-const RECENT_AUTH_REQUIRED = "recent authentication required";
-
 /** Why the provider's check refused a key (ProviderKeyRejection in the control plane). */
 export type KeyRejection = "invalid_key" | "model_access";
 
@@ -143,15 +141,13 @@ export type KeyRejection = "invalid_key" | "model_access";
  * the key with its provider before storing it: `rejected` is the provider
  * refusing it, and `provider-unavailable` is the provider not answering, so
  * nothing was stored either way. `invalid` is a body the backend refused before asking. A 403
- * that names recent authentication is `step-up`; any other 403 or a 412
- * refuses the account. A 401 and anything else throw.
+ * or a 412 refuses the account. A 401 and anything else throw.
  */
 export type KeyConnectOutcome =
   | { kind: "saved"; settings: ProviderSettings }
   | { kind: "rejected"; reason: KeyRejection }
   | { kind: "invalid" }
   | { kind: "provider-unavailable" }
-  | { kind: "step-up" }
   | AccountRefusal;
 
 export function keyConnectFromResponse(status: number, body: unknown): KeyConnectOutcome {
@@ -165,7 +161,7 @@ export function keyConnectFromResponse(status: number, body: unknown): KeyConnec
 }
 
 /** What a key's DELETE answered: the settings without that key, or a refusal. */
-export type KeyRemoveOutcome = { kind: "saved"; settings: ProviderSettings } | { kind: "step-up" } | AccountRefusal;
+export type KeyRemoveOutcome = { kind: "saved"; settings: ProviderSettings } | AccountRefusal;
 
 export function keyRemoveFromResponse(status: number, body: unknown): KeyRemoveOutcome {
   if (status === 200) return { kind: "saved", settings: parsedSettings(body) };
@@ -186,8 +182,8 @@ export interface PreferencesBody {
  * What the preferences save answered. `cap-above` is a cap over the hosting
  * limit, which may have been lowered since the page loaded;
  * `anthropic-key-required` is choosing Anthropic without an active Anthropic
- * key, which may have been removed or refused since. The route needs no
- * recent sign-in, so every 403 refuses the account.
+ * key, which may have been removed or refused since. Every 403 refuses the
+ * account.
  */
 export type PreferencesSaveOutcome =
   | { kind: "saved"; settings: ProviderSettings }
@@ -324,9 +320,9 @@ function codeOf(body: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-/** A key write's 403 (step-up or the account refused) or 412; undefined for anything else. */
-function refusalOf(status: number, body: unknown): { kind: "step-up" } | AccountRefusal | undefined {
-  if (status === 403) return messageOf(body) === RECENT_AUTH_REQUIRED ? { kind: "step-up" } : { kind: "forbidden" };
+/** A key write's account refusal, 403 or 412; undefined for anything else. */
+function refusalOf(status: number, body: unknown): AccountRefusal | undefined {
+  if (status === 403) return { kind: "forbidden" };
   if (status === 412) return { kind: "account-changed", actingTenant: actingTenantOf(body) };
   return undefined;
 }

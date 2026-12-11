@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { accountViewOf, type AccountRefusal } from "../account-state";
 import { connectProviderKey, removeProviderKey } from "../api/provider";
 import { isUnauthorized } from "../api/errors";
-import { ACCOUNT_PROVIDER_PATH, stepUpLoginHref } from "../auth/return-path";
 import { needsProviderKey, whoamiQueryKey, type Identity } from "../identity";
 import {
   keyGateOf,
@@ -23,11 +22,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PendingLabel } from "./PendingLabel";
 import { InlineNotice } from "./ReadingStates";
-import { StepUpNotice } from "./StepUpNotice";
 
 export const KEY_CONNECTED_SENTENCE = "Your key is connected. You can save readings now.";
-
-const STEP_UP_HREF = stepUpLoginHref(ACCOUNT_PROVIDER_PATH);
 
 type Failure = { kind: "offline" } | { kind: "server-error"; message: string };
 
@@ -211,7 +207,6 @@ export function ProviderKeySection({
   const fieldError = checkError ?? keyFieldErrorOf(connect.data);
   const connectFailure = failureOf(connect.error);
   const removeFailure = failureOf(remove.error);
-  const stepUp = connect.data?.kind === "step-up" || remove.data?.kind === "step-up";
 
   useEffect(() => {
     if (fieldError !== null) inputRef.current?.focus();
@@ -283,12 +278,6 @@ export function ProviderKeySection({
         >
           {removeFailure.kind === "server-error" ? <p className="form-hint">{removeFailure.message}</p> : null}
         </InlineNotice>
-      ) : null}
-      {stepUp ? (
-        <StepUpNotice
-          href={STEP_UP_HREF}
-          lead={`Recent sign-in required. Your key wasn't ${remove.data?.kind === "step-up" ? "removed" : "saved"}.`}
-        />
       ) : null}
       {connect.data?.kind === "provider-unavailable" ? (
         <p className="form-error" role="alert">
