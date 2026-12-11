@@ -37,9 +37,9 @@
 #   `wrangler secret put READER_API_TOKEN --env staging`
 #   `wrangler secret put AUTH_ROOT_SECRET --env staging`
 #   `wrangler secret put PROVIDER_KEY_SECRET --env staging`  (TENANT_PROVIDER_KEYS=1 is on in staging)
-#   `wrangler secret put OPENAI_API_KEY --env staging`  (rollback while TENANT_PROVIDER_KEYS=1)
+#   `wrangler secret put OPENAI_API_KEY --env staging`  (only before switching TENANT_PROVIDER_KEYS off)
 #   `wrangler secret put X_API_BEARER_TOKEN --env staging`  (for X status URLs)
-#   `wrangler secret put ANTHROPIC_API_KEY --env staging`  (rollback, only for SUMMARIZER_PROVIDER=anthropic)
+#   `wrangler secret put ANTHROPIC_API_KEY --env staging`  (as OPENAI_API_KEY, only for SUMMARIZER_PROVIDER=anthropic)
 #   `wrangler secret put TURNSTILE_SECRET_KEY --env staging`  (required before open-mode signup)
 #
 # Production setup (one-time):
@@ -57,9 +57,9 @@
 #   `wrangler secret put READER_API_TOKEN --env production`
 #   `wrangler secret put AUTH_ROOT_SECRET --env production`
 #   `wrangler secret put PROVIDER_KEY_SECRET --env production`  (TENANT_PROVIDER_KEYS=1 is on in production)
-#   `wrangler secret put OPENAI_API_KEY --env production`  (rollback while TENANT_PROVIDER_KEYS=1)
+#   `wrangler secret put OPENAI_API_KEY --env production`  (only before switching TENANT_PROVIDER_KEYS off)
 #   `wrangler secret put X_API_BEARER_TOKEN --env production`  (for X status URLs)
-#   `wrangler secret put ANTHROPIC_API_KEY --env production`  (rollback, only for SUMMARIZER_PROVIDER=anthropic)
+#   `wrangler secret put ANTHROPIC_API_KEY --env production`  (as OPENAI_API_KEY, only for SUMMARIZER_PROVIDER=anthropic)
 #   `wrangler secret put TURNSTILE_SECRET_KEY --env production`  (required before open-mode signup)
 
 name = "reading-lite-dev"
@@ -101,8 +101,8 @@ class_name = "GlobalUsageGuard"
 #                          during a rotation window. PROVIDER_KEY_VERSION and
 #                          PROVIDER_KEY_PREVIOUS_VERSION default to 1.
 #   OPENAI_API_KEY       — deployment key: embeddings + default summarizer.
-#                          Required where TENANT_PROVIDER_KEYS is off; where it
-#                          is on, kept only as the rollback.
+#                          Required where TENANT_PROVIDER_KEYS is off. Staging
+#                          and production run with it on and do not hold it.
 #   X_API_BEARER_TOKEN    — required only for X/Twitter status URL imports
 #   ANTHROPIC_API_KEY    — deployment key for SUMMARIZER_PROVIDER=anthropic,
 #                          on the same terms as OPENAI_API_KEY
@@ -252,7 +252,7 @@ WEB_BASE_URL = "https://staging.readinglite.ai/"
 TENANT_DATA_PLANE = "1"
 # Readers' own provider keys (ADR 0004, reading-lite-gh341.13). The staging
 # Worker needs PROVIDER_KEY_SECRET first; `ops deploy worker` refuses without
-# it. Rollback is "0" while OPENAI_API_KEY / ANTHROPIC_API_KEY remain.
+# it. Switching to "0" needs OPENAI_API_KEY / ANTHROPIC_API_KEY put back first.
 TENANT_PROVIDER_KEYS = "1"
 RETRY_MAX_ATTEMPTS = "3"
 RETRY_BASE_DELAY_MS = "500"
@@ -597,8 +597,8 @@ WEB_BASE_URL = "https://readinglite.ai/"
 # Legacy global (pre-tenant) objects are retained until a separate signed-off
 # deletion.
 TENANT_DATA_PLANE = "1"
-# Readers' own provider keys (ADR 0004). Switching this to "0" is the rollback
-# while OPENAI_API_KEY and ANTHROPIC_API_KEY remain on the Worker.
+# Readers' own provider keys (ADR 0004). Switching this to "0" needs
+# OPENAI_API_KEY and ANTHROPIC_API_KEY put back on the Worker first.
 TENANT_PROVIDER_KEYS = "1"
 RETRY_MAX_ATTEMPTS = "3"
 RETRY_BASE_DELAY_MS = "500"

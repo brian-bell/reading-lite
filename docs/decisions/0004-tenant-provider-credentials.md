@@ -5,8 +5,8 @@
   classification (`reading-lite-gh341.5`), and configuration snapshots
   (`reading-lite-gh341.6`) are implemented, and so is spend attribution
   (`reading-lite-gh341.7`). Staging and production run with
-  `TENANT_PROVIDER_KEYS=1`; removing the deployment keys after the observation
-  period is the last rollout step (`reading-lite-gh341.13`).
+  `TENANT_PROVIDER_KEYS=1`, and neither Worker holds the deployment keys any
+  more; the rollout (`reading-lite-gh341.13`) is complete.
 - **Amended 2026-10-03** (`reading-lite-gh341.15`): Anthropic tenant keys.
   A tenant may add an optional Anthropic key and choose it for summaries and
   the relationship judges; embeddings stay on OpenAI. The amendment is written
