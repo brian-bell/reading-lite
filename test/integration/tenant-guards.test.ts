@@ -258,10 +258,11 @@ describe("tenant guards", () => {
     const peerSaved = "2026-01-01T00:00:00.000Z";
     await founder.seed(await readyManifest(peer, { created_at: peerSaved, updated_at: peerSaved, connections: [{ id, reason: "same ground" }] }));
     const threads = async (token: string) => (await bearer(app, token, "/api/threads")).json();
-    const threadIds = (body: unknown) => (body as { threads: { readings: { id: string }[] }[] }).threads.map((t) => t.readings.map((r) => r.id));
+    const memberIds = (thread: unknown) => (thread as { readings: { id: string }[] }).readings.map((r) => r.id);
+    const threadIds = (body: unknown) => (body as { threads: unknown[] }).threads.map(memberIds);
     expect(threadIds(await threads(TOKEN)), "threads as owner").toEqual([[peer, id]]);
     expect(await threads(OTHER_TOKEN_SECRET), "threads").toEqual(EMPTY_THREADS);
-    expect((await bearer(app, TOKEN, `/api/threads/${id}`)).status, "GET thread as owner").toBe(200);
+    expect(memberIds(await (await bearer(app, TOKEN, `/api/threads/${id}`)).json()), "GET thread as owner").toEqual([peer, id]);
     const foreignThread = await bearer(app, OTHER_TOKEN_SECRET, `/api/threads/${id}`);
     const unknownThread = await bearer(app, OTHER_TOKEN_SECRET, `/api/threads/${UNKNOWN_ID}`);
     expect(unknownThread.status, "GET thread unknown").toBe(404);
@@ -335,7 +336,8 @@ describe("tenant guards", () => {
     expect(ownThreads.status, "FrontendReads threads as owner").toBe(200);
     expect(threadIds(ownThreads.body)).toEqual([[peer, id]]);
     expect((await reads.threads({ cookie: otherSession.cookie, host })).body, "FrontendReads threads").toEqual(EMPTY_THREADS);
-    expect((await reads.thread({ cookie: founderSession.cookie, host, id })).status, "FrontendReads thread as owner").toBe(200);
+    const ownThread = await reads.thread({ cookie: founderSession.cookie, host, id });
+    expect([ownThread.status, memberIds(ownThread.body)], "FrontendReads thread as owner").toEqual([200, [peer, id]]);
     expect(await reads.thread({ cookie: otherSession.cookie, host, id }), "FrontendReads thread").toEqual(
       await reads.thread({ cookie: otherSession.cookie, host, id: UNKNOWN_ID }),
     );

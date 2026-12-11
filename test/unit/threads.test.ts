@@ -46,8 +46,8 @@ const shape = (g: ThreadGraph) =>
   }));
 
 describe("threadsOf", () => {
-  const twelve = tagged("a", 12, 0);
-  const big = [...tagged("x", 7, 0), ...tagged("y", 5, 10), r("z00", 20, ["z"]), r("none", 21), r("both", 22, ["y", "x"])];
+  const twelve = [...tagged("a", 6, 0), ...tagged("b", 6, 10)];
+  const thirteen = [...tagged("x", 6, 0), ...tagged("y", 4, 10), r("z00", 20, ["z"]), r("none", 21), r("both", 22, ["y", "x"])];
 
   it.each([
     ["a reading with no relationship stands alone", graph([r("a", 0)]), []],
@@ -120,16 +120,16 @@ describe("threadsOf", () => {
       ],
     ],
     [
-      "twelve readings stay one thread",
+      "twelve readings stay one thread, though two tags split them evenly",
       graph(twelve, chain(twelve)),
       [{ id: "a00", name: "A", readings: twelve.map((x) => x.id), tensions: 0 }],
     ],
     [
-      "above twelve, readings split by their component's most common tag; a group of one and the untagged join the largest",
-      graph(big, chain(big)),
+      "thirteen readings split by their component's most common tag; a group of one and the untagged join the largest",
+      graph(thirteen, chain(thirteen)),
       [
-        { id: "x00", name: "X", readings: ["x00", "x01", "x02", "x03", "x04", "x05", "x06", "z00", "none", "both"], tensions: 0 },
-        { id: "y00", name: "Y", readings: ["y00", "y01", "y02", "y03", "y04"], tensions: 0 },
+        { id: "x00", name: "X", readings: ["x00", "x01", "x02", "x03", "x04", "x05", "z00", "none", "both"], tensions: 0 },
+        { id: "y00", name: "Y", readings: ["y00", "y01", "y02", "y03"], tensions: 0 },
       ],
     ],
   ])("%s", (_name, g, expected) => {
@@ -157,7 +157,7 @@ describe("threadFor", () => {
 describe("tensionPairs", () => {
   it.each([
     [
-      "both sides collapse to the active-voice row",
+      "both sides collapse to one pair in the active voice",
       [ten("b", "a", "superseded_by"), ten("a", "b", "supersedes")],
       [["a", "supersedes", "b"]],
     ],
