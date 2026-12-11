@@ -197,7 +197,8 @@ Placement: `/account/provider`. Contract:
 [ADR 0004](../../decisions/0004-tenant-provider-credentials.md) ("Settings
 API" and "Anthropic tenant keys"). The OpenAI key card, effort, and daily cap
 are unchanged. The Anthropic card and the provider selector are added beside
-them; each key connects, replaces, and removes on its own.
+them; each key connects, replaces, and removes on its own. No
+key write needs a recent sign-in; a stored key sends security mail.
 
 | State | Signal | Presentation | Actions |
 | --- | --- | --- | --- |
@@ -211,7 +212,6 @@ them; each key connects, replaces, and removes on its own.
 | Provider selector | `summarization_provider` | "Summaries use" radio group under Summaries: OpenAI `gpt-5.6-terra` (default) or Anthropic Claude Sonnet 5.5, saved as it is chosen. The section says the choice writes summaries and decides connections and disagreements, and effort names the selected provider | Select |
 | Anthropic not selectable | No `active` Anthropic key | The Anthropic option is disabled with "Connect an Anthropic key first" ("Replace your Anthropic key first" when it is invalid); a 400 `anthropic_key_required` from preferences says "Your choice wasn't saved. Connect an Anthropic key first.", keeps OpenAI, and reads the keys again | Connect Anthropic key |
 | Anthropic selected, key refused | `summarization_provider: anthropic` with `anthropic_credential.status = invalid` | The Anthropic option stays checked and enabled: "Saving is paused until you replace your Anthropic key or choose OpenAI." Choosing OpenAI saves and disables Anthropic until its key is active again | Replace Anthropic key; choose OpenAI |
-| Step-up | 403 recent authentication on connect, replace, or remove | The existing step-up message and link | Sign in again |
 | No OpenAI key | `credential: null` | The OpenAI card's existing state. The Anthropic card stays usable, but saving still needs the OpenAI key, which pays for embeddings | Connect OpenAI key |
 
 Capture and the library use the same whoami `needs_provider_key` signal for

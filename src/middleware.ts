@@ -73,11 +73,14 @@ export const requirePrincipal = (nowMs: () => number): MiddlewareHandler<AppBind
   };
 };
 
-/** Session principals only. Fresh magic-link confirmation within 10 minutes. Not mounted on corpus routes. */
-export const requireRecentAuth = (nowMs: () => number): MiddlewareHandler<AppBindings> => {
+/**
+ * Session principals only. Fresh magic-link confirmation within `windowMs`
+ * (10 minutes unless the route passes its own). Not mounted on corpus routes.
+ */
+export const requireRecentAuth = (nowMs: () => number, windowMs?: number): MiddlewareHandler<AppBindings> => {
   return async (c, next) => {
     const principal = c.get("principal");
-    if (!principalHasRecentAuth(principal, nowMs())) {
+    if (!principalHasRecentAuth(principal, nowMs(), windowMs)) {
       return jsonNoStore(c, { error: "recent authentication required" }, 403);
     }
     await next();

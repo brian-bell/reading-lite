@@ -594,7 +594,7 @@ paths:
       summary: Mint a standard API token
       description: |
         Session cookie plus `X-CSRF-Token`. Requires recent magic-link
-        authentication (10 minutes). Bearer 403. Body `{ name, scopes,
+        authentication (24 hours). Bearer 403. Body `{ name, scopes,
         expires_at_ms? }`. Mints `format=standard` HMAC material and returns
         the `tok_{uuid}.{hex}` credential once. Default expiry is 90 days;
         `expires_at_ms` may not exceed now + 90 days. Empty or unknown scopes
@@ -849,7 +849,8 @@ paths:
       operationId: connectProviderKey
       summary: Connect or replace the OpenAI key
       description: |
-        Session cookie, `X-CSRF-Token`, and recent sign-in. Bearer 403.
+        Session cookie and `X-CSRF-Token`. Recent-auth is not required; a
+        stored key sends a security notification (no key material). Bearer 403.
         Validates the key with OpenAI's free model-list endpoint and stores
         it only when the fixed summarization model and `text-embedding-3-small`
         are listed. A failed check stores nothing. The write locks the user
@@ -883,7 +884,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden origin, CSRF, bearer, recent authentication required, or the account is not active
+          description: Forbidden origin, CSRF, bearer, or the account is not active
           content:
             application/json:
               schema:
@@ -907,7 +908,8 @@ paths:
       operationId: deleteProviderKey
       summary: Remove the stored OpenAI key
       description: |
-        Session cookie, `X-CSRF-Token`, and recent sign-in. Bearer 403.
+        Session cookie and `X-CSRF-Token`. Recent-auth is not required.
+        Bearer 403.
         Deletes the OpenAI credential row only; an Anthropic key stays.
         Idempotent when no key is stored. Returns the masked settings view
         with a null credential.
@@ -924,7 +926,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden origin, CSRF, bearer, or recent authentication required
+          description: Forbidden origin, CSRF, or bearer
           content:
             application/json:
               schema:
@@ -944,8 +946,8 @@ paths:
       operationId: connectAnthropicKey
       summary: Connect or replace the Anthropic key
       description: |
-        Session cookie, `X-CSRF-Token`, and recent sign-in. Bearer 403.
-        The same gates as `POST /api/auth/provider`. Validates the key with a
+        Session cookie and `X-CSRF-Token`. Bearer 403.
+        The same gates and notification as `POST /api/auth/provider`. Validates the key with a
         free `GET https://api.anthropic.com/v1/models/{ANTHROPIC_MODEL}`
         (`x-api-key`, `anthropic-version: 2023-06-01`, redirect manual, body
         discarded on any non-200) and stores it only when that call returns
@@ -981,7 +983,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden origin, CSRF, bearer, recent authentication required, or the account is not active
+          description: Forbidden origin, CSRF, bearer, or the account is not active
           content:
             application/json:
               schema:
@@ -1005,7 +1007,8 @@ paths:
       operationId: deleteAnthropicKey
       summary: Remove the stored Anthropic key
       description: |
-        Session cookie, `X-CSRF-Token`, and recent sign-in. Bearer 403.
+        Session cookie and `X-CSRF-Token`. Recent-auth is not required.
+        Bearer 403.
         Deletes the Anthropic credential row only; the OpenAI key stays.
         When `summarization_provider` was `anthropic`, the same transaction
         resets it to `openai`. Idempotent when no Anthropic key is stored.
@@ -1025,7 +1028,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden origin, CSRF, bearer, or recent authentication required
+          description: Forbidden origin, CSRF, or bearer
           content:
             application/json:
               schema:

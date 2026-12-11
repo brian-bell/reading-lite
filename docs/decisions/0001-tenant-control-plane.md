@@ -328,6 +328,11 @@ API token, change login email, or delete the account. Credential revocation is
 protective and does not require recent auth, but session requests still require
 CSRF protection. Revoking all sessions logs out the caller too.
 
+> **Amended 2026-12-10:** creating an API token accepts a magic-link
+> authentication from the last 24 hours, NIST SP 800-63B-4's overall
+> re-authentication limit at AAL2. Login-email change and account deletion keep
+> ten minutes. Provider keys need none ([ADR 0004](0004-tenant-provider-credentials.md)).
+
 Changing login email requires recent auth and verification of the new address.
 The unique canonical email is swapped atomically, the old address receives a
 security notification, and all other sessions and API tokens are revoked.

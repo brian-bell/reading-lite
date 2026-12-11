@@ -14,11 +14,8 @@ export const LOGIN_NEXT_STORAGE_KEY = "reading-lite.loginNext";
 export const ACCOUNT_SECURITY_PATH = "/account/security";
 export const ACCOUNT_PROVIDER_PATH = "/account/provider";
 
-/** The step-up sign-in (email locked) that returns to `path` once the new link is opened. */
-export function stepUpLoginHref(path: typeof ACCOUNT_SECURITY_PATH | typeof ACCOUNT_PROVIDER_PATH): string {
-  return `/login?step_up=1&next=${encodeURIComponent(path)}`;
-}
-export const STEP_UP_LOGIN_HREF = stepUpLoginHref(ACCOUNT_SECURITY_PATH);
+/** The step-up sign-in (email locked) that returns to the account page once the new link is opened. */
+export const STEP_UP_LOGIN_HREF = `/login?step_up=1&next=${encodeURIComponent(ACCOUNT_SECURITY_PATH)}`;
 
 const READING_PATH = /^\/readings\/[A-Za-z0-9_-]+$/;
 const INBOX_ITEM_PATH = /^\/inbox\/[A-Za-z0-9_-]+$/;

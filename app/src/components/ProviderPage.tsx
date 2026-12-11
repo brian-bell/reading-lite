@@ -36,8 +36,8 @@ import {
 // The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
 // optional Anthropic key and which of the two summarizes (gh341.15), summary
 // effort, and the daily spending limit with today's charges. Fetched in the
-// browser only, like the account page (ADR 0003). The choice, effort, and the
-// limit do not need a recent sign-in.
+// browser only, like the account page (ADR 0003). Nothing on this page needs a
+// recent sign-in.
 //
 // A 403 or 412 from any read or write is the whole page's state, as it is on
 // the account page; a failed write stays in its own section.

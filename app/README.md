@@ -165,10 +165,9 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   and when it was checked), or invalid, and a removal on this visit shows what
   stays. Connect and replace `POST` the key and remove sends `DELETE` to that
   provider's own route (`/api/auth/provider` or `/api/auth/provider/anthropic`),
-  each with CSRF and the tenant pin; the recent-auth 403 is a fresh sign-in
-  link back to `/account/provider`, and the provider's refusal is the field's
-  error. A key lives only in the field and the request body, never browser
-  storage. Under Summaries, "Summaries use" (OpenAI or Anthropic, offered only
+  each with CSRF and the tenant pin and no recent sign-in; the provider's
+  refusal is the field's error. A key lives only in the field and the request
+  body, never browser storage. Under Summaries, "Summaries use" (OpenAI or Anthropic, offered only
   while the Anthropic key is active) and effort save as they change, and the
   daily limit may only be lowered, through `POST /api/auth/provider/preferences`;
   a refused Anthropic choice (`anthropic_key_required`) keeps OpenAI and reads

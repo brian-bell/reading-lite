@@ -3,7 +3,8 @@
 // HTTP, MCP and the FrontendReads entrypoint, plus the cookie guards (Origin,
 // session-bound CSRF, no bearer-to-cookie fallback) every browser write passes,
 // the Anthropic key routes (mask only, that key's own credential version, the
-// selection reset on remove, and a deletion that lands during validation), and
+// selection reset on remove, and a deletion that lands during validation), which
+// account changes ask for a recent sign-in, and
 // the digest mail that leaves the system with a tenant's readings in it, and
 // its preview.
 //
@@ -21,6 +22,7 @@ import { deriveHmacKey, hmacHex, parseAuthRootSecret } from "../../src/control-p
 import type { DigestEnvelopeV1 } from "../../src/control-plane/digest-envelope";
 import { consumeProcessReadingMessage } from "../../src/control-plane/envelope";
 import type { MagicLinkMail } from "../../src/control-plane/magic-link-mail";
+import type { SecurityMail } from "../../src/control-plane/security-mail";
 import { toTimestamp } from "../../src/control-plane/pg-time";
 import { fanOutDueDigests, processDigestJob } from "../../src/digest-pipeline";
 import { FrontendReads, type Env } from "../../src/index";
@@ -113,6 +115,7 @@ type CallInit = {
 
 async function call(path: string, init: CallInit = {}) {
   const sent: MagicLinkMail[] = [];
+  const securityMail: SecurityMail[] = [];
   const app = createApp({
     services: {
       fetch: init.fetch ?? globalThis.fetch,
@@ -124,7 +127,9 @@ async function call(path: string, init: CallInit = {}) {
       sendMagicLink: async (message) => {
         sent.push(message);
       },
-      sendSecurityMail: async () => {},
+      sendSecurityMail: async (message) => {
+        securityMail.push(message);
+      },
     },
   });
   const headers = new Headers();
@@ -146,7 +151,7 @@ async function call(path: string, init: CallInit = {}) {
     ctx,
   );
   await waitOnExecutionContext(ctx);
-  return { res, sent };
+  return { res, sent, securityMail };
 }
 
 const credentialFrom = (mail: MagicLinkMail | undefined) => mail!.verifyUrl.split("#")[1]!;
@@ -670,6 +675,81 @@ describe("tenant guards", () => {
   // sent to the deployment's EMAIL_TO, leaks titles for good. The preview read
   // half an hour before must name the send the cron then makes, and carry only
   // what that mail carries.
+  // Intent (the user's ask, 2026-12-10): "loosen the recent sign-in requirement
+  // for api key and provider changes". API token create takes a sign-in from the
+  // last 24 hours, provider keys take any live session and announce a save by
+  // mail, and email change and account deletion keep 10 minutes.
+  it("asks for a recent sign-in only for the account changes that need one", async () => {
+    const session = await signIn(FOUNDER_EMAIL, "clm_guards_recent");
+    const providerEnv = { ...workerEnv, PROVIDER_KEY_SECRET: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" };
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (new Headers(init?.headers).get("authorization")?.includes("refused")) return new Response("", { status: 401 });
+      return String(input) === "https://api.openai.com/v1/models"
+        ? Response.json({ data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }, { id: "text-embedding-3-small" }] })
+        : Response.json({ type: "model", id: workerEnv.ANTHROPIC_MODEL });
+    };
+    const signedInAgo = (minutes: number) =>
+      testControlPlane(workerEnv).run(
+        "UPDATE sessions SET authenticated_at = ? WHERE user_id = ?",
+        toTimestamp(Date.now() - minutes * 60_000),
+        FOUNDER_TENANT_ID,
+      );
+
+    const routes = {
+      token: { method: "POST", path: "/api/auth/tokens", body: { name: "ops", scopes: ["readings:read"] } },
+      openai: { method: "POST", path: "/api/auth/provider", body: { api_key: "sk-recent-openai-1111" } },
+      openaiRefused: { method: "POST", path: "/api/auth/provider", body: { api_key: "sk-refused-3333" } },
+      openaiRemove: { method: "DELETE", path: "/api/auth/provider", body: undefined },
+      anthropic: { method: "POST", path: "/api/auth/provider/anthropic", body: { api_key: "sk-ant-recent-2222" } },
+      anthropicRemove: { method: "DELETE", path: "/api/auth/provider/anthropic", body: undefined },
+      email: { method: "POST", path: "/api/auth/email-change", body: { email: "founder-next@test.example" } },
+      account: { method: "DELETE", path: "/api/account", body: { confirm: "delete" } },
+    };
+    const send = (route: keyof typeof routes, init: CallInit) => {
+      const { path, method, body } = routes[route];
+      return call(path, { method, body, fetch: fetchImpl, env: providerEnv, ...init });
+    };
+
+    // What each save mails, by provider name; every other route here mails nothing.
+    const saved = (name: string) => [["provider_key_saved", "reading-lite: provider key saved", name]];
+    const stale = [403, "recent authentication required"] as const;
+    const rows: Array<[number, keyof typeof routes, readonly [number, string?], string[][]]> = [
+      [11, "token", [201], [["api_token_created", "reading-lite: API key created", ""]]],
+      [23 * 60, "token", [201], [["api_token_created", "reading-lite: API key created", ""]]],
+      [25 * 60, "token", stale, []],
+      ...[11, 25 * 60].flatMap((age): typeof rows => [
+        [age, "openai", [200], saved("OpenAI")],
+        [age, "openai", [200], saved("OpenAI")],
+        [age, "openaiRefused", [400, "invalid key"], []],
+        [age, "openaiRemove", [200], []],
+        [age, "anthropic", [200], saved("Anthropic")],
+        [age, "anthropic", [200], saved("Anthropic")],
+        [age, "anthropicRemove", [200], []],
+        [age, "email", stale, []],
+        [age, "account", stale, []],
+      ]),
+      [9, "email", [200], []],
+    ];
+    for (const [age, route, [status, error], mails] of rows) {
+      const label = `${route} ${age} minutes after sign-in`;
+      await signedInAgo(age);
+      const { res, securityMail } = await send(route, { cookie: session.cookie, csrf: session.csrf });
+      const answer = (await res.json()) as { error?: string };
+      expect([res.status, answer.error], label).toEqual([status, error]);
+      expect(
+        securityMail.map((mail) => [mail.kind, mail.subject, /OpenAI|Anthropic/.exec(mail.text)?.[0] ?? ""]),
+        `${label} mail`,
+      ).toEqual(mails);
+      expect(JSON.stringify(securityMail), `${label} mail`).not.toContain("sk-");
+    }
+
+    for (const route of ["token", "openai", "openaiRemove", "anthropic", "anthropicRemove", "email", "account"] as const) {
+      const { res } = await send(route, { authorization: `Bearer ${TOKEN}` });
+      expect(res.status, `bearer ${route}`).toBe(403);
+    }
+    expect(await userStatus(FOUNDER_TENANT_ID)).toBe("active");
+  });
+
   it("previews and sends each tenant's digest only to that tenant, with only its own readings", async () => {
     const PREVIEW_AT = "2026-09-02T08:30:00.000Z";
     const NOW_MS = Date.parse("2026-09-02T09:00:00.000Z");

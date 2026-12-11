@@ -141,7 +141,7 @@ const RECENT_AUTH_REQUIRED = "recent authentication required";
  * What POST /api/auth/tokens answered. `created` carries the token's secret,
  * the one time the backend returns it. 400 is `invalid`, and 409 is `limit`
  * (the account already has TOKEN_LIMIT usable tokens); a 403 that names
- * recent authentication is `step-up` (a sign-in from the last ten minutes is
+ * recent authentication is `step-up` (a sign-in from the last 24 hours is
  * needed), and any other 403 or a 412 refuses the account. A 401 and anything
  * else throw.
  */
