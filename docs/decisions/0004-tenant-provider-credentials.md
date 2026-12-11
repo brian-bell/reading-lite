@@ -297,7 +297,7 @@ A reader may add an optional **Gemini key** beside the OpenAI and Anthropic
 ones and choose `gemini` for summaries, the relationship judge and the tension
 judge. It follows the Anthropic key's path throughout: its own
 `tenant_provider_credentials` row, an `active` or `invalid` status, a free
-key check before saving, removal that puts the choice back on `openai`, and an
+key check before saving, removal that puts the choice back on `openai` only when that key was the chosen one, and an
 invalid key that leaves the choice alone so intake refuses with
 `provider_key_required` naming Gemini.
 

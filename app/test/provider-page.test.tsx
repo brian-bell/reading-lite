@@ -266,8 +266,6 @@ describe("provider page", () => {
     expect(within(choice).getByRole("radio", { name: /^Anthropic/ })).toBeDisabled();
   });
 
-  // Introduced with the third provider: with two, removing the one optional key
-  // always left OpenAI writing, so the note could say so unconditionally.
   it("names the provider that still writes when an unchosen Gemini key is removed", async () => {
     const user = userEvent.setup();
     serveProvider({

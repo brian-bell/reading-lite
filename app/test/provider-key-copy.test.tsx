@@ -9,7 +9,7 @@ import type { ProviderSettings } from "../src/provider";
 
 vi.mock("../src/embedding-provider", () => ({ WORKERS_AI_EMBEDDINGS: true }));
 
-// A reader with only an Anthropic key, on a deployment whose embeddings run on
+// A reader with Anthropic and Gemini keys and no OpenAI key, on a deployment whose embeddings run on
 // Workers AI (reading-lite-pa4e), saves without an OpenAI key. The Gemini card
 // must not tell them to connect one or claim to write their summaries.
 const IDENTITY: Identity = {
@@ -21,7 +21,7 @@ const IDENTITY: Identity = {
   email: "a@example.com",
   csrf_token: "csrf-a",
 };
-const ANTHROPIC_ONLY: ProviderSettings = {
+const ANTHROPIC_AND_GEMINI: ProviderSettings = {
   credential: null,
   anthropic_credential: { provider: "anthropic", last_four: "a1b2", status: "active", validated_at_ms: 1 },
   gemini_credential: { provider: "gemini", last_four: "9z9z", status: "active", validated_at_ms: 1 },
@@ -74,16 +74,16 @@ async function renderPage() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("key cards for an Anthropic-only reader with Workers AI embeddings", () => {
+describe("key cards for a reader with Anthropic and Gemini keys but no OpenAI key with Workers AI embeddings", () => {
   it("says Anthropic, not Gemini, writes their summaries", async () => {
-    serve(ANTHROPIC_ONLY);
+    serve(ANTHROPIC_AND_GEMINI);
     await renderPage();
     expect(screen.getByRole("region", { name: "Gemini" })).toHaveTextContent("Not chosen; Anthropic writes them");
   });
 
   it("does not ask for an OpenAI key after an unchosen Gemini key is removed", async () => {
     const user = userEvent.setup();
-    serve(ANTHROPIC_ONLY);
+    serve(ANTHROPIC_AND_GEMINI);
     await renderPage();
     const card = screen.getByRole("region", { name: "Gemini" });
     await user.click(within(card).getByRole("button", { name: "Remove key…" }));

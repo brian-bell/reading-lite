@@ -167,7 +167,7 @@ return path is per origin.
   `gemini_key_required`) keeps OpenAI and reads
   the keys again. Anthropic or Gemini stays chosen when its key is later refused, and the
   option says saving is paused until the key is replaced or OpenAI is chosen.
-  Removing the Anthropic or Gemini key puts summaries back on OpenAI.
+  Removing the chosen Anthropic or Gemini key puts summaries back on OpenAI; removing an unchosen one changes nothing.
   Today's charges sit beside the limit and can be unavailable on their own.
 - **Desk.** (reading-lite-kl7y.7) Signed in, `/` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
