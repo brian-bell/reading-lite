@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": ["prototypes/**/*.ts", "prototypes/**/*.tsx", "vite.prototypes.config.ts"]
-}
