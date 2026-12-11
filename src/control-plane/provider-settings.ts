@@ -9,7 +9,7 @@ import {
 } from "../schemas/api";
 import type { ControlPlaneDb } from "./db";
 import { fromTimestamp, toTimestamp } from "./pg-time";
-import { PROVIDER_ANTHROPIC, ProviderNameSchema } from "./provider-credentials";
+import { PROVIDER_ANTHROPIC, PROVIDER_GEMINI, PROVIDER_OPENAI, ProviderNameSchema } from "./provider-credentials";
 
 const SettingsRowSchema = z.object({
   summarization_effort: SummarizationEffortSchema,
@@ -35,7 +35,8 @@ export type ProviderPreferenceResult =
   | "not_found"
   | "limits_missing"
   | "cap_above_operator_default"
-  | "anthropic_key_required";
+  | "anthropic_key_required"
+  | "gemini_key_required";
 
 /** The tenant cap the spend guard admits against: the reader may only lower the operator default. */
 export function effectiveDailySpend(userCap: number | null, operator: number): number {
@@ -113,6 +114,7 @@ export async function loadProviderSettings(db: ControlPlaneDb, userId: string): 
   return ProviderSettingsResponseSchema.parse({
     credential: view("openai"),
     anthropic_credential: view(PROVIDER_ANTHROPIC),
+    gemini_credential: view(PROVIDER_GEMINI),
     ...caps,
   });
 }
@@ -150,14 +152,15 @@ export async function updateProviderPreferences(
     if (nextCap !== null && nextCap > operator) return "cap_above_operator_default";
 
     const nextProvider = input.summarizationProvider ?? settings.summarization_provider;
-    if (input.summarizationProvider === PROVIDER_ANTHROPIC) {
+    // OpenAI's key is not checked here: it is the one every reader starts with.
+    if (input.summarizationProvider !== undefined && input.summarizationProvider !== PROVIDER_OPENAI) {
       const active = await tx.first(
         `SELECT 1 AS active FROM tenant_provider_credentials
          WHERE tenant_id = ? AND provider = ? AND status = 'active'`,
         input.userId,
-        PROVIDER_ANTHROPIC,
+        input.summarizationProvider,
       );
-      if (!active) return "anthropic_key_required";
+      if (!active) return input.summarizationProvider === PROVIDER_GEMINI ? "gemini_key_required" : "anthropic_key_required";
     }
 
     await tx.run(

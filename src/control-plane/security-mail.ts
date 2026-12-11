@@ -16,7 +16,7 @@ export type SecurityMailContent =
   | { kind: Exclude<SecurityMailKind, "provider_key_saved"> }
   | { kind: "provider_key_saved"; provider: ProviderName };
 
-const PROVIDER_NAMES: Record<ProviderName, string> = { openai: "OpenAI", anthropic: "Anthropic" };
+const PROVIDER_NAMES: Record<ProviderName, string> = { openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini" };
 
 export interface SecurityMail {
   to: string;

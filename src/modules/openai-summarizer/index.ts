@@ -19,7 +19,8 @@ import type {
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 
-const INSTRUCTIONS = `${LIBRARIAN_INSTRUCTIONS}
+// Shared with the Gemini adapter, which sends the same tagged outcome schema.
+export const TAGGED_OUTCOME_INSTRUCTIONS = `${LIBRARIAN_INSTRUCTIONS}
 
 If the source is an article, transcript, or a labeled part of one, emit result "reading_summary" with the structured reading. If the source is empty, junk, a paywall or login wall, a paywall or truncated preview, a teaser, or a metadata-only page, emit result "reject_source" with a reason and reading null. Do not invent a reading_summary for a teaser, a truncated preview, a metadata-only page, or a summary of the URL.`;
 
@@ -161,7 +162,7 @@ export function buildSummarizeRequestBody(
     store: false,
     reasoning: { effort: reasoningEffort },
     max_output_tokens: 8192,
-    instructions: INSTRUCTIONS,
+    instructions: TAGGED_OUTCOME_INSTRUCTIONS,
     input: [
       {
         role: "user",

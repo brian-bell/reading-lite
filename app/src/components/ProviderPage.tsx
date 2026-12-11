@@ -8,6 +8,7 @@ import {
   capFromDollars,
   dollarsOf,
   formatUsd,
+  credentialOf,
   type CapInput,
   type Effort,
   PROVIDERS,
@@ -35,8 +36,8 @@ import {
 import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 // The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
-// optional Anthropic key and which of the two summarizes (gh341.15), summary
-// effort, and the daily spending limit with today's charges. Fetched in the
+// optional Anthropic and Gemini keys and which of the three summarizes
+// (gh341.15), summary effort, and the daily spending limit with today's charges. Fetched in the
 // browser only, like the account page (ADR 0003). Nothing on this page needs a
 // recent sign-in.
 //
@@ -136,6 +137,7 @@ export function ProviderPage() {
           <div className="account-sections">
             <ProviderKeySection provider="openai" settings={settings} next={<FirstKeyNextStep />} />
             <ProviderKeySection provider="anthropic" settings={settings} next={<FirstKeyNextStep />} />
+            <ProviderKeySection provider="gemini" settings={settings} next={<FirstKeyNextStep />} />
             <SummariesSection settings={settings} />
             <SpendingSection
               settings={settings}
@@ -186,8 +188,8 @@ function usePreferencesSave() {
         if (body.summarization_provider !== undefined) {
           void queryClient.invalidateQueries({ queryKey: whoamiQueryKey });
         }
-      } else if (outcome.kind === "anthropic-key-required") {
-        // The page offered Anthropic because its key looked active here; the
+      } else if (outcome.kind === "key-required") {
+        // The page offered the provider because its key looked active here; the
         // backend says it no longer is, so the cards are read again.
         void queryClient.invalidateQueries({ queryKey: providerQueryKey(identity?.user_id ?? "") });
       }
@@ -199,7 +201,7 @@ function usePreferencesSave() {
  * Who summarizes, then how hard: the choice and effort are each saved as they
  * change, as the notification settings are. While a save is in flight, or
  * after one failed, a control shows what the reader asked for rather than
- * snapping back. Effort applies to whichever provider summarizes.
+ * snapping back. Effort applies to OpenAI and Anthropic; Gemini runs at one fixed level.
  */
 function SummariesSection({ settings }: { settings: ProviderSettings }) {
   return (
@@ -210,7 +212,7 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
       <p className="provider-text">
         The provider you choose writes each summary and decides how readings connect and where they disagree.{" "}
         {WORKERS_AI_EMBEDDINGS
-          ? "Search and related readings need neither key. "
+          ? "Search and related readings need no provider key. "
           : "Embeddings always use your OpenAI key. "}
         A change applies to readings processed after it.
       </p>
@@ -220,7 +222,12 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
   );
 }
 
-const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic"];
+const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic", "gemini"];
+
+function withArticle(provider: ProviderId): string {
+  const { name } = PROVIDERS[provider];
+  return provider === "gemini" ? `a ${name}` : `an ${name}`;
+}
 
 /**
  * What an option says after its model: why it can't be chosen yet, or, when
@@ -231,17 +238,16 @@ const PROVIDER_ORDER: readonly ProviderId[] = ["openai", "anthropic"];
  */
 function providerNoteOf(settings: ProviderSettings, provider: ProviderId): { text: string; disabled: boolean } | null {
   if (provider === "openai" && !WORKERS_AI_EMBEDDINGS) return null;
-  const status = (provider === "openai" ? settings.credential : settings.anthropic_credential)?.status;
+  const status = credentialOf(settings, provider)?.status;
   if (status === "active") return null;
   const { name } = PROVIDERS[provider];
-  const article = provider === "openai" ? "an OpenAI" : "an Anthropic";
   if (settings.summarization_provider === provider) {
-    const other = PROVIDERS[provider === "openai" ? "anthropic" : "openai"].name;
-    const act = status === "invalid" ? `replace your ${name}` : `connect ${article}`;
+    const other = provider === "openai" ? "another provider" : "OpenAI";
+    const act = status === "invalid" ? `replace your ${name}` : `connect ${withArticle(provider)}`;
     return { text: `Saving is paused until you ${act} key or choose ${other}.`, disabled: false };
   }
   return {
-    text: status === "invalid" ? `Replace your ${name} key first.` : `Connect ${article} key first.`,
+    text: status === "invalid" ? `Replace your ${name} key first.` : `Connect ${withArticle(provider)} key first.`,
     disabled: true,
   };
 }
@@ -252,7 +258,7 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
   const failure = failureOf(save.error);
   const unsaved = save.isPending || failure !== undefined ? save.variables?.summarization_provider : undefined;
   const shown = unsaved ?? settings.summarization_provider;
-  const refused = save.data?.kind === "anthropic-key-required";
+  const refused = save.data?.kind === "key-required" ? save.data.provider : null;
   return (
     <fieldset className="provider-choice" disabled={save.isPending}>
       <legend className="field-label">Summaries use</legend>
@@ -269,9 +275,10 @@ function ProviderChoice({ settings }: { settings: ProviderSettings }) {
           </button>
         </InlineNotice>
       ) : null}
-      {refused || save.data?.kind === "invalid" ? (
+      {refused !== null || save.data?.kind === "invalid" ? (
         <p className="form-error" role="alert">
-          Your choice wasn't saved. {refused ? "Connect an Anthropic key first." : "Choose OpenAI or Anthropic."}
+          Your choice wasn't saved.{" "}
+          {refused !== null ? `Connect ${withArticle(refused)} key first.` : "Choose OpenAI, Anthropic, or Gemini."}
         </p>
       ) : null}
       {PROVIDER_ORDER.map((provider) => {
@@ -312,6 +319,15 @@ function EffortChoice({ settings }: { settings: ProviderSettings }) {
   const failure = failureOf(save.error);
   const unsaved = save.isPending || failure !== undefined ? save.variables?.effort : undefined;
   const shown = unsaved ?? settings.effort;
+  // Gemini runs at one fixed thinking level, so there is nothing to choose.
+  if (settings.summarization_provider === "gemini") {
+    return (
+      <p className="provider-text">
+        {PROVIDERS.gemini.model} always works at a medium thinking level, so effort doesn't apply while Gemini writes
+        your summaries. Your effort setting returns if you choose another provider.
+      </p>
+    );
+  }
   return (
     <>
       <p className="provider-text">
@@ -439,7 +455,7 @@ function SpendingSection({
       <UsageLine usage={usage} onRetry={onRetryUsage} />
       <p className="provider-text">
         Reading Lite stops sending requests with your keys for the day once charges reach your limit. Charges count
-        both providers, and requests still running at their most, so they can read higher than your providers' bills.
+        every provider, and requests still running at their most, so they can read higher than your providers' bills.
       </p>
       {failure ? (
         <InlineNotice message={saveFailureMessage(failure, "Your limit")} onAction={retrySave}>

@@ -1042,6 +1042,109 @@ paths:
         "500":
           $ref: "#/components/responses/AuthMisconfigured"
 
+  /api/auth/provider/gemini:
+    post:
+      security:
+        - sessionCookie: []
+      tags: [identity]
+      operationId: connectGeminiKey
+      summary: Connect or replace the Gemini key
+      description: |
+        Session cookie and `X-CSRF-Token`. Bearer 403.
+        The same gates and notification as `POST /api/auth/provider`. Validates the key with a
+        free `GET https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen`
+        (`x-goog-api-key`, `api-revision: 2026-05-20`, redirect manual) and
+        stores it only when that call returns 200. A bad key is a 400 whose
+        array-wrapped error carries `API_KEY_INVALID` or `API_KEY_EXPIRED`,
+        not a 401, and is `invalid_key`; 403 or 404 is `model_access`; anything else,
+        including a timeout or network failure, is `provider_unavailable`.
+        A failed check stores nothing. The write locks the user row and stores
+        nothing when the user is missing or not `active`, answering 403. The
+        response is the masked settings view. The key is never returned.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/ExpectedTenant"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostProviderKeyBody"
+      responses:
+        "200":
+          description: Masked settings after the key is stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderSettingsResponse"
+        "400":
+          description: Invalid body, invalid key, or the key cannot use gemini-4-hydrogen
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorMessage"
+                  - $ref: "#/components/schemas/ProviderSettingsError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Forbidden origin, CSRF, bearer, or the account is not active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+        "500":
+          $ref: "#/components/responses/AuthMisconfigured"
+        "503":
+          description: Gemini's model endpoint could not be checked. Nothing was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderSettingsError"
+    delete:
+      security:
+        - sessionCookie: []
+      tags: [identity]
+      operationId: deleteGeminiKey
+      summary: Remove the stored Gemini key
+      description: |
+        Session cookie and `X-CSRF-Token`. Recent-auth is not required.
+        Bearer 403.
+        Deletes the Gemini credential row only; the other keys stay.
+        When `summarization_provider` was `gemini`, the same transaction
+        resets it to `openai`. Idempotent when no Gemini key is stored.
+        Returns the masked settings view. Selecting `gemini` afterwards
+        is `POST /api/auth/provider/preferences` and answers 400
+        `gemini_key_required` until an active Gemini key is stored again.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/ExpectedTenant"
+      responses:
+        "200":
+          description: Masked settings after removal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderSettingsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Forbidden origin, CSRF, or bearer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+        "500":
+          $ref: "#/components/responses/AuthMisconfigured"
+
   /api/auth/provider/preferences:
     post:
       security:
@@ -1054,9 +1157,10 @@ paths:
         same gate as `POST /api/auth/settings`. Bearer 403. Effort is
         `low`, `medium`, or `high`. The daily cap may be lowered or cleared
         (null) and may not be set above
-        `tenant_limits.daily_spend_microdollars`. Selecting `anthropic` as
-        the summarization provider requires an active Anthropic key, otherwise
-        400 `anthropic_key_required`. A refused cap or selection changes
+        `tenant_limits.daily_spend_microdollars`. Selecting `anthropic` or `gemini` as
+        the summarization provider requires an active key for it, otherwise
+        400 `anthropic_key_required` or `gemini_key_required`. Effort does not
+        apply to Gemini, which always runs `gemini-4-hydrogen` at `medium`. A refused cap or selection changes
         nothing. Returns the masked settings view.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
@@ -3285,8 +3389,8 @@ components:
 
     SummarizationProvider:
       type: string
-      enum: [openai, anthropic]
-      description: Which key summarizes and runs the relationship judges. Embeddings always use OpenAI.
+      enum: [openai, anthropic, gemini]
+      description: Which key summarizes and runs the relationship judges. Embeddings use OpenAI while the environment embeds with OpenAI.
 
     ProviderCredentialView:
       type: object
@@ -3313,6 +3417,7 @@ components:
       required:
         - credential
         - anthropic_credential
+        - gemini_credential
         - summarization_provider
         - effort
         - daily_spend_cap_microdollars
@@ -3338,6 +3443,16 @@ components:
                   properties:
                     provider:
                       const: anthropic
+            - type: "null"
+        gemini_credential:
+          description: The optional Gemini key.
+          oneOf:
+            - allOf:
+                - $ref: "#/components/schemas/ProviderCredentialView"
+                - type: object
+                  properties:
+                    provider:
+                      const: gemini
             - type: "null"
         summarization_provider:
           $ref: "#/components/schemas/SummarizationProvider"
@@ -3402,7 +3517,7 @@ components:
           minLength: 4
           maxLength: 256
           pattern: "^\\S+$"
-          description: Provider API key (OpenAI or Anthropic, depending on the route). Stored encrypted. Never returned.
+          description: Provider API key (OpenAI, Anthropic or Gemini, depending on the route). Stored encrypted. Never returned.
 
     PostProviderPreferencesBody:
       type: object
@@ -3429,7 +3544,7 @@ components:
           type: string
         code:
           type: string
-          enum: [invalid_key, model_access, provider_unavailable, cap_above_operator_default, anthropic_key_required]
+          enum: [invalid_key, model_access, provider_unavailable, cap_above_operator_default, anthropic_key_required, gemini_key_required]
 
     HttpUrl:
       type: string
@@ -4034,13 +4149,13 @@ components:
             provider's own text and do not repeat it.
         provider:
           type: string
-          enum: [openai, anthropic]
+          enum: [openai, anthropic, gemini]
           description: >-
             Whose account a provider key or account failure is about, set only
             with the `provider_*` and `hosted_provider_quota` codes. With
             Anthropic selected, a missing Anthropic key fails `summarize` with
             `provider_key_required` and `provider: anthropic` while the OpenAI
-            key keeps paying for embeddings.
+            key keeps paying for embeddings; Gemini behaves the same way.
 
     ProcessingAttemptSummary:
       type: object
@@ -4283,15 +4398,49 @@ components:
           type: integer
           minimum: 0
 
+    GeminiSummarizationUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - model
+        - input_tokens
+        - cached_input_tokens
+        - output_tokens
+        - thought_tokens
+      properties:
+        provider:
+          type: string
+          const: gemini
+        model:
+          type: string
+          minLength: 1
+        input_tokens:
+          type: integer
+          minimum: 0
+        cached_input_tokens:
+          type: integer
+          minimum: 0
+          description: Part of input_tokens, billed at the cached rate.
+        output_tokens:
+          type: integer
+          minimum: 0
+        thought_tokens:
+          type: integer
+          minimum: 0
+          description: Billed at the output rate; reported apart from output_tokens.
+
     SummarizationUsage:
       oneOf:
         - $ref: "#/components/schemas/OpenAISummarizationUsage"
         - $ref: "#/components/schemas/AnthropicSummarizationUsage"
+        - $ref: "#/components/schemas/GeminiSummarizationUsage"
       discriminator:
         propertyName: provider
         mapping:
           openai: "#/components/schemas/OpenAISummarizationUsage"
           anthropic: "#/components/schemas/AnthropicSummarizationUsage"
+          gemini: "#/components/schemas/GeminiSummarizationUsage"
 
     LegacyUsage:
       type: object

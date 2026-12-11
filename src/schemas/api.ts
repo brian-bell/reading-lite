@@ -82,7 +82,7 @@ export const ReadingTitleSchema = z
 export const PatchReadingBodySchema = z.object({ title: ReadingTitleSchema }).strict();
 export type PatchReadingBody = z.infer<typeof PatchReadingBodySchema>;
 
-export const SummarizationProviderSchema = z.enum(["openai", "anthropic"]);
+export const SummarizationProviderSchema = z.enum(["openai", "anthropic", "gemini"]);
 export type SummarizationProvider = z.infer<typeof SummarizationProviderSchema>;
 
 // GET /api/whoami: the authenticated principal's own identity, so operator
@@ -269,13 +269,16 @@ export type ProviderCredentialView = z.infer<typeof ProviderCredentialViewSchema
  * GET /api/auth/provider and the write responses. `daily_spend_cap_microdollars`
  * is the reader's own cap (null when they have not lowered it). Effective spend
  * is that cap when it is set and still under the operator default, otherwise
- * the operator default. `credential` is the OpenAI key and `anthropic_credential`
- * the optional Anthropic key; `summarization_provider` picks which one
- * summarizes (embeddings always use OpenAI).
+ * the operator default. `credential` is the OpenAI key, `anthropic_credential`
+ * the optional Anthropic key and `gemini_credential` the optional Gemini key;
+ * `summarization_provider` picks which one summarizes (embeddings use OpenAI
+ * unless the environment embeds on Workers AI). Gemini runs at one fixed
+ * model and thinking level, so `effort` does not apply to it.
  */
 export const ProviderSettingsResponseSchema = z.object({
   credential: ProviderCredentialViewSchema.extend({ provider: z.literal("openai") }).nullable(),
   anthropic_credential: ProviderCredentialViewSchema.extend({ provider: z.literal("anthropic") }).nullable(),
+  gemini_credential: ProviderCredentialViewSchema.extend({ provider: z.literal("gemini") }).nullable(),
   summarization_provider: SummarizationProviderSchema,
   effort: SummarizationEffortSchema,
   daily_spend_cap_microdollars: z.number().int().positive().nullable(),
@@ -305,8 +308,9 @@ export const PostProviderKeyBodySchema = z.object({
 export type PostProviderKeyBody = z.infer<typeof PostProviderKeyBodySchema>;
 
 /**
- * A null cap clears the reader's override. Selecting `anthropic` is refused
- * with `anthropic_key_required` unless the Anthropic key is active.
+ * A null cap clears the reader's override. Selecting `anthropic` or `gemini` is
+ * refused with `anthropic_key_required` or `gemini_key_required` unless that
+ * provider's key is active.
  */
 export const PostProviderPreferencesBodySchema = z
   .object({
@@ -330,6 +334,7 @@ export const ProviderSettingsErrorSchema = z.object({
     "provider_unavailable",
     "cap_above_operator_default",
     "anthropic_key_required",
+    "gemini_key_required",
   ]),
 });
 export type ProviderSettingsError = z.infer<typeof ProviderSettingsErrorSchema>;

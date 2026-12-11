@@ -33,6 +33,19 @@ It includes OpenAI long-context tiers, pins hosted OpenAI requests to the
 standard service tier, and includes Anthropic's maximum geography surcharge
 without overriding the workspace's geography setting.
 
+Gemini 4 Hydrogen, verified 2026-12-11 against
+[Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing): $1.50 in,
+$0.075 cached and $7.50 out per million tokens, with no long-context tier. The
+cached rate rounds 7.5 up to 8 hundredths of a microdollar. A request is quoted
+as its bytes plus the protocol overhead at the input rate, plus
+`max_output_tokens` at the output rate, on the assumption that thought tokens
+count toward `max_output_tokens`. Settlement charges uncached input, cached
+input (`total_cached_tokens`, a subset of `total_input_tokens`) and output plus
+`total_thought_tokens`. A response that costs more than its quote settles
+nothing and leaves the reservation at its maximum. Only Interactions requests
+with the exact body the adapter sends are priced; Gemini has no operator-key
+path.
+
 Anthropic rates are flat by design. As verified on 2026-09-19 against
 [long-context pricing](https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing)
 and [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows),
@@ -95,8 +108,8 @@ ADR 0004 records who pays for every spend operation. `reserve_spend` carries
 `payer`, `tenant` or `operator`, and the guard refuses a reservation without
 one. The operation record keeps it, and a replay that names the other payer
 is an operation conflict. `createPaidFetch` sets `tenant` only when it attaches
-one of the tenant's own keys (`TENANT_PROVIDER_KEYS=1`), the OpenAI key or the
-Anthropic key, whichever provider the quote names. Hosted calls on deployment
+one of the tenant's own keys (`TENANT_PROVIDER_KEYS=1`), the OpenAI, Anthropic
+or Gemini key, whichever provider the quote names. Hosted calls on deployment
 keys and every operator tool are `operator`. The `OperatorSpend` entrypoint
 accepts only `operator`, so an operator command cannot admit tenant-funded
 work. Every `paid_spend` log line carries the same `payer` field, and
@@ -106,8 +119,8 @@ before the payer was recorded show none until retention discards them.
 The payer labels spend; it does not split budgets. Both payers charge the
 same tenant and global daily counters, and admission is the same for both.
 The provider does not split budgets either. A reader who summarizes with
-Anthropic pays for summaries and judgements on their Anthropic key and for
-embeddings on their OpenAI key. Every charge from both keys counts against the
+Anthropic or Gemini pays for summaries and judgements on that key and for
+embeddings on their OpenAI key (while the environment embeds with OpenAI). Every charge from both keys counts against the
 one tenant cap below and appears in the one usage total. There is no
 per-provider cap.
 

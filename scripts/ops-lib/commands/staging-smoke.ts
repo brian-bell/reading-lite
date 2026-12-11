@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { loadDotVars } from "../../lib/dotvars";
 import { classifyOutcome, readingApiFor, type ReadingApiOutcome } from "../../lib/reading-api";
 import { parseSummarizerProvider } from "../../../src/modules/summarizer";
+import type { SummarizationProvider } from "../../../src/schemas/api";
 import {
   isAttemptTerminal,
   summarizeDiagnostics,
@@ -29,7 +30,7 @@ interface JsonObject {
 
 interface Args {
   base: string;
-  provider: "openai" | "anthropic";
+  provider: SummarizationProvider;
   execute: boolean;
   output?: string;
 }
@@ -52,10 +53,13 @@ function parseSmokeArgs(argv: string[]): Args {
   } catch (err) {
     throw new UsageError(err instanceof Error ? err.message : String(err));
   }
-  if (!values.provider) throw new UsageError("missing required --provider openai|anthropic");
-  let provider;
+  if (!values.provider) throw new UsageError("missing required --provider openai|anthropic|gemini");
+  let provider: SummarizationProvider;
   try {
-    provider = parseSummarizerProvider(values.provider);
+    // Gemini is a reader's choice, not a deployment provider, so the
+    // deployment parser refuses it; the expected provider is what the staging
+    // reader's manifest must record.
+    provider = values.provider === "gemini" ? "gemini" : parseSummarizerProvider(values.provider);
   } catch (err) {
     throw new UsageError(err instanceof Error ? err.message : String(err));
   }
@@ -319,7 +323,7 @@ export const stagingSmokeCommand: CommandDefinition<StagingSmokeDeps> = {
   name: "smoke",
   summary: "End-to-end provider smoke against staging (submit/import/reprocess/failure)",
   safety: "plan-first",
-  helpText: `Usage: npm run ops -- staging smoke --provider openai|anthropic [options]
+  helpText: `Usage: npm run ops -- staging smoke --provider openai|anthropic|gemini [options]
 
 Previews submit, markdown import, reprocess, deliberate failure, diagnostics,
 extracted-content, and list-visibility checks against staging. It never prints

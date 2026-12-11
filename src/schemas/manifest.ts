@@ -85,9 +85,19 @@ const AnthropicSummarizationUsageSchema = z.object({
   cache_read_input_tokens: z.number().int().nonnegative(),
 });
 
+const GeminiSummarizationUsageSchema = z.object({
+  provider: z.literal("gemini"),
+  model: z.string().min(1),
+  input_tokens: z.number().int().nonnegative(),
+  cached_input_tokens: z.number().int().nonnegative(),
+  output_tokens: z.number().int().nonnegative(),
+  thought_tokens: z.number().int().nonnegative(),
+});
+
 export const SummarizationUsageSchema = z.discriminatedUnion("provider", [
   OpenAISummarizationUsageSchema,
   AnthropicSummarizationUsageSchema,
+  GeminiSummarizationUsageSchema,
 ]);
 export type SummarizationUsage = z.infer<typeof SummarizationUsageSchema>;
 
@@ -125,7 +135,7 @@ export const ManifestErrorSchema = z.object({
   http_status: HttpStatusSchema.optional(),
   // Whose account a provider account or key failure is about, so failure copy
   // can name it. Set only for those codes.
-  provider: z.enum(["openai", "anthropic"]).optional(),
+  provider: z.enum(["openai", "anthropic", "gemini"]).optional(),
 });
 export type ManifestError = z.infer<typeof ManifestErrorSchema>;
 

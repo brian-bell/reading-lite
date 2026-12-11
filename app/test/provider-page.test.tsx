@@ -46,6 +46,7 @@ const ANTHROPIC_KEY: ProviderCredential = {
 const OPENAI_ONLY: ProviderSettings = {
   credential: OPENAI_KEY,
   anthropic_credential: null,
+  gemini_credential: null,
   summarization_provider: "openai",
   effort: "high",
   daily_spend_cap_microdollars: null,
@@ -122,6 +123,12 @@ function serveProvider(
         stored = { ...stored, anthropic_credential: key("anthropic") };
       } else if (request.method === "DELETE" && path === "/api/auth/provider/anthropic") {
         stored = { ...stored, anthropic_credential: null, summarization_provider: "openai" };
+      } else if (request.method === "DELETE" && path === "/api/auth/provider/gemini") {
+        stored = {
+          ...stored,
+          gemini_credential: null,
+          summarization_provider: stored.summarization_provider === "gemini" ? "openai" : stored.summarization_provider,
+        };
       } else if (request.method === "POST" && path === "/api/auth/provider/preferences") {
         stored = { ...stored, summarization_provider: body?.summarization_provider ?? stored.summarization_provider };
       } else {
@@ -259,11 +266,31 @@ describe("provider page", () => {
     expect(within(choice).getByRole("radio", { name: /^Anthropic/ })).toBeDisabled();
   });
 
+  it("names the provider that still writes when an unchosen Gemini key is removed", async () => {
+    const user = userEvent.setup();
+    serveProvider({
+      ...BOTH_KEYS,
+      gemini_credential: { ...ANTHROPIC_KEY, provider: "gemini" },
+      summarization_provider: "anthropic",
+    });
+    await renderPage();
+    const card = screen.getByRole("region", { name: "Gemini" });
+
+    await user.click(within(card).getByRole("button", { name: "Remove key…" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove your Gemini key?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
+
+    await waitFor(() => expect(within(card).getByText(/Your Gemini key was removed/)).toBeVisible());
+    expect(card).toHaveTextContent("Summaries use Anthropic.");
+    expect(card).not.toHaveTextContent("Summaries use OpenAI.");
+  });
+
   it("shows a refused Anthropic key as the choice and lets the reader switch to OpenAI", async () => {
     const user = userEvent.setup();
     const backend = serveProvider({
       ...BOTH_KEYS,
       anthropic_credential: { ...ANTHROPIC_KEY, status: "invalid" },
+      gemini_credential: null,
       summarization_provider: "anthropic",
     });
     await renderPage();

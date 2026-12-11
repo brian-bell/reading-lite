@@ -17,6 +17,12 @@ import {
   type TensionJudgement,
 } from "../../schemas/reading-summary";
 import type { SummarizationUsage } from "../../schemas/manifest";
+import {
+  buildInteractionBody,
+  GEMINI_JUDGEMENT_MAX_OUTPUT_TOKENS,
+  GEMINI_MODEL,
+  runInteraction,
+} from "../gemini";
 import { fetchWithRetry } from "../http-retry";
 import { providerErrorText } from "../provider-error-text";
 import {
@@ -286,6 +292,15 @@ export function parseOpenAITensionResponse(
   };
 }
 
+export function buildGeminiTensionRequestBody(input: TensionJudgementInput): object {
+  return buildInteractionBody({
+    systemInstruction: TENSION_JUDGEMENT_INSTRUCTIONS,
+    input: buildTensionJudgementUserMessage(input),
+    schema: TENSION_JUDGEMENT_JSON_SCHEMA,
+    maxOutputTokens: GEMINI_JUDGEMENT_MAX_OUTPUT_TOKENS,
+  });
+}
+
 const AnthropicEnvelopeSchema = z
   .object({
     content: z.array(
@@ -345,6 +360,17 @@ export async function judgeTension(
   input: TensionJudgementInput,
   deps: SummarizerDeps,
 ): Promise<TensionJudgementResult> {
+  if (deps.provider === "gemini") {
+    const { output, usage } = await runInteraction(
+      deps.fetch,
+      buildGeminiTensionRequestBody(input),
+      { apiKey: deps.geminiApiKey, retry: deps.retry },
+    );
+    return {
+      judgement: TensionJudgementSchema.parse(output),
+      usage: { provider: "gemini", model: GEMINI_MODEL, ...usage },
+    };
+  }
   const provider = parseSummarizerProvider(deps.provider);
   if (provider === "anthropic") {
     if (deps.anthropicApiKey !== undefined && !deps.anthropicApiKey) {

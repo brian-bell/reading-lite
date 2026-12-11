@@ -12,7 +12,7 @@ import {
 } from "react";
 import { NetworkError } from "../api/errors";
 import { needsProviderKey, whoamiQueryKey, type Identity } from "../identity";
-import { providerIdOf, type ProviderId } from "../provider";
+import { providerIdOf, PROVIDERS, type ProviderId } from "../provider";
 import { whoamiQueryOptions } from "../identity-query";
 import type { LibraryResult, LibraryRow } from "../library";
 import { libraryBadge } from "../library-card";
@@ -482,11 +482,11 @@ function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibraryS
 
 /** An empty library for a reader the backend refuses saves to, naming the key it waits for. */
 function noReadingsNoKey(provider: ProviderId): string {
-  if (provider === "anthropic") {
-    return "No readings yet. Replace your Anthropic key, or switch summaries to OpenAI, then save your first reading.";
+  if (provider !== "openai") {
+    return `No readings yet. Replace your ${PROVIDERS[provider].name} key, or switch summaries to OpenAI, then save your first reading.`;
   }
   return WORKERS_AI_EMBEDDINGS
-    ? "No readings yet. Connect an OpenAI or Anthropic key, then save your first reading."
+    ? "No readings yet. Connect an OpenAI, Anthropic, or Gemini key, then save your first reading."
     : "No readings yet. Connect your OpenAI key, then save your first reading.";
 }
 

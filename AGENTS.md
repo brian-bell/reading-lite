@@ -59,8 +59,8 @@ npm ci
 npm run dev                     # :5174, proxies /api to :8787
 npm run typecheck && npm test   # test/guards.test.tsx
 npm run build && npm run test:smoke  # the built Worker: privacy, redirects, tenants
-npm run test:browser            # Playwright: every e2e/coverage.ts route x 4 themes/viewports, onboarding
-npm run test:browser:ci         # two matrix projects and onboarding, as CI runs
+npm run test:browser            # Playwright: every e2e/coverage.ts route x 4 themes/viewports, onboarding, provider-gemini
+npm run test:browser:ci         # two matrix projects, onboarding and provider-gemini, as CI runs
 ```
 
 There is no lint script. Full Worker verification is `npm test`,
@@ -197,8 +197,9 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
 `vitest.workspace.ts` separates Workers and Node pools. Integration tests run
 on workerd; unit tests run in the Node pool unless they need `cloudflare:test`,
 `cloudflare:workers`, or workerd semantics, in which case list them in
-`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is eight files no integration
-test owns: `test/unit/operator-guards.test.ts` (operator, deploy and batch
+`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is nine files no integration
+test owns: `test/unit/gemini-guards.test.ts` (the Gemini adapter, its price and
+key rules, and its key check), `test/unit/operator-guards.test.ts` (operator, deploy and batch
 refusals, app fixture freshness), `control-plane-guards.test.ts` (account
 teardown, paid dispatch, provider-key binding), `pipeline-guards.test.ts`
 (cached-prefix snapshots, provider config, SSRF hosts, R2 key spelling,

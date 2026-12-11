@@ -1,5 +1,6 @@
 import type { ControlPlaneDb } from "./db";
 import { embeddingModelFor } from "../modules/embeddings/models";
+import { GEMINI_MODEL, GEMINI_THINKING_LEVEL } from "../modules/gemini";
 import { PAID_PRICE_CATALOG_VERSION } from "../modules/paid-pricing";
 import type { ProcessingConfig } from "../modules/processing-checkpoint";
 import {
@@ -11,7 +12,6 @@ import {
 import { readSummarizationSettings, type SummarizationSettings } from "./provider-settings";
 import { decryptProviderKey, readProviderKeyRoots } from "./provider-key-crypto";
 import {
-  PROVIDER_ANTHROPIC,
   PROVIDER_OPENAI,
   markProviderCredentialInvalid,
   readProviderCredential,
@@ -48,10 +48,9 @@ async function providersNeeded(
   db: ControlPlaneDb,
   tenantId: string,
 ): Promise<ProviderName[]> {
-  if ((await readSummarizationSettings(db, tenantId))?.provider !== "anthropic") return [PROVIDER_OPENAI];
-  return embeddingModelFor(env).provider === "openai"
-    ? [PROVIDER_OPENAI, PROVIDER_ANTHROPIC]
-    : [PROVIDER_ANTHROPIC];
+  const summarizing = (await readSummarizationSettings(db, tenantId))?.provider ?? PROVIDER_OPENAI;
+  if (summarizing === PROVIDER_OPENAI) return [PROVIDER_OPENAI];
+  return embeddingModelFor(env).provider === "openai" ? [PROVIDER_OPENAI, summarizing] : [summarizing];
 }
 
 export class TenantProviderKeyError extends Error {
@@ -158,6 +157,12 @@ export function processingConfigFor(env: ProcessingConfigEnv, tenant?: Summariza
   const tenantKeys = tenantProviderKeysEnabled(env);
   const provider = tenantKeys ? tenant?.provider ?? "openai" : parseSummarizerProvider(env.SUMMARIZER_PROVIDER);
   const common = { embedding_model: embeddingModelFor(env).id, catalog_version: PAID_PRICE_CATALOG_VERSION };
+  // The reader's effort setting does not apply: Gemini always runs at the one
+  // thinking level the adapter sends, so a changed setting never invalidates a
+  // checkpoint.
+  if (provider === "gemini") {
+    return { provider, summarization_model: GEMINI_MODEL, effort: GEMINI_THINKING_LEVEL, ...common };
+  }
   if (provider === "anthropic") {
     return {
       provider,
@@ -182,6 +187,7 @@ export function summarizerSelectionFor(config: ProcessingConfig): {
   anthropicModel?: string;
   anthropicReasoningEffort?: string;
 } {
+  if (config.provider === "gemini") return { provider: "gemini" };
   return config.provider === "anthropic"
     ? { provider: "anthropic", anthropicModel: config.summarization_model, anthropicReasoningEffort: config.effort }
     : { provider: "openai", openaiModel: config.summarization_model, openaiReasoningEffort: config.effort };

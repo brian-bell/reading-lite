@@ -5,6 +5,12 @@ import {
   type RelationshipJudgement,
 } from "../../schemas/reading-summary";
 import type { SummarizationUsage } from "../../schemas/manifest";
+import {
+  buildInteractionBody,
+  GEMINI_JUDGEMENT_MAX_OUTPUT_TOKENS,
+  GEMINI_MODEL,
+  runInteraction,
+} from "../gemini";
 import { fetchWithRetry } from "../http-retry";
 import { providerErrorText } from "../provider-error-text";
 import {
@@ -300,6 +306,15 @@ export function parseOpenAIRelationshipResponse(
   };
 }
 
+export function buildGeminiRelationshipRequestBody(input: RelationshipJudgementInput): object {
+  return buildInteractionBody({
+    systemInstruction: RELATIONSHIP_JUDGEMENT_INSTRUCTIONS,
+    input: buildRelationshipJudgementUserMessage(input),
+    schema: RELATIONSHIP_JUDGEMENT_JSON_SCHEMA,
+    maxOutputTokens: GEMINI_JUDGEMENT_MAX_OUTPUT_TOKENS,
+  });
+}
+
 const AnthropicEnvelopeSchema = z
   .object({
     content: z.array(
@@ -361,6 +376,17 @@ export async function judgeRelationships(
   input: RelationshipJudgementInput,
   deps: SummarizerDeps,
 ): Promise<RelationshipJudgementResult> {
+  if (deps.provider === "gemini") {
+    const { output, usage } = await runInteraction(
+      deps.fetch,
+      buildGeminiRelationshipRequestBody(input),
+      { apiKey: deps.geminiApiKey, retry: deps.retry },
+    );
+    return {
+      judgement: RelationshipJudgementSchema.parse(output),
+      usage: { provider: "gemini", model: GEMINI_MODEL, ...usage },
+    };
+  }
   const provider = parseSummarizerProvider(deps.provider);
   if (provider === "anthropic") {
     if (deps.anthropicApiKey !== undefined && !deps.anthropicApiKey) {

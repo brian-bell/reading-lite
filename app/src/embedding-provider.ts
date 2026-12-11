@@ -4,6 +4,6 @@
 
 declare const __EMBEDDING_PROVIDER__: "openai" | "workers_ai" | undefined;
 
-/** With Workers AI embeddings a reader's key is only for summaries, so either provider's will do. */
+/** With Workers AI embeddings a reader's key is only for summaries, so any provider's will do. */
 export const WORKERS_AI_EMBEDDINGS =
   typeof __EMBEDDING_PROVIDER__ !== "undefined" && __EMBEDDING_PROVIDER__ === "workers_ai";

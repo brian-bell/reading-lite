@@ -413,7 +413,9 @@ With an OpenAI embedding model the OpenAI key pays for embeddings; with a
 Workers AI model the operator does and no reader key is used for them.
 Summaries and both judges use the key of
 the reader's summarization provider: the OpenAI key by default, or the
-Anthropic key when the reader chose Anthropic on `/account/provider`. Neither
+Anthropic or Gemini key when the reader chose that provider on
+`/account/provider`; Gemini has no deployment key and so needs no Worker
+secret and no deploy-secret check. Neither
 the staging nor the production Worker holds the deployment keys: both were
 removed once production ran on readers' keys (reading-lite-gh341.13), so
 [switching reader keys off](#switching-reader-keys-off) starts by putting them
@@ -489,7 +491,7 @@ rotation moves every stored key onto a new secret without readers noticing:
    pair, and `PROVIDER_KEY_SECRET` and `PROVIDER_KEY_VERSION` to the new secret
    and the old version plus one. The Worker now seals new connects under the new
    version and still opens rows sealed under the old one.
-3. Replace one of your own keys in settings, OpenAI or Anthropic (the same key
+3. Replace one of your own keys in settings, OpenAI, Anthropic or Gemini (the same key
    is fine). The Worker seals it under the new version, and that row is the
    command's proof that your local secret matches the Worker's.
 4. Put the same four values in `.stg.vars` / `.prd.vars` (or the environment)
@@ -507,7 +509,7 @@ rotation moves every stored key onto a new secret without readers noticing:
    reseals one row per transaction under its row lock and exits 0 only when
    every row is on the new version. Credential versions, status, and
    `updated_at` do not change. Rerunning is safe. The command reseals every
-   row whatever its provider, so a reader's OpenAI and Anthropic keys both
+   row whatever its provider, so a reader's OpenAI, Anthropic and Gemini keys all
    move to the new version.
 5. Once it exits 0, delete `PROVIDER_KEY_PREVIOUS_SECRET` and
    `PROVIDER_KEY_PREVIOUS_VERSION` from the Worker and the local vars file.
@@ -3074,7 +3076,7 @@ until their send is confirmed. A recorded allowance for the new period then take
 immediately, so recovery does not skip that period. Invalid cursor data fails closed and is retained
 for diagnosis rather than silently restarting a run.
 
-Issue #175 slice 3 consumes judge jobs with the configured OpenAI or Anthropic
+Issue #175 slice 3 consumes judge jobs with the configured OpenAI, Anthropic or Gemini
 relationship adapter. It reads the stored summary and current floored neighbours;
 it does not extract, embed, re-summarize, change status, or refresh tensions.
 Tensions are the separate tension jobs described below.

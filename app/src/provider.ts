@@ -5,8 +5,8 @@ import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
 import { actingTenantOf, messageOf } from "./reading";
 
 // Provider settings from /api/auth/provider (reading-lite-gh341.8; ADR 0004):
-// the reader's own OpenAI key and optional Anthropic key (gh341.15), each
-// shown masked, which provider summarizes, the summary effort, and the daily
+// the reader's own OpenAI key and optional Anthropic and Gemini keys
+// (gh341.15), each shown masked, which provider summarizes, the summary effort, and the daily
 // spending cap, with today's charges from /api/auth/provider/usage. Fetched in
 // the browser only, like the rest of the account pages (ADR 0003). The
 // projections mirror ProviderSettingsResponseSchema and
@@ -17,7 +17,7 @@ import { actingTenantOf, messageOf } from "./reading";
 export const EffortSchema = z.enum(["low", "medium", "high"]);
 export type Effort = z.infer<typeof EffortSchema>;
 
-export const ProviderIdSchema = z.enum(["openai", "anthropic"]);
+export const ProviderIdSchema = z.enum(["openai", "anthropic", "gemini"]);
 export type ProviderId = z.infer<typeof ProviderIdSchema>;
 
 export interface ProviderFacts {
@@ -30,17 +30,19 @@ export interface ProviderFacts {
 
 /**
  * The models mirror the backend's fixed ones (OPENAI_SUMMARIZATION_MODEL and
- * ANTHROPIC_MODEL in wrangler.toml; ADR 0004, one model per provider). The
- * settings response does not name them, so a model change edits this table.
+ * ANTHROPIC_MODEL in wrangler.toml, and GEMINI_MODEL in
+ * src/modules/gemini; ADR 0004, one model per provider). The settings response
+ * does not name them, so a model change edits this table.
  */
 export const PROVIDERS: Record<ProviderId, ProviderFacts> = {
   openai: { name: "OpenAI", model: "gpt-5.6-terra", keyPath: "/api/auth/provider" },
   anthropic: { name: "Anthropic", model: "Claude Sonnet 5.5", keyPath: "/api/auth/provider/anthropic" },
+  gemini: { name: "Gemini", model: "Gemini 4 Hydrogen", keyPath: "/api/auth/provider/gemini" },
 };
 
 /** A provider the backend named, read as OpenAI when it named none (an older backend). */
 export function providerIdOf(value: unknown): ProviderId {
-  return value === "anthropic" ? "anthropic" : "openai";
+  return value === "anthropic" || value === "gemini" ? value : "openai";
 }
 
 const CredentialSchema = z.looseObject({
@@ -63,6 +65,8 @@ export const ProviderSettingsSchema = z.looseObject({
   credential: CredentialSchema.nullable(),
   // Absent from an older backend's body, which had no Anthropic key.
   anthropic_credential: CredentialSchema.nullable().default(null),
+  // Absent from a backend that predates Gemini.
+  gemini_credential: CredentialSchema.nullable().default(null),
   summarization_provider: ProviderIdSchema.default("openai"),
   effort: EffortSchema,
   daily_spend_cap_microdollars: Microdollars.nullable(),
@@ -74,6 +78,7 @@ export interface ProviderSettings {
   /** The OpenAI key: needed to summarize with OpenAI, and for embeddings when OpenAI makes them. */
   credential: ProviderCredential | null;
   anthropic_credential: ProviderCredential | null;
+  gemini_credential: ProviderCredential | null;
   /** Who writes summaries and judges connections and tensions. */
   summarization_provider: ProviderId;
   effort: Effort;
@@ -138,7 +143,7 @@ export function usageFromResponse(status: number, body: unknown): ProviderUsageR
 export type KeyRejection = "invalid_key" | "model_access";
 
 /**
- * What a key's POST answered, for either provider's route. The backend checks
+ * What a key's POST answered, for any provider's route. The backend checks
  * the key with its provider before storing it: `rejected` is the provider
  * refusing it, and `provider-unavailable` is the provider not answering, so
  * nothing was stored either way. `invalid` is a body the backend refused before asking. A 403
@@ -182,20 +187,21 @@ export interface PreferencesBody {
 /**
  * What the preferences save answered. `cap-above` is a cap over the hosting
  * limit, which may have been lowered since the page loaded;
- * `anthropic-key-required` is choosing Anthropic without an active Anthropic
- * key, which may have been removed or refused since. Every 403 refuses the
- * account.
+ * `key-required` is choosing Anthropic or Gemini without that provider's
+ * active key, which may have been removed or refused since. Every 403 refuses
+ * the account.
  */
 export type PreferencesSaveOutcome =
   | { kind: "saved"; settings: ProviderSettings }
   | { kind: "cap-above" }
-  | { kind: "anthropic-key-required" }
+  | { kind: "key-required"; provider: "anthropic" | "gemini" }
   | { kind: "invalid" }
   | AccountRefusal;
 
 const PREFERENCE_REFUSALS: Readonly<Record<string, PreferencesSaveOutcome>> = {
   cap_above_operator_default: { kind: "cap-above" },
-  anthropic_key_required: { kind: "anthropic-key-required" },
+  anthropic_key_required: { kind: "key-required", provider: "anthropic" },
+  gemini_key_required: { kind: "key-required", provider: "gemini" },
 };
 
 export function preferencesSaveFromResponse(status: number, body: unknown): PreferencesSaveOutcome {
@@ -218,7 +224,14 @@ export type KeyState =
   | { kind: "invalid"; lastFour: string };
 
 export function credentialOf(settings: ProviderSettings, provider: ProviderId): ProviderCredential | null {
-  return provider === "openai" ? settings.credential : settings.anthropic_credential;
+  switch (provider) {
+    case "openai":
+      return settings.credential;
+    case "anthropic":
+      return settings.anthropic_credential;
+    case "gemini":
+      return settings.gemini_credential;
+  }
 }
 
 export function keyStateOf(settings: ProviderSettings, provider: ProviderId, removedHere: boolean): KeyState {
@@ -249,10 +262,8 @@ export function keyGateOf(settings: ProviderSettings): ProviderId | null {
 export function rejectedKeyOf(settings: ProviderSettings): ProviderId | null {
   const openAiWorks = !WORKERS_AI_EMBEDDINGS || settings.summarization_provider === "openai";
   if (openAiWorks && settings.credential?.status === "invalid") return "openai";
-  if (settings.summarization_provider === "anthropic" && settings.anthropic_credential?.status === "invalid") {
-    return "anthropic";
-  }
-  return null;
+  const summarizer = settings.summarization_provider;
+  return summarizer !== "openai" && credentialOf(settings, summarizer)?.status === "invalid" ? summarizer : null;
 }
 
 /** The backend's key bounds (PostProviderKeyBodySchema): 4 to 256 characters, no whitespace. */

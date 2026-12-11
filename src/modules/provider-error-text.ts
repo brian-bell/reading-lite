@@ -13,8 +13,13 @@
 const PROVIDER_KEY_IN_TEXT =
   /(?<!(?<!%[0-9A-Fa-f]|\\)[A-Za-z])sk-(?:[A-Za-z0-9_*•…-]|\.{2,})+/g;
 
+// Google API keys: "AIza" plus 35 URL-safe characters, and the newer "AQ."
+// prefix. Google's own errors do not echo the key, but a gateway or fetch
+// error that carries the request URL or header could.
+const GOOGLE_KEY_IN_TEXT = /\b(?:AIza[\w-]{20,}|AQ\.[\w-]{20,})/g;
+
 export function redactProviderKeys(text: string): string {
-  return text.replace(PROVIDER_KEY_IN_TEXT, "[redacted key]");
+  return text.replace(PROVIDER_KEY_IN_TEXT, "[redacted key]").replace(GOOGLE_KEY_IN_TEXT, "[redacted key]");
 }
 
 // The message for a failed provider response: the provider's own JSON

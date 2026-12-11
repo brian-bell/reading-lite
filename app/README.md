@@ -151,21 +151,23 @@ return path is per origin.
 - **Provider.** `/account/provider` (reading-lite-gh341.8, ADR 0004), linked
   from the account menu, reads `GET /api/auth/provider` and
   `GET /api/auth/provider/usage` in the browser (`src/provider.ts`,
-  `src/api/provider.ts`). Two key cards, OpenAI then the optional Anthropic
-  (gh341.15), are one component (`src/components/ProviderKey.tsx`) over the
+  `src/api/provider.ts`). Three key cards, OpenAI then the optional Anthropic
+  (gh341.15) and Gemini, are one component (`src/components/ProviderKey.tsx`) over the
   provider registry (`PROVIDERS`): each key is missing, connected (last four
   and when it was checked), or invalid, and a removal on this visit shows what
   stays. Connect and replace `POST` the key and remove sends `DELETE` to that
-  provider's own route (`/api/auth/provider` or `/api/auth/provider/anthropic`),
+  provider's own route (`/api/auth/provider`, `.../anthropic` or `.../gemini`),
   each with CSRF and the tenant pin and no recent sign-in; the provider's
   refusal is the field's error. A key lives only in the field and the request
-  body, never browser storage. Under Summaries, "Summaries use" (OpenAI or Anthropic, offered only
-  while the Anthropic key is active) and effort save as they change, and the
+  body, never browser storage. Under Summaries, "Summaries use" (OpenAI, Anthropic or Gemini, the last two offered only
+  while their key is active) and effort (not used by Gemini, which runs at a fixed
+  medium) save as they change, and the
   daily limit may only be lowered, through `POST /api/auth/provider/preferences`;
-  a refused Anthropic choice (`anthropic_key_required`) keeps OpenAI and reads
-  the keys again. Anthropic stays chosen when its key is later refused, and the
+  a refused Anthropic or Gemini choice (`anthropic_key_required`,
+  `gemini_key_required`) keeps OpenAI and reads
+  the keys again. Anthropic or Gemini stays chosen when its key is later refused, and the
   option says saving is paused until the key is replaced or OpenAI is chosen.
-  Removing the Anthropic key puts summaries back on OpenAI.
+  Removing the chosen Anthropic or Gemini key puts summaries back on OpenAI; removing an unchosen one changes nothing.
   Today's charges sit beside the limit and can be unavailable on their own.
 - **Desk.** (reading-lite-kl7y.7) Signed in, `/` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
@@ -525,7 +527,7 @@ return path is per origin.
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
   first unfiltered page has no readings opens the desk on three steps: open
   the samples, connect a key (the provider page's OpenAI key section, embedded,
-  with the Anthropic section beside it under Workers AI embeddings),
+  with the Anthropic and Gemini sections beside it under Workers AI embeddings),
   and save. The save step is an `aria-disabled` button until the key connects,
   then a link to `/save` in the same document. The `/` loader reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
@@ -535,8 +537,8 @@ return path is per origin.
   provider keys are on and the reader lacks an active key the backend needs,
   the empty library offers "Connect a key" and `/save` asks for a key above
   its form. Both name the provider whoami's `provider_key_provider` gives:
-  connect the OpenAI key, or replace the Anthropic key or switch summaries to
-  OpenAI. A save, import, reprocess, or inbox promote the backend refuses with
+  connect the OpenAI key, or replace the Anthropic or Gemini key or switch
+  summaries to OpenAI. A save, import, reprocess, or inbox promote the backend refuses with
   409 `provider_key_required` is the capture refusal `key-required`
   (`src/capture-refusal.ts`): one sentence with a link to the provider page
   and no Try again. Connecting a key clears the flag in the cached identity.
@@ -588,7 +590,9 @@ machine.
 
 CI runs the essential scope, `npm run test:browser:ci` (`e2e/scope.ts`): the
 `phone-dark` and `desktop-light` matrix projects, so both viewports and both
-themes are still covered, plus `onboarding`. The full `npm run test:browser`
+themes are still covered, plus `onboarding` and `provider-gemini`
+(`e2e/specs/provider-gemini.spec.ts`: connect, refuse, choose and remove a
+Gemini key on the Provider page, backend stubbed). The full `npm run test:browser`
 adds the other two matrix projects and is the local verification before a
 frontend change ships.
 

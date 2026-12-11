@@ -7,7 +7,7 @@ export function retryableError(e: unknown): e is Error {
   if (e.name === "XApiError") {
     return typeof status === "number" && status >= 500;
   }
-  if (e.name === "AnthropicError" || e.name === "OpenAIError") {
+  if (e.name === "AnthropicError" || e.name === "OpenAIError" || e.name === "GeminiError") {
     return typeof status === "number" && (status === 429 || status >= 500);
   }
   if (e.name === "FetchTimeoutError") return true;

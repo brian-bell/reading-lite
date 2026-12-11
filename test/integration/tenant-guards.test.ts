@@ -983,6 +983,7 @@ describe("tenant guards", () => {
       expect(connected.body).toEqual({
         credential: { provider: "openai", last_four: "1111", status: "active", validated_at_ms: expect.any(Number) },
         anthropic_credential: { provider: "anthropic", last_four: "2222", status: "active", validated_at_ms: validatedAt },
+        gemini_credential: null,
         summarization_provider: "openai",
         ...caps,
       });
@@ -1061,6 +1062,62 @@ describe("tenant guards", () => {
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+
+  // ADR 0004 (Gemini): a reader's Gemini key follows the Anthropic key's path,
+  // and a bad key is a 400 API_KEY_INVALID, not a 401.
+  it("stores a Gemini key after the key check, refuses a rejected one, and puts summaries back when it is removed", async () => {
+    const founder = await signIn(FOUNDER_EMAIL, "clm_guards_gemini");
+    const providerEnv = { ...workerEnv, PROVIDER_KEY_SECRET: PROVIDER_SECRET };
+    const goodKey = "AIzaSyGuardsGoodKey000000000000000009876";
+    const badKey = "AIzaSyGuardsBadKey0000000000000000005432";
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (String(input) !== "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen") {
+        throw new Error(`unexpected provider url ${String(input)}`);
+      }
+      const sent = new Headers(init?.headers).get("x-goog-api-key");
+      if (sent === badKey) {
+        return Response.json(
+          [{ error: { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }],
+          { status: 400 },
+        );
+      }
+      if (sent !== goodKey) throw new Error("gemini request carried the wrong key");
+      return Response.json({ name: "models/gemini-4-hydrogen" });
+    };
+    const send = async (path: string, method: string, body?: unknown) => {
+      const { res } = await call(path, {
+        method,
+        cookie: founder.cookie,
+        csrf: founder.csrf,
+        body,
+        fetch: fetchImpl,
+        env: providerEnv,
+      });
+      const text = await res.text();
+      return { status: res.status, text, body: JSON.parse(text) as Record<string, any> };
+    };
+
+    const early = await send("/api/auth/provider/preferences", "POST", { summarization_provider: "gemini" });
+    expect(early.status, "gemini without a key").toBe(400);
+    expect(early.body).toEqual({ error: "gemini key required", code: "gemini_key_required" });
+
+    const rejected = await send("/api/auth/provider/gemini", "POST", { api_key: badKey });
+    expect(rejected.status).toBe(400);
+    expect(rejected.body).toEqual({ error: "invalid key", code: "invalid_key" });
+
+    const connected = await send("/api/auth/provider/gemini", "POST", { api_key: goodKey });
+    expect(connected.status, connected.text).toBe(200);
+    expect(connected.body.gemini_credential).toMatchObject({ provider: "gemini", last_four: "9876", status: "active" });
+    expect(connected.text.includes(goodKey), "key in response").toBe(false);
+
+    const selected = await send("/api/auth/provider/preferences", "POST", { summarization_provider: "gemini" });
+    expect(selected.status, selected.text).toBe(200);
+    expect(selected.body.summarization_provider).toBe("gemini");
+
+    const removed = await send("/api/auth/provider/gemini", "DELETE");
+    expect(removed.status).toBe(200);
+    expect(removed.body).toMatchObject({ gemini_credential: null, summarization_provider: "openai" });
   });
 
   it("does not store an Anthropic key when account deletion lands during validation", async () => {

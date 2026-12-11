@@ -32,6 +32,12 @@ const ANTHROPIC_PRICES: Record<
   },
 };
 
+// Paid-tier list prices per million tokens, read 2026-12-11. Output includes
+// thinking tokens.
+const GEMINI_PRICES: Record<string, { input: number; cached: number; output: number }> = {
+  "gemini-4-hydrogen": { input: 1.5, cached: 0.075, output: 7.5 },
+};
+
 // Planning-grade token estimate for a request body: four UTF-8 bytes per
 // token, never below one. Shared by the refresh commands' cost estimates.
 export function approximateTokens(text: string): number {
@@ -59,6 +65,14 @@ export function estimateSummarizationCostUsd(usage: SummarizationUsage): {
         usage.cached_input_tokens * price.cached +
         usage.cache_write_tokens * price.cacheWrite +
         usage.output_tokens * price.output) /
+      1_000_000;
+  } else if (usage.provider === "gemini") {
+    const price = GEMINI_PRICES[usage.model];
+    if (!price) throw new Error(`missing evaluation price for ${usage.model}`);
+    synchronous =
+      ((usage.input_tokens - usage.cached_input_tokens) * price.input +
+        usage.cached_input_tokens * price.cached +
+        (usage.output_tokens + usage.thought_tokens) * price.output) /
       1_000_000;
   } else {
     const price = ANTHROPIC_PRICES[usage.model];
