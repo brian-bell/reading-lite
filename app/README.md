@@ -590,7 +590,9 @@ machine.
 
 CI runs the essential scope, `npm run test:browser:ci` (`e2e/scope.ts`): the
 `phone-dark` and `desktop-light` matrix projects, so both viewports and both
-themes are still covered, plus `onboarding`. The full `npm run test:browser`
+themes are still covered, plus `onboarding` and `provider-gemini`
+(`e2e/specs/provider-gemini.spec.ts`: connect, refuse, choose and remove a
+Gemini key on the Provider page, backend stubbed). The full `npm run test:browser`
 adds the other two matrix projects and is the local verification before a
 frontend change ships.
 

@@ -60,7 +60,7 @@ npm run dev                     # :5174, proxies /api to :8787
 npm run typecheck && npm test   # test/guards.test.tsx
 npm run build && npm run test:smoke  # the built Worker: privacy, redirects, tenants
 npm run test:browser            # Playwright: every e2e/coverage.ts route x 4 themes/viewports, onboarding
-npm run test:browser:ci         # two matrix projects and onboarding, as CI runs
+npm run test:browser:ci         # two matrix projects, onboarding and provider-gemini, as CI runs
 ```
 
 There is no lint script. Full Worker verification is `npm test`,
