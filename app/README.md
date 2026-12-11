@@ -77,7 +77,8 @@ return path is per origin.
   only on Continue. Return paths go through `src/auth/return-path.ts`: an
   allowlist of `/`, `/library` (`q`, `tag`, `offset`), `/readings/:id`
   (`view`), `/save`, `/inbox`, `/inbox/:id`, `/threads`, `/threads/:id`,
-  `/digest`, `/account/security`, and `/account/provider`, with other parameters
+  `/catalog` (`kind`, `q`, `offset`, and one facet), `/digest`,
+  `/account/security`, and `/account/provider`, with other parameters
   dropped; a stored `/` with library parameters is rewritten to `/library`.
   The path is stored in
   localStorage when a link is requested, for the tab that opens the link, and
@@ -471,6 +472,26 @@ return path is per origin.
   the cards, comes from `relationship_targets[].created_at` alone. A finished
   attempt and a started reprocess invalidate both thread reads. Library cards
   show their `connection_count` and `tension_count`.
+- **Catalog.** `/catalog` (reading-lite-kl7y.4), under `src/routes/_authed`,
+  reads the terms index during the server render (`GET /api/readings/terms`,
+  `FrontendReads.terms`, `src/catalog-query.ts`) and shows one tab of it:
+  People, Organizations, Keywords, or Hosts (`?kind=`), each term with its
+  count. A term (`?person=`, `org=`, `keyword=`, or `host=`, with `offset`)
+  lists its readings through the library's list read with that facet, and
+  Find's text mode (`?q=`) lists the library's text matches in place of the
+  index. `src/catalog.ts` turns the search parameters into one of those views
+  and back. The reading page's mentions row links each person and
+  organization to its term.
+- **Find by meaning and More like this.** (reading-lite-kl7y.5) Find's
+  Meaning mode sends the question to `POST /api/readings/search`, which spends
+  on the reader's key. The question never enters the URL: it travels in the
+  history entry that asked it, so Back shows the answer again from the cache
+  and a reload drops both rather than spend again. Each result shows a
+  closeness band, Close, Near, or Faint, never its score
+  (`src/similar-readings.ts`); a refusal, such as no key connected, reads as
+  the save page's refusals do. The reading page reads
+  `GET /api/readings/:id/similar` in the browser after hydration and shows
+  More like this after Worth revisiting, hidden when empty.
 - **Digest preview.** `/digest` (reading-lite-kl7y.10), under
   `src/routes/_authed` with no nav item, reads `GET /api/digest/preview` in
   the browser (`src/digest-preview.ts`, `src/api/digest.ts`): the next digest
