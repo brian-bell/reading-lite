@@ -15,6 +15,7 @@ the local capture environment, a Mac, not CI.
 | `docs/openapi.yaml` against `src/schemas/api.ts` | The desk, digest preview, threads, terms, meaning search, More like this, list and detail schemas were converted from zod to JSON Schema and compared field by field: the same properties, required fields, enums, nullability and closure. The only differences are string length floors the document leaves out throughout, and request bodies documented as closed where the server drops unknown fields, as every other body in the document is |
 | Statuses | The documented statuses of each new endpoint match the router's: 404 for an unknown reading or one in no thread, 409 `desk_full`, `not_ready` and the provider-key refusals, 429 for spend limits, 503 when the provider does not answer |
 | Screenshot package | 16 JPEGs from the run above; each inspected; sizes and SHA-256 hashes recomputed into `capture-manifest.json`, with `walkthrough.html` scene data generated from it |
+| Reproduction | A second full run from a clean build reproduced 13 of the 16 JPEGs byte for byte. The three desk captures differ only in the Processing rows' pulsing dot, caught at another frame |
 | Walkthrough | Opened in headless Chromium: all 16 scenes load at their native width, Next stops at the last scene, the scene picker selects, Play advances after five seconds, and no console errors |
 
 ## The phone bar
