@@ -671,14 +671,10 @@ describe("tenant guards", () => {
     }
   });
 
-  // Mail cannot be recalled: a digest built from the wrong tenant's list, or
-  // sent to the deployment's EMAIL_TO, leaks titles for good. The preview read
-  // half an hour before must name the send the cron then makes, and carry only
-  // what that mail carries.
-  // Intent (the user's ask, 2026-12-10): "loosen the recent sign-in requirement
-  // for api key and provider changes". API token create takes a sign-in from the
-  // last 24 hours, provider keys take any live session and announce a save by
-  // mail, and email change and account deletion keep 10 minutes.
+  // Intent: API token and provider key changes ask for a recent sign-in less
+  // often. Token create takes a sign-in from the last 24 hours, provider keys
+  // take any live session and announce a save by mail, and email change and
+  // account deletion keep 10 minutes.
   it("asks for a recent sign-in only for the account changes that need one", async () => {
     const session = await signIn(FOUNDER_EMAIL, "clm_guards_recent");
     const providerEnv = { ...workerEnv, PROVIDER_KEY_SECRET: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" };
@@ -750,6 +746,10 @@ describe("tenant guards", () => {
     expect(await userStatus(FOUNDER_TENANT_ID)).toBe("active");
   });
 
+  // Mail cannot be recalled: a digest built from the wrong tenant's list, or
+  // sent to the deployment's EMAIL_TO, leaks titles for good. The preview read
+  // half an hour before must name the send the cron then makes, and carry only
+  // what that mail carries.
   it("previews and sends each tenant's digest only to that tenant, with only its own readings", async () => {
     const PREVIEW_AT = "2026-09-02T08:30:00.000Z";
     const NOW_MS = Date.parse("2026-09-02T09:00:00.000Z");
