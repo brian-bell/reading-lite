@@ -493,7 +493,7 @@ function CatalogFind({ search, question }: { search: CatalogSearch; question?: M
       {meaning ? (
         <p className="form-hint">
           {WORKERS_AI_EMBEDDINGS
-            ? "Compares your question with your readings. It needs neither provider key."
+            ? "Compares your question with your readings. It needs no provider key."
             : "Embeds your question with your key (a fraction of a cent) and compares it with your readings."}
         </p>
       ) : null}

@@ -66,6 +66,24 @@ function writer(settings: ProviderSettings): string {
 }
 
 /**
+ * An optional provider other than `except` whose key is connected: choosing it
+ * resumes saving without an OpenAI key. Null when there is none.
+ */
+function otherActive(settings: ProviderSettings, except: ProviderId): string | null {
+  const keys = { anthropic: settings.anthropic_credential, gemini: settings.gemini_credential } as const;
+  for (const id of ["anthropic", "gemini"] as const) {
+    if (id !== except && keys[id]?.status === "active") return PROVIDERS[id].name;
+  }
+  return null;
+}
+
+/** The way back to saving when the OpenAI key is missing: connect it, or choose a provider whose key is connected. */
+function toKeepSaving(settings: ProviderSettings, except: ProviderId): string {
+  const other = otherActive(settings, except);
+  return other ? `Connect an OpenAI key or choose ${other} to keep saving.` : "Connect an OpenAI key to keep saving.";
+}
+
+/**
  * The cards for a provider that is optional beside OpenAI (Anthropic and
  * Gemini). With Workers AI embeddings, connecting the key alone chooses it.
  */
@@ -94,7 +112,7 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
         return `Summaries already use ${writer(settings)}, so nothing else changes. Your readings and their summaries stay as they are.`;
       }
       return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
-        ? "Summaries go back to OpenAI, so saving waits until you connect an OpenAI key. Your readings and their summaries stay as they are."
+        ? `Summaries go back to OpenAI, so saving waits until you connect an OpenAI key${otherActive(settings, provider) ? ` or choose ${otherActive(settings, provider)}` : ""}. Your readings and their summaries stay as they are.`
         : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
     },
     // The settings are the ones after the removal, so the writer is whoever the
@@ -104,7 +122,7 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
         return `Your ${name} key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`;
       }
       return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
-        ? `Your ${name} key was removed. Connect an OpenAI key to keep saving. Your readings and their summaries stay as they are.`
+        ? `Your ${name} key was removed. ${toKeepSaving(settings, provider)} Your readings and their summaries stay as they are.`
         : `Your ${name} key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.`;
     },
   };
@@ -135,7 +153,7 @@ const KEY_COPY: Record<ProviderId, KeyCopy> = {
     removed: (settings) =>
       WORKERS_AI_EMBEDDINGS && settings.summarization_provider !== "openai"
         ? `Your key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`
-        : "Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key.",
+        : `Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key${WORKERS_AI_EMBEDDINGS && otherActive(settings, "openai") ? ` or choose ${otherActive(settings, "openai")}` : ""}.`,
   },
   anthropic: optionalKeyCopy(
     "anthropic",

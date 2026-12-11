@@ -44,6 +44,9 @@ function serve(initial: ProviderSettings) {
         return Response.json({ day_key: "2026-09-11", charged_microdollars: 0, effective_daily_spend_microdollars: 2_000_000, reset_at_ms: 1_789_171_200_000, observed_at_ms: 1_789_100_000_000 });
       }
       if (request.method === "DELETE" && path === "/api/auth/provider/gemini") stored = { ...stored, gemini_credential: null };
+      if (request.method === "DELETE" && path === "/api/auth/provider/anthropic") {
+        stored = { ...stored, anthropic_credential: null, summarization_provider: "openai" };
+      }
       return Response.json(stored);
     }),
   );
@@ -91,5 +94,19 @@ describe("key cards for a reader with Anthropic and Gemini keys but no OpenAI ke
     await waitFor(() => expect(within(card).getByText(/Your Gemini key was removed/)).toBeVisible());
     expect(card).toHaveTextContent("Summaries use Anthropic.");
     expect(card).not.toHaveTextContent("Connect an OpenAI key");
+  });
+
+  // Review finding F11: removing the chosen key sends the reader to OpenAI, where saving needs a key,
+  // but choosing the provider whose key still works resumes saving too.
+  it("names the other connected provider as a way to keep saving when the chosen key is removed", async () => {
+    const user = userEvent.setup();
+    serve(ANTHROPIC_AND_GEMINI);
+    await renderPage();
+    const card = screen.getByRole("region", { name: "Anthropic" });
+    await user.click(within(card).getByRole("button", { name: "Remove key…" }));
+    expect(within(screen.getByRole("dialog", { name: "Remove your Anthropic key?" })).getByText(/or choose Gemini/)).toBeVisible();
+    await user.click(within(screen.getByRole("dialog", { name: "Remove your Anthropic key?" })).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(within(card).getByText(/Your Anthropic key was removed/)).toBeVisible());
+    expect(card).toHaveTextContent("Connect an OpenAI key or choose Gemini to keep saving.");
   });
 });

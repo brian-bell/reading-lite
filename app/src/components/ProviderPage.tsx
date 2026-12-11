@@ -212,7 +212,7 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
       <p className="provider-text">
         The provider you choose writes each summary and decides how readings connect and where they disagree.{" "}
         {WORKERS_AI_EMBEDDINGS
-          ? "Search and related readings need neither key. "
+          ? "Search and related readings need no provider key. "
           : "Embeddings always use your OpenAI key. "}
         A change applies to readings processed after it.
       </p>
