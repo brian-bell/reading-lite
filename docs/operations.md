@@ -397,7 +397,7 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 | `AUTH_PREVIOUS_ROOT_SECRET` | optional, previous root during a bounded rotation window |
 | `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Required where `TENANT_PROVIDER_KEYS=1` (staging and production); set it before turning the switch on in any other environment. Separate from `AUTH_ROOT_SECRET` |
 | `PROVIDER_KEY_PREVIOUS_SECRET` | optional, previous provider-key root during a bounded rotation window |
-| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): embeddings, and the default OpenAI summarizer. Kept as the rollback where the switch is on |
+| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): embeddings, and the default OpenAI summarizer. Staging and production do not hold it; put it back before switching off |
 | `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
 | `X_API_BEARER_TOKEN` | only for `x.com` / `twitter.com` status URL imports |
 | `RESEND_API_KEY` | required on staging/production, magic-link auth mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
@@ -411,14 +411,14 @@ paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
 The OpenAI key pays for embeddings. Summaries and both judges use the key of
 the reader's summarization provider: the OpenAI key by default, or the
-Anthropic key when the reader chose Anthropic on `/account/provider`. Keep both
-deployment keys on the Worker through the rollout's observation period,
-because switching `TENANT_PROVIDER_KEYS` off is the rollback and runs on them.
-Both leave the Worker together in step 4 of reading-lite-gh341.13. Operator
-tools (`corpus ingest`, `corpus recover --batch`, `corpus refresh-connections`,
-`corpus refresh-tensions`, `eval summarizer`) read their own `OPENAI_API_KEY`
-and `ANTHROPIC_API_KEY` from the local vars files, so removing the Worker's
-keys does not affect them.
+Anthropic key when the reader chose Anthropic on `/account/provider`. Neither
+the staging nor the production Worker holds the deployment keys: both were
+removed once production ran on readers' keys (reading-lite-gh341.13), so
+[switching reader keys off](#switching-reader-keys-off) starts by putting them
+back. Operator tools (`corpus ingest`, `corpus recover --batch`,
+`corpus refresh-connections`, `corpus refresh-tensions`, `eval summarizer`)
+read their own `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` from the local vars
+files, so the Worker's keys never affected them.
 
 Public widget key `TURNSTILE_SITE_KEY` is a `[vars]` value, not a secret.
 `GET /api/auth/login-options` returns `{ turnstile_site_key }` only when
@@ -454,16 +454,17 @@ records the version that sealed it. Rotate them as
 
 #### Switching reader keys off
 
-While the Worker still holds its deployment keys, switching
-`TENANT_PROVIDER_KEYS` off is the rollback for readers' own keys:
+Switching `TENANT_PROVIDER_KEYS` off moves an environment back to the
+deployment keys. Staging and production no longer hold them, so:
 
-1. Set the environment's `TENANT_PROVIDER_KEYS` to `"0"` in `wrangler.toml`
+1. Put the deployment keys back on the Worker:
+   `wrangler secret put OPENAI_API_KEY --env <env>`, and `ANTHROPIC_API_KEY`
+   where `SUMMARIZER_PROVIDER` is `anthropic`.
+2. Set the environment's `TENANT_PROVIDER_KEYS` to `"0"` in `wrangler.toml`
    and deploy it the way that environment deploys: production through a merge
    to `main`, staging by hand (see [Staging lifecycle](#staging-lifecycle)).
-2. The deploy's [secret preflight](#secret-preflight) now requires
-   `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY` where `SUMMARIZER_PROVIDER` is
-   `anthropic`. Once step 4 of reading-lite-gh341.13 has removed them, it
-   refuses before migrating or uploading, so restore them first.
+   The deploy's [secret preflight](#secret-preflight) then requires the keys
+   from step 1 and refuses before migrating or uploading when one is missing.
 3. From the next queue delivery, paid calls use the deployment keys and log
    `payer: "operator"`. Summaries follow `SUMMARIZER_PROVIDER`, `ANTHROPIC_MODEL`
    and the environment's effort vars instead of each reader's choice, and

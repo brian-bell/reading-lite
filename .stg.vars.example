@@ -7,9 +7,9 @@
 # Secrets still need to be set in Cloudflare with:
 #   wrangler secret put AUTH_ROOT_SECRET --env staging
 #   wrangler secret put PROVIDER_KEY_SECRET --env staging   (staging runs TENANT_PROVIDER_KEYS=1)
-#   wrangler secret put OPENAI_API_KEY --env staging        (rollback while the switch is on)
+#   wrangler secret put OPENAI_API_KEY --env staging        (only before switching TENANT_PROVIDER_KEYS off)
 #   wrangler secret put X_API_BEARER_TOKEN --env staging
-# When SUMMARIZER_PROVIDER=anthropic (rollback while the switch is on):
+# When SUMMARIZER_PROVIDER=anthropic (only before switching TENANT_PROVIDER_KEYS off):
 #   wrangler secret put ANTHROPIC_API_KEY --env staging
 #
 # `ops founder bootstrap` reads AUTH_ROOT_SECRET and READER_API_TOKEN from this
