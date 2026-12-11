@@ -9,6 +9,7 @@ the local capture environment, a Mac, not CI.
 | Check | Result |
 | --- | --- |
 | `npm run test:browser` in `app/` | 45/45 passed: the 11 cases of `e2e/coverage.ts` in each of `desktop-light`, `desktop-dark`, `phone-light` and `phone-dark`, and the onboarding walk. Each matrix case runs axe (WCAG 2.2 AA), the offscreen and sideways-scroll checks, and the keyboard pass, and saves the full-page capture this package converts |
+| The matrix ten times in a row | 440/440 passed. Before the catalog case waited for hydration, 2 of 440 failed: it opened a reading before the term page hydrated and lost the way back to the catalog. Holding the page's scripts back fails that case every time without the wait and passes with it |
 | Sideways-scroll check before the phone bar fix | Failed all 11 `phone-light` cases: the page was 399 px wide in a 390 px viewport. The desktop cases passed |
 | Phone bar width, 320 to 650 px | After the fix, no page overflow at any of 27 widths from 320 to 650 px. The icons show from 420 px; at 399 px and above they already fit in Apple's system face |
 | `docs/openapi.yaml` against `src/router.ts` | Every `/api` and `/health` route the router registers is documented, except the local-only development mailbox, which the document excludes by design |
