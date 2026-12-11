@@ -44,6 +44,7 @@ pinned.
 | `GET /api/readings/:id/content` and `/content/raw` | Owner succeeds; foreign equals unknown. | `readings look unknown` |
 | `GET /api/readings/:id/diagnostics` | Owner receives diagnostics; foreign equals unknown rather than exposing URL ownership, objects or attempts. | `readings look unknown` |
 | `POST /api/readings/search` | Each caller's results hold only its own ids. | `same URL` |
+| `GET /api/threads` and `/api/threads/:id` | The owner's thread lists its reading and a peer; B's list is empty, and B's read of A's thread equals an unknown id. FrontendReads `threads` and `thread` match. | `readings look unknown` |
 | `POST /api/readings/:id/reprocess` | Foreign equals unknown; owner remains ready. | `readings look unknown`. The owner's later activation and queue-send rollback are no longer pinned. |
 | `DELETE /api/readings/:id` | Foreign equals unknown and purges nothing. Owner delete removes the reading row, content, URL claim and embedding. | `readings look unknown`; the purge itself is `test/integration/publication-guards.test.ts`, `a purged reading leaves no row and takes no late write` |
 | Connection/novelty output | A's second reading sees A's first as a neighbour/connection; B sees neither, and B's summarizer prompt names no reading. | `same URL` |

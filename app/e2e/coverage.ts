@@ -231,7 +231,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     state: "signed-in",
     heading: "A quieter internet is a choice we can make",
     fixture: "attention",
-    // The thread strip reads the relationship graph after hydration
+    // The thread strip reads its thread after hydration
     // (reading-lite-kl7y.3), and More like this its similar readings
     // (reading-lite-kl7y.5), so the page is measured with both in place.
     stub: (page) => serveReadingsInBrowser(page),
@@ -246,7 +246,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     },
   },
   // The pack's two threads, its tension pairs, and the readings standing
-  // alone, rendered on the server from the relationship graph (reading-lite-kl7y.3).
+  // alone, rendered on the server from the threads read (reading-lite-kl7y.3).
   {
     name: "threads-signed-in",
     path: "/threads",

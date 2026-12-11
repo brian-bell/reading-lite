@@ -6,9 +6,8 @@ import { whoamiQueryKey, type Identity } from "../identity";
 import { hostnameOf, publishedOn, savedOn, sourceLabel } from "../reading-presentation";
 import { readingQueryOptions } from "../reading-query";
 import { catalogIndexQueryKey, catalogSearchOf } from "../catalog";
-import { relationshipsQueryKey } from "../relationships";
-import { relationshipsQueryOptions } from "../relationships-query";
-import { threadFor, threadsOf, type Thread } from "../threads";
+import { THREADS_QUERY_ROOT, type Thread } from "../threads";
+import { threadQueryOptions } from "../threads-query";
 import { hasRelationships } from "../reading-relationships";
 import { searchForView, type ReadingView } from "../reading-view";
 import { isProcessing, type Reading, type ReadingResult } from "../reading";
@@ -115,18 +114,18 @@ function watchKeyOf(data: ReadingResult | undefined): string | null {
 }
 
 /**
- * The thread this reading is in, from the relationship graph (design spec,
- * Screens: Reading). Only observed here, never prefetched, so it is read in
+ * The thread this reading is in (design spec, Screens: Reading), from that
+ * one thread's read. Only observed here, never prefetched, so it is read in
  * the browser after hydration and the reading's server render stays bounded.
- * Nothing while it loads or when the read fails or is refused: the strip
- * takes no space then, and the rest of the page is unaffected.
+ * Nothing while it loads, when the reading is in no thread, or when the read
+ * fails or is refused: the strip takes no space then, and the rest of the
+ * page is unaffected.
  */
 function useThreadOf(id: string): Thread | undefined {
   const queryClient = useQueryClient();
   const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
-  const { data, status } = useQuery(relationshipsQueryOptions(queryClient, identity));
-  const graph = status === "success" && data.state === "ready" ? data.value : undefined;
-  return useMemo(() => (graph ? threadFor(threadsOf(graph), id) : undefined), [graph, id]);
+  const { data, status } = useQuery(threadQueryOptions(queryClient, identity, id));
+  return status === "success" && data.state === "ready" ? (data.value ?? undefined) : undefined;
 }
 
 /** Something said once in the polite region. A new object each time, so saying the same words again is a new event. */
@@ -156,7 +155,7 @@ function useOutcomeAnnouncement(id: string, data: ReadingResult | undefined): Sa
     if (was === null || key !== null) return;
     void queryClient.invalidateQueries({ queryKey: ["library"] });
     void queryClient.invalidateQueries({ queryKey: DESK_QUERY_ROOT });
-    void queryClient.invalidateQueries({ queryKey: relationshipsQueryKey });
+    void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_ROOT });
     void queryClient.invalidateQueries({ queryKey: catalogIndexQueryKey });
     void queryClient.invalidateQueries({ queryKey: sourceQueryKey(id) });
     void queryClient.invalidateQueries({ queryKey: diagnosticsQueryKey(id) });

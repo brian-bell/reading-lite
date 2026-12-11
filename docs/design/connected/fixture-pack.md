@@ -138,10 +138,12 @@ both in Needs you and in Ready since.
   `old-manifest` and `marginalia`. The snapshot's `list_index` carries
   read-time staleness and each row's `connection_count` and `tension_count`,
   as the list route serves it.
-- The snapshot's `relationships` is the `GET /api/readings/relationships`
-  body: the rows whose target is in the pack, projected through the same
-  `manifestToRows` the seeder writes, and the ready readings plus each row's
-  ends. The browser suite serves it for `/threads` and the reading page.
+- The snapshot's `threads` is the `GET /api/threads` body and its `thread`
+  maps each thread member's id to its `GET /api/threads/:id` body. Both are
+  derived by the Worker's own thread module from the pack's ready rows and
+  the rows between them, projected through the same `manifestToRows` the
+  seeder writes. The browser suite serves them for `/threads`, `/threads/$id`
+  and the reading page.
 
 ## What the pack deliberately does not cover
 

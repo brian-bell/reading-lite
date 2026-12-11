@@ -500,22 +500,55 @@ export const GetReadingResponseSchema = ManifestSchema.extend({
 });
 export type GetReadingResponse = z.infer<typeof GetReadingResponseSchema>;
 
-// GET /api/readings/relationships: the tenant's relationship graph, for the
-// frontend's threads. `readings` is every ready reading plus any other reading
-// at either end of a listed relationship, after read-time staleness.
-// `relationships` is every stored row whose target is a live reading (the
-// source is one by its foreign key), ordered by source, kind and position.
-export const RelationshipsReadingSchema = z
+// GET /api/threads and GET /api/threads/:id: the tenant's threads, derived from
+// its ready readings and the relationships between them (src/modules/threads.ts).
+// A thread's readings are oldest first; `id` is its oldest reading's.
+export const ThreadReadingSchema = z
   .object({
     id: z.string().min(1),
     url: z.string().url(),
     title: z.string().min(1).optional(),
-    status: ManifestStatusSchema,
-    tags: z.array(z.string()).optional(),
     created_at: z.string().datetime(),
   })
   .strict();
-export type RelationshipsReading = z.infer<typeof RelationshipsReadingSchema>;
+export type ThreadReading = z.infer<typeof ThreadReadingSchema>;
+
+export const ThreadSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    readings: z.array(ThreadReadingSchema).min(2),
+    /** Tension pairs with both ends in this thread. */
+    tension_count: z.number().int().nonnegative(),
+  })
+  .strict();
+export type Thread = z.infer<typeof ThreadSchema>;
+
+/** A tension read in the active voice: `a` supersedes or qualifies `b`, or contradicts it. */
+export const ActiveTensionKindSchema = TensionKindSchema.exclude(["superseded_by", "qualified_by"]);
+export type ActiveTensionKind = z.infer<typeof ActiveTensionKindSchema>;
+
+export const TensionPairSchema = z
+  .object({
+    a: ThreadReadingSchema,
+    b: ThreadReadingSchema,
+    kind: ActiveTensionKindSchema,
+    reason: z.string(),
+  })
+  .strict();
+export type TensionPair = z.infer<typeof TensionPairSchema>;
+
+// GET /api/threads: every thread, most recently extended first; every tension
+// pair, newest first by its later reading; and the ready readings in no
+// thread, newest first. No connection rows: the list shows none.
+export const GetThreadsResponseSchema = z
+  .object({
+    threads: z.array(ThreadSchema),
+    tensions: z.array(TensionPairSchema),
+    standing_alone: z.array(ThreadReadingSchema),
+  })
+  .strict();
+export type GetThreadsResponse = z.infer<typeof GetThreadsResponseSchema>;
 
 const RelationshipEnds = { source_id: z.string().min(1), target_id: z.string().min(1), reason: z.string() };
 export const RelationshipRowSchema = z.discriminatedUnion("kind", [
@@ -524,13 +557,13 @@ export const RelationshipRowSchema = z.discriminatedUnion("kind", [
 ]);
 export type RelationshipRow = z.infer<typeof RelationshipRowSchema>;
 
-export const GetReadingRelationshipsResponseSchema = z
-  .object({
-    readings: z.array(RelationshipsReadingSchema),
-    relationships: z.array(RelationshipRowSchema),
-  })
-  .strict();
-export type GetReadingRelationshipsResponse = z.infer<typeof GetReadingRelationshipsResponseSchema>;
+// GET /api/threads/:id: the thread containing reading `:id`, whichever member
+// it is, with every stored row between two of its readings, by source, kind
+// and position. 404 when the reading is unknown or in no thread.
+export const GetThreadResponseSchema = ThreadSchema.extend({
+  relationships: z.array(RelationshipRowSchema),
+}).strict();
+export type GetThreadResponse = z.infer<typeof GetThreadResponseSchema>;
 
 export const TermCountSchema = z
   .object({

@@ -197,7 +197,7 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
 `vitest.workspace.ts` separates Workers and Node pools. Integration tests run
 on workerd; unit tests run in the Node pool unless they need `cloudflare:test`,
 `cloudflare:workers`, or workerd semantics, in which case list them in
-`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is six files no integration
+`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is eight files no integration
 test owns: `test/unit/operator-guards.test.ts` (operator, deploy and batch
 refusals, app fixture freshness), `control-plane-guards.test.ts` (account
 teardown, paid dispatch, provider-key binding), `pipeline-guards.test.ts`
@@ -211,7 +211,10 @@ discovery paths, and the MCP auth fallback paths `/register`, `/authorize`,
 `/.well-known/oauth-authorization-server.json`) and
 `test/unit/oauth-discovery.test.ts` (those paths and `/register`, `/authorize`,
 `/token`, `/sse`, `/.well-known/mcp.json`, and
-`/.well-known/oauth-authorization-server.json` answer JSON 404). The Workers pool is four files of
+`/.well-known/oauth-authorization-server.json` answer JSON 404),
+`test/unit/threads.test.ts` (thread grouping, the split above 12, naming
+and tension pairs) and `test/unit/changed-jobs.test.ts` (the CI path map's
+jobs for paths whose route pairing it must keep). The Workers pool is four files of
 guards in `test/integration/`: `tenant-guards.test.ts` (foreign equals unknown
 over HTTP, MCP and FrontendReads, two-tenant save-to-ready,
 session/token/account isolation, cookie CSRF and Origin, digest recipients),

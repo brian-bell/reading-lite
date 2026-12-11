@@ -7,7 +7,7 @@ import { whoamiQueryKey, type Identity } from "../identity";
 import type { ReprocessMarkdownBody } from "../import-markdown";
 import { expectedLayoutOf, readingQueryKey } from "../reading";
 import { catalogIndexQueryKey } from "../catalog";
-import { relationshipsQueryKey } from "../relationships";
+import { THREADS_QUERY_ROOT } from "../threads";
 import type { ReprocessOutcome } from "../reprocess";
 
 // Retry on a failed reading and Reprocess on a ready one (#410), and Import a
@@ -105,7 +105,7 @@ export function useReprocess(id: string, processing: boolean): Reprocess {
         CHANGED_THE_READING.has(kind) ? queryClient.invalidateQueries({ queryKey: readingQueryKey(id) }) : undefined,
         kind === "started" ? queryClient.invalidateQueries({ queryKey: ["library"] }) : undefined,
         kind === "started" ? queryClient.invalidateQueries({ queryKey: DESK_QUERY_ROOT }) : undefined,
-        kind === "started" ? queryClient.invalidateQueries({ queryKey: relationshipsQueryKey }) : undefined,
+        kind === "started" ? queryClient.invalidateQueries({ queryKey: THREADS_QUERY_ROOT }) : undefined,
         kind === "started" ? queryClient.invalidateQueries({ queryKey: catalogIndexQueryKey }) : undefined,
       ]);
     },

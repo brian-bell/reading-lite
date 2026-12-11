@@ -99,15 +99,16 @@ export class FrontendReads extends WorkerEntrypoint {
     return { status: 200, body: libraryPage(LIBRARIES[sessionKeyOf(cookie)], { q, tag, offset }) };
   }
 
-  // The tenant's library as its relationship graph: ready readings and no
-  // rows, so /threads lists each as standing alone.
-  async relationships({ cookie, host }) {
+  // The tenant's threads: no relationships, so /threads lists each ready
+  // reading as standing alone.
+  async threads({ cookie, host }) {
     if (host !== SMOKE_HOST) return { status: 400, body: { error: "invalid request" } };
     if (cookie?.includes("__Host-session=backend-down")) throw new Error("backend unavailable");
     const session = sessionOf(cookie);
     if (!session) return { status: 401, body: { error: "unauthorized" } };
     await new Promise((resolve) => setTimeout(resolve, session.delayMs));
-    return { status: 200, body: { readings: LIBRARIES[sessionKeyOf(cookie)], relationships: [] } };
+    const alone = LIBRARIES[sessionKeyOf(cookie)].map(({ id, url, title, created_at }) => ({ id, url, title, created_at }));
+    return { status: 200, body: { threads: [], tensions: [], standing_alone: alone } };
   }
 
   // The desk: the tenant's own row on it, and nothing else in any group.

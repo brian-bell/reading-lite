@@ -93,56 +93,53 @@ shapes. None of them makes a paid call except [meaning search](#meaning-search).
 Each new path under `/api/readings/` is a fixed segment, registered before
 `/api/readings/:id`, as `/api/readings/lookup` already is.
 
-### Relationships list (reading-lite-kl7y.3)
+### Thread reads (reading-lite-kl7y.3, reading-lite-kl7y.12)
 
-`GET /api/readings/relationships`, scope `readings:read`. It is one
-side-effect-free read.
+`GET /api/threads` and `GET /api/threads/:id`, scope `readings:read`. Both
+are side-effect-free and derive threads at read time from one statement over
+the tenant's ready readings and the `reading_relationships` rows between
+them. Rows reaching a pending, failed or purged reading are left out.
 
 ```json
 {
-  "readings": [
-    { "id": "rd_a", "title": "…", "url": "https://…", "status": "ready",
-      "tags": ["attention"], "created_at": "2026-09-01T…Z" }
+  "threads": [
+    { "id": "rd_a", "name": "Attention", "tension_count": 1,
+      "readings": [{ "id": "rd_a", "title": "…", "url": "https://…",
+                     "created_at": "2026-09-01T…Z" }, …] }
   ],
-  "relationships": [
-    { "source_id": "rd_a", "target_id": "rd_b", "kind": "connection", "reason": "…" },
-    { "source_id": "rd_a", "target_id": "rd_c", "kind": "tension",
-      "tension_kind": "contradicts", "reason": "…" }
-  ]
+  "tensions": [
+    { "a": { "id": "rd_c", … }, "b": { "id": "rd_a", … },
+      "kind": "contradicts", "reason": "…" }
+  ],
+  "standing_alone": [{ "id": "rd_d", … }]
 }
 ```
 
-- `relationships` holds every row in the tenant's `reading_relationships`
-  whose source and target are both live readings. Rows with a dangling
-  target are left out. Order is `source_id, kind, position`.
-- `readings` holds every ready reading in the tenant, including those with
-  no relationships, plus any reading of another status that appears on
-  either end of a listed relationship. Staleness is applied. The frontend
-  builds threads from the ready ones and lists the ready readings in no
-  thread as standing alone, so a library with no relationships still shows
-  every ready reading on `/threads`.
-- Size: one entry per ready reading, and about five connection rows per
-  reading, plus tensions. kl7y.3 measures the response over the extended
-  fixture pack and records the bytes per reading. If a library of 2,000
-  readings would pass 1 MB, the slice proposes per-thread reads before
-  shipping.
-- Measured (kl7y.3): over the fixture pack the response is 6,605 bytes for
-  17 readings and 15 rows, 389 bytes per reading (1,936 gzipped). A
-  reading entry averages 202 bytes and a row 210, most of it the reason. At
-  the pack's density 2,000 readings is about 0.78 MB, but at the five rows
-  per reading assumed above it is about 1,250 bytes per reading, 2.5 MB
-  uncompressed and about 0.7 MB gzipped, so a full library passes 1 MB.
-  The proposal: keep this read for `/threads`, but drop `reason` from it
-  (the list shows no reasons) and add `GET /api/threads/:id` returning one
-  thread's readings and rows with reasons for `/threads/$id` and the reading
-  page's strip. Without reasons a row is about 90 bytes, so 2,000 readings
-  is about 1.3 MB at five rows each; the list read would also need its rows
-  reduced to pairs (one per unordered pair), which halves it. Tracked in
-  reading-lite-kl7y.12; this slice ships the single read.
-- Server render: `/threads` and `/threads/$id` read it through a new
-  `FrontendReads.relationships` method and `backend-reads.ts`. The reading
-  page fetches it in the browser after hydration, as the Source view does, so
-  the reading's server render stays bounded.
+- `GET /api/threads` backs `/threads`. It carries every thread, every
+  [tension pair](#tension-pairs) and the ready readings in no thread, so a
+  library with no relationships still shows every ready reading. It carries
+  no connection rows, because the list shows no reasons.
+- `GET /api/threads/:id` backs `/threads/$id` and the reading page's strip.
+  It answers the thread containing reading `:id` (see [threads](#threads),
+  rule 5) with `relationships`: every stored row between two of its
+  readings, as `{ source_id, kind, target_id, tension_kind?, reason }`. It is
+  404 when the reading is in no thread.
+- Why two reads (kl7y.12): kl7y.3 shipped one read,
+  `GET /api/readings/relationships`, returning every ready reading and every
+  live row. Over the fixture pack it was 6,605 bytes for 17 readings and 15
+  rows (1,936 gzipped). At five rows per reading, a library of 2,000 would be
+  about 2.5 MB. The list read now carries no rows: over the same pack it is
+  3,763 bytes (1,190 gzipped), about 250 bytes per ready reading and 0.5 MB
+  at 2,000 readings, however dense the connections. A thread body is about
+  1.6 KB for three readings and 3.1 KB for eight.
+- Threads are derived in the Worker (`src/modules/threads.ts`), not the
+  frontend. A per-thread read needs thread membership, and a thread's name
+  depends on the whole library, so the browser can no longer derive them
+  from what it is sent.
+- Server render: `/threads` and `/threads/$id` read through
+  `FrontendReads.threads` and `FrontendReads.thread` and `backend-reads.ts`.
+  The reading page fetches its thread in the browser after hydration, as the
+  Source view does, so the reading's server render stays bounded.
 
 `GET /api/readings/:id` adds `created_at` to each `relationship_targets`
 entry, so the reading page can compute [Worth revisiting](#worth-revisiting)
@@ -349,14 +346,17 @@ will cover, from its exclusive start to now.
 - `/digest` renders the items in the app's design. The desk tile shows the
   count and `next_send_at` in the reader's time zone.
 
-## Derivations in the frontend
+## Derivations
 
-These derivations are ported from the prototype's `study.ts` into
-`app/src/`, with tests. Each derivation has one test owner.
+These derivations are ported from the prototype's `study.ts`, with tests.
+Each derivation has one test owner. Threads and tension pairs are derived in
+the Worker (`src/modules/threads.ts`) and served by the
+[thread reads](#thread-reads-reading-lite-kl7y3-reading-lite-kl7y12); the
+rest are derived in `app/src/`.
 
 ### Threads
 
-From the relationships list (`app/src/threads.ts`):
+From the tenant's ready readings and the rows between them:
 
 1. Build an undirected graph over ready readings, with an edge for every
    connection and every tension. Direction is ignored, so a one-sided

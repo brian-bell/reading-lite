@@ -1,7 +1,7 @@
 // Stand-in for the backend's FrontendReads entrypoint (the repo root's
 // src/frontend-reads.ts) in the browser-evidence suite: same method names and
 // result shape, canned identities per session cookie, and reading detail, the
-// library's list, the desk and the relationship graph served from the fixture pack
+// library's list, the desk and the threads served from the fixture pack
 // snapshot (#366 via scripts/emit-app-fixture-pack.ts), with generated rows
 // past the list for paging.
 // Plain JavaScript so the app's TypeScript config doesn't need the full Workers
@@ -80,13 +80,21 @@ export class FrontendReads extends WorkerEntrypoint {
     return { status: 200, body: pack.catalog_index };
   }
 
-  // The /threads pages' server render: the pack's graph, or the new reader's
-  // empty one.
-  async relationships({ cookie }) {
+  // The /threads page's server render: the pack's threads, or the new
+  // reader's empty list.
+  async threads({ cookie }) {
     const identity = sessionOf(cookie);
     if (!identity) return { status: 401, body: { error: "unauthorized" } };
-    if (identity === NEW_READER) return { status: 200, body: { readings: [], relationships: [] } };
-    return { status: 200, body: pack.relationships };
+    if (identity === NEW_READER) return { status: 200, body: { threads: [], tensions: [], standing_alone: [] } };
+    return { status: 200, body: pack.threads };
+  }
+
+  // /threads/$id's server render: the pack's thread containing `id`.
+  async thread({ cookie, id }) {
+    const identity = sessionOf(cookie);
+    if (!identity) return { status: 401, body: { error: "unauthorized" } };
+    const body = identity === NEW_READER ? undefined : pack.thread[id];
+    return body ? { status: 200, body } : { status: 404, body: { error: "not found" } };
   }
 
   // The desk's server render: the pack's first-visit desk, or the new

@@ -67,7 +67,6 @@ owners reprocess under the same ID. Tenant rate/quota denials return 429 with
 | `GET /api/readings` | Newest-first list; `q` matches title/TLDR/URL/keywords by case-insensitive substring; `tag` is an exact case-insensitive tag. `person`, `org`, `keyword`, and `host` each match one term exactly and case-insensitively. At most one of those four may be non-blank, and two or more is 400. A blank value is ignored. `offset` defaults to 0, `limit` to 20 with range 1 to 100. Returns `{ readings, limit, offset, has_more }` |
 | `GET /api/readings/terms` | Ready readings only, one read, no query. Returns `{ people, orgs, keywords, hosts }`, each an array of `{ term, count }` |
 | `GET /api/readings/lookup?url=` | 200 `{ id }` for a valid owner, including pending/failed, otherwise 404. No claims, repair writes, or scans |
-| `GET /api/readings/relationships` | The tenant's relationship graph in one read: `{ readings, relationships }`. See [the relationships read](#the-relationships-read) |
 | `GET /api/readings/:id` | Full manifest with pending/ready/failed status, plus read-time `relationship_targets` |
 | `PATCH /api/readings/:id` | `{ title }`, trimmed, 1 to 1000 UTF-16 code units, well-formed Unicode, no control characters. Requires `readings:write`. Returns the same body as GET. Keeps the id, connections, tensions, captured content, embedding, and `updated_at`. 404 for an unknown id, including another tenant's. A later successful publish still sets the title from the new summary |
 | `GET /api/readings/:id/diagnostics` | Manifest, list row, URL ownership (reported in the `pointers` shape), the R2 objects under its key prefix, and up to 20 recent attempt records |
@@ -117,18 +116,38 @@ Each list row carries `connection_count` and `tension_count`: the reading's own
 connections and tensions whose target still exists. Archive `index.json` items
 do not carry them.
 
-### The relationships read
+## Thread routes
 
-`GET /api/readings/relationships` backs the Threads pages. `relationships` holds
-every `reading_relationships` row whose target is a live reading, ordered by
-`source_id`, then kind, then the row's position, each as
+Threads are derived at read time from the tenant's ready readings and the
+relationships between them; nothing about a thread is stored. Both reads
+require `readings:read`, make no provider call and are not paged.
+
+| Method and path | Behavior |
+|---|---|
+| `GET /api/threads` | `{ threads, tensions, standing_alone }` for the Threads list. Carries no relationship rows |
+| `GET /api/threads/:id` | The thread containing reading `:id`, whichever member it is, plus `relationships`. 404 when the reading is unknown, not ready, or in no thread, including another tenant's |
+
+A thread is a group of at least two ready readings linked by connections or
+tensions, ignoring direction, as `{ id, name, readings, tension_count }`.
+`readings` are oldest first, each `{ id, url, title?, created_at }`, and `id`
+is the oldest reading's. A group of more than 12 is split by its most common
+tag. `name` is one or two tags; [the design spec](design/next-direction/design-spec.md#threads)
+gives the naming rule. A link by any member's id keeps working when an older
+reading joins.
+
+`threads` is ordered by each thread's newest reading, newest first.
+`tensions` holds every tension between two ready readings as
+`{ a, b, kind, reason }`, read in the active voice: a stored `superseded_by` or
+`qualified_by` row is reported from its target as `supersedes` or `qualifies`,
+and two rows for the same pair are one entry. `standing_alone` lists the ready
+readings in no thread, newest first.
+
+`GET /api/threads/:id` adds `relationships`: every stored row between two of
+the thread's readings, ordered by `source_id`, kind, then position, each as
 `{ source_id, kind, target_id, tension_kind?, reason }`; `tension_kind` appears
-only on tensions. `readings` holds every ready reading, including ones with no
-relationship, plus any reading at either end of a listed row, ordered by id,
-each as `{ id, url, title?, status, tags?, created_at }` with read-time
-staleness applied. It is one statement, so the two lists are one snapshot. A
-purged target's rows are omitted rather than reported dangling. There is no
-paging and no paid call.
+only on tensions. Pending and failed readings, and rows reaching them, are in
+neither read. The graph behind both reads is one statement, so a thread's
+members and name come from one snapshot.
 
 ## Desk routes
 

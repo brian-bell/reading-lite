@@ -33,19 +33,17 @@ import {
   type DeskWriteResponse,
   type GetDeskResponse,
   type GetDigestPreviewResponse,
-  type GetReadingRelationshipsResponse,
   type GetReadingTermsResponse,
   type GetReadingResponse,
+  type GetThreadResponse,
+  type GetThreadsResponse,
   type GetWhoamiResponse,
   type ListInboxResponse,
   type PostInboxExistingResponse,
   type PostInboxStagedResponse,
 } from "./schemas/api";
-import {
-  projectRelationshipGraph,
-  projectRelationshipTargets,
-  relationshipTargetIds,
-} from "./modules/relationship-targets";
+import { projectRelationshipTargets, relationshipTargetIds } from "./modules/relationship-targets";
+import { presentThread, threadFor, threadsOf, threadsResponse } from "./modules/threads";
 import { sqlScope } from "./modules/db/request-sql";
 import type { Sql } from "./modules/db/sql";
 import { contentStoreFor, type ContentStore, type RawObject } from "./modules/stores/content-store";
@@ -268,6 +266,8 @@ export function createApp(opts: AppOptions = {}) {
   app.use("/api/desk", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/desk/*", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/digest/*", requirePrincipal(authNowMs), requireExpectedTenant());
+  app.use("/api/threads", requirePrincipal(authNowMs), requireExpectedTenant());
+  app.use("/api/threads/*", requirePrincipal(authNowMs), requireExpectedTenant());
 
   // The principal's own identity — no scope gate: every authenticated caller
   // may learn who it is. Operator tooling uses this to verify that a bearer
@@ -455,6 +455,27 @@ export function createApp(opts: AppOptions = {}) {
     return c.json(body);
   });
 
+  // Threads (reading-lite-kl7y.12): the list for /threads, and one thread with
+  // its rows' reasons for /threads/$id and the reading page's strip, so no
+  // page is sent the whole graph. Both derive from the same graph read, since
+  // a thread's membership and name depend on the whole library.
+  app.get("/api/threads", requireScope("readings:read"), async (c) => {
+    const { store } = storesFor(c.env, c.get("principal"), c.get("sql"));
+    const body: GetThreadsResponse = threadsResponse(await store.threadGraph());
+    return c.json(body);
+  });
+
+  app.get("/api/threads/:id", requireScope("readings:read"), async (c) => {
+    const { store } = storesFor(c.env, c.get("principal"), c.get("sql"));
+    const thread = threadFor(threadsOf(await store.threadGraph()), c.req.param("id"));
+    if (!thread) return c.json({ error: "not found" }, 404);
+    const body: GetThreadResponse = {
+      ...presentThread(thread),
+      relationships: await store.threadRows(thread.readings.map((reading) => reading.id)),
+    };
+    return c.json(body);
+  });
+
   app.get("/api/readings", requireScope("readings:read"), async (c) => {
     const parsed = ListReadingsQuerySchema.safeParse(c.req.query());
     if (!parsed.success) {
@@ -488,18 +509,6 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/readings/terms", requireScope("readings:read"), async (c) => {
     const { store } = storesFor(c.env, c.get("principal"), c.get("sql"));
     const body: GetReadingTermsResponse = await store.termsIndex();
-    return c.json(body);
-  });
-
-  // One side-effect-free read of the tenant's whole relationship graph, for
-  // the frontend's threads. A fixed segment, registered before /:id.
-  app.get("/api/readings/relationships", requireScope("readings:read"), async (c) => {
-    const { store } = storesFor(c.env, c.get("principal"), c.get("sql"));
-    const body: GetReadingRelationshipsResponse = projectRelationshipGraph(
-      await store.relationshipGraph(),
-      pendingTtlSeconds(c.env),
-      services.now(),
-    );
     return c.json(body);
   });
 
