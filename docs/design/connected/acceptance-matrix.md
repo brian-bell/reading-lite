@@ -203,7 +203,8 @@ key write needs a recent sign-in; a stored key sends security mail.
 Gemini (amended 2026-12-11) is a third card and a third choice that behave
 exactly as the Anthropic rows below with the names swapped: `gemini_credential`,
 `DELETE /api/auth/provider/gemini`, `gemini_key_required`, and "Key rejected by
-Gemini". Its model is Gemini 4 Hydrogen at a fixed medium thinking level, so
+Gemini". Wherever this page names Anthropic for `anthropic`, it names Gemini for
+`gemini`. Its model is Gemini 4 Hydrogen at a fixed medium thinking level, so
 choosing it replaces the effort control with a note that effort does not apply.
 A bad Gemini key is rejected by a 400 with `API_KEY_INVALID`, not a 401, and is
 still `invalid_key` on connect.

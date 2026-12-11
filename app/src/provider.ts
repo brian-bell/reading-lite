@@ -143,7 +143,7 @@ export function usageFromResponse(status: number, body: unknown): ProviderUsageR
 export type KeyRejection = "invalid_key" | "model_access";
 
 /**
- * What a key's POST answered, for either provider's route. The backend checks
+ * What a key's POST answered, for any provider's route. The backend checks
  * the key with its provider before storing it: `rejected` is the provider
  * refusing it, and `provider-unavailable` is the provider not answering, so
  * nothing was stored either way. `invalid` is a body the backend refused before asking. A 403

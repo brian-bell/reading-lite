@@ -48,9 +48,9 @@ const KEY_STATUS: Record<KeyState["kind"], string> = {
 
 type KeyFieldError = "empty" | "malformed" | "invalid_key" | "model_access";
 
-/** What differs between the two cards; everything else is said once, with the provider's name. */
+/** What differs between the cards; everything else is said once, with the provider's name. */
 interface KeyCopy {
-  /** What the key does with this provider summarizing, and with the other. */
+  /** What the key does with this provider summarizing, and with another. */
   roles(summarizes: boolean, settings: ProviderSettings): readonly { term: string; detail: string }[];
   missing: string;
   modelAccess: string;
@@ -406,7 +406,7 @@ export function ProviderKeySection({
 
 /**
  * Who pays and how keys are kept, said once wherever key cards are: under
- * both cards on the provider page, and under onboarding's key cards.
+ * the cards on the provider page, and under onboarding's key cards.
  */
 export function KeyTerms() {
   return (

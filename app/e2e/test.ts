@@ -566,8 +566,8 @@ const E2E_PROVIDER_LIMITS = {
 
 /**
  * GET /api/auth/provider bodies, one per key state the backend has
- * (reading-lite-gh341.8), and both keys with Anthropic writing summaries
- * (gh341.15.5).
+ * (reading-lite-gh341.8), and the Anthropic and Gemini bodies with Anthropic
+ * writing summaries (gh341.15.5).
  */
 export const E2E_PROVIDER = {
   missing: { ...E2E_PROVIDER_LIMITS, credential: null },
@@ -603,14 +603,15 @@ const E2E_KEY_ROUTES: Readonly<Record<string, E2EKeyRoute>> = {
 export const E2E_PROVIDER_API_KEY = "sk-proj-e2e0000000000000000c0de";
 
 /**
- * GET, POST, and DELETE /api/auth/provider, POST and DELETE .../anthropic,
- * POST .../preferences, and GET .../usage (reading-lite-gh341.8, gh341.15).
+ * GET, POST, and DELETE /api/auth/provider, POST and DELETE .../anthropic and
+ * .../gemini, POST .../preferences, and GET .../usage (reading-lite-gh341.8, gh341.15).
  * Awaited for the same reason as the sessions route: the provider page reads
  * the settings and usage on mount. A connect stores the key's last four and a
  * removal clears it, unless `connect` or `remove` gives the answer instead;
- * removing the Anthropic key puts summaries back on OpenAI, as the backend
- * does. A preferences save answers with the settings changed by the body, and
- * refuses Anthropic for summaries unless its key is active. Usage answers
+ * removing the chosen Anthropic or Gemini key puts summaries back on OpenAI, as
+ * the backend does. A preferences save answers with the settings changed by
+ * the body, and refuses Anthropic or Gemini for summaries unless its key is
+ * active. Usage answers
  * today's charges against the effective limit, unless `usage` gives the answer
  * instead.
  */

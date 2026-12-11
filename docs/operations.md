@@ -3076,7 +3076,7 @@ until their send is confirmed. A recorded allowance for the new period then take
 immediately, so recovery does not skip that period. Invalid cursor data fails closed and is retained
 for diagnosis rather than silently restarting a run.
 
-Issue #175 slice 3 consumes judge jobs with the configured OpenAI or Anthropic
+Issue #175 slice 3 consumes judge jobs with the configured OpenAI, Anthropic or Gemini
 relationship adapter. It reads the stored summary and current floored neighbours;
 it does not extract, embed, re-summarize, change status, or refresh tensions.
 Tensions are the separate tension jobs described below.

@@ -5,7 +5,7 @@ import type { ProviderId } from "../provider";
 // The way to the provider page from wherever a missing key stops a reader
 // (reading-lite-gh341.11): the empty library, /save before a first save, and
 // any capture write the backend refused for want of a key. The sentence names
-// the provider whose key is wanted (gh341.15); both keys are on that page.
+// the provider whose key is wanted (gh341.15); every provider's key is on that page.
 
 export function ConnectKeyLink({ primary = false }: { primary?: boolean }) {
   return (

@@ -527,7 +527,7 @@ return path is per origin.
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
   first unfiltered page has no readings opens the desk on three steps: open
   the samples, connect a key (the provider page's OpenAI key section, embedded,
-  with the Anthropic section beside it under Workers AI embeddings),
+  with the Anthropic and Gemini sections beside it under Workers AI embeddings),
   and save. The save step is an `aria-disabled` button until the key connects,
   then a link to `/save` in the same document. The `/` loader reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
@@ -537,8 +537,8 @@ return path is per origin.
   provider keys are on and the reader lacks an active key the backend needs,
   the empty library offers "Connect a key" and `/save` asks for a key above
   its form. Both name the provider whoami's `provider_key_provider` gives:
-  connect the OpenAI key, or replace the Anthropic key or switch summaries to
-  OpenAI. A save, import, reprocess, or inbox promote the backend refuses with
+  connect the OpenAI key, or replace the Anthropic or Gemini key or switch
+  summaries to OpenAI. A save, import, reprocess, or inbox promote the backend refuses with
   409 `provider_key_required` is the capture refusal `key-required`
   (`src/capture-refusal.ts`): one sentence with a link to the provider page
   and no Try again. Connecting a key clears the flag in the cached identity.
