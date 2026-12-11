@@ -15,9 +15,7 @@
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "typecheck": "tsc --noEmit",
     "test:browser": "playwright test",
-    "test:browser:ci": "BROWSER_EVIDENCE=essential playwright test",
-    "prototype:dev": "vite --config vite.prototypes.config.ts --host 127.0.0.1",
-    "prototype:build": "tsc -p tsconfig.prototypes.json && vite build --config vite.prototypes.config.ts"
+    "test:browser:ci": "BROWSER_EVIDENCE=essential playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.102.8",

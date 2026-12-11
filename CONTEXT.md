@@ -125,6 +125,45 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
   that read the TTL from env and apply the verdict onto the manifest / index-item
   shape.
 
+## Desk, threads, and catalog
+
+The reader's surfaces over their library (reading-lite-kl7y,
+[design](docs/design/next-direction/README.md)). Everything here but the desk
+is derived from the tenant's reading rows at request time; the desk alone is
+stored.
+
+- **Desk** — up to three readings (`DESK_CAP`), ready when added, set aside to
+  read next, in position order: `reading_desk` rows (`desk-store.ts`), which
+  cascade with their reading, so a purge or a wipe frees the slot. `POST /api/desk` adds,
+  `DELETE /api/desk/:id` takes one off, `DELETE /api/desk` clears.
+  `desk_position` rides on list rows and the detail but is never part of the
+  stored manifest. The desk page (`GET /api/desk?since=`) is the signed-in
+  home: what is on the desk, what needs the reader, what is processing, and
+  what became ready since the last visit.
+- **Thread** — ready readings joined by connections and tensions, direction
+  ignored: a connected component of up to 12 readings, a larger one split by
+  tag. Named by a tag; its id is its oldest reading's, and `/threads/:id`
+  resolves any member. Derived on every read (`src/modules/threads.ts`), never
+  stored. A ready reading in no thread **stands alone**.
+- **Tension pair** (Threads) — the stored tension rows between two readings,
+  normally one each way with inverse kinds, read as one pair in the active
+  voice: `a` supersedes, qualifies, or contradicts `b`, derived with the
+  threads (`src/modules/threads.ts`). Not the refresh scan's candidate pair
+  (below), which is two readings not yet judged.
+- **Catalog** — the index of terms across the tenant's ready readings, each
+  with how many readings carry it (`GET /api/readings/terms`); `/catalog` in
+  the app.
+- **Term** — one catalog entry: a person, organization, or keyword from the
+  summaries, or a host derived from the URL. Grouped case-insensitively and
+  shown in its most frequent spelling. As a **facet** (`person`, `org`,
+  `keyword`, or `host` on `GET /api/readings`, at most one) it keeps the
+  readings that carry it exactly, case-insensitively.
+- **Find** — the catalog's search. Text mode is the list read's `q`. Meaning
+  mode (`POST /api/readings/search`) embeds the reader's question once, a
+  paid call, and ranks readings by similarity above the floor. **More like
+  this** (`GET /api/readings/:id/similar`) is the same ranking from a
+  reading's stored embedding, unpaid.
+
 ## Account deletion
 
 - **Suppress** (`DELETE /api/account`, issue 195a) — recently authenticated
@@ -201,7 +240,7 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
 - **Refresh scan** — a gated weekly, founder-tenant full scan of ready readings
   at Sunday 03:07 UTC, in queue shards of 25. It reuses the offline neighbourhood-drift rules and
   only reads reading data. All shards finish before judge fan-out starts.
-- **Tension pair** — two readings, one in the other's floored ready
+- **Tension pair** (refresh) — two readings, one in the other's floored ready
   neighbourhood, stored canonically (`a < b`). The scan collects every pair that
   clears the overlap pre-filter and is not already judged; pairs dispatch after
   the connection judges, under their own weekly cap. Leftover pairs are not

@@ -5,7 +5,9 @@ three prototype directions on October 1, 2026 and chose to combine them into
 one app: the desk as home, tensions inside Threads, and Find inside the
 Catalog. The [prototype](README.md#frozen-source) is the visual and
 interaction reference. This document is the contract the slices implement.
-Where it is silent, [Connected](../connected/design-spec.md) applies.
+Where it is silent, [Connected](../connected/design-spec.md) applies. Every
+slice is built; the release gate (reading-lite-kl7y.11) captured the
+[screenshots](screenshots.md) from the real app.
 
 Since [ADR 0006](../../decisions/0006-workers-ai-embeddings.md) the similarity
 floor and closeness band edges belong to the embedding model and the backend
@@ -28,8 +30,9 @@ the code as it stands and are open to his review.
    on the reading page.
 3. **Large threads split by tag above 12 readings.** See
    [threads](#threads).
-4. **The prototype is deleted at the release gate.** Commit `0507dc84` stays
-   the frozen reference (see [README](README.md#frozen-source)).
+4. **The prototype is deleted at the release gate.** It was, in
+   reading-lite-kl7y.11; commit `0507dc84` stays the frozen reference (see
+   [README](README.md#frozen-source)).
 5. **The desk lives in a reading-plane side table, not a readings column and
    not the control plane.** `reading_desk` has a foreign key to `readings`
    with `ON DELETE CASCADE`. A wipe or a purge therefore frees the slot with
@@ -89,7 +92,7 @@ These facts set the contracts below. Paths are from `main` at `0507dc84`.
 Each new endpoint is tenant-scoped through `TenantContext`. Each validates
 its query or body with zod in `src/schemas/api.ts`, and each is documented
 in `docs/openapi.yaml`. Rows read from PostgreSQL are parsed into these
-shapes. None of them makes a paid call except [meaning search](#meaning-search).
+shapes. None of them makes a paid call except [meaning search](#meaning-search-reading-lite-kl7y5).
 Each new path under `/api/readings/` is a fixed segment, registered before
 `/api/readings/:id`, as `/api/readings/lookup` already is.
 

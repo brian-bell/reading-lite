@@ -32,15 +32,6 @@ that link from `WEB_BASE_URL`, which `wrangler.toml` points at this dev server
 (`http://127.0.0.1:5174`). The session cookie ignores the port, but the stored
 return path is per origin.
 
-## Design study
-
-`prototypes/next-directions/` holds a clickable prototype of the interface
-that follows Connected (reading-lite-4tvj): the desk as home with the inbox
-on it, threads with their tensions, and a catalog with Find inside it, on
-this package's toolchain but outside its tsconfig, tests, build, and
-deployment. `npm run prototype:dev` serves it on :5175; see its
-[README](prototypes/next-directions/README.md).
-
 ## Rules this package enforces
 
 - **Backend paths.** `/api`, `/api/*`, `/health`, `/mcp*`, the OAuth
@@ -86,7 +77,8 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   only on Continue. Return paths go through `src/auth/return-path.ts`: an
   allowlist of `/`, `/library` (`q`, `tag`, `offset`), `/readings/:id`
   (`view`), `/save`, `/inbox`, `/inbox/:id`, `/threads`, `/threads/:id`,
-  `/digest`, `/account/security`, and `/account/provider`, with other parameters
+  `/catalog` (`kind`, `q`, `offset`, and one facet), `/digest`,
+  `/account/security`, and `/account/provider`, with other parameters
   dropped; a stored `/` with library parameters is rewritten to `/library`.
   The path is stored in
   localStorage when a link is requested, for the tab that opens the link, and
@@ -480,6 +472,28 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   the cards, comes from `relationship_targets[].created_at` alone. A finished
   attempt and a started reprocess invalidate both thread reads. Library cards
   show their `connection_count` and `tension_count`.
+- **Catalog.** `/catalog` (reading-lite-kl7y.4), under `src/routes/_authed`,
+  reads the terms index during the server render (`GET /api/readings/terms`,
+  `FrontendReads.terms`, `src/catalog-query.ts`) and shows one tab of it:
+  People, Organizations, Keywords, or Hosts (`?kind=`), each term with its
+  count. A term (`?person=`, `org=`, `keyword=`, or `host=`, with `offset`)
+  lists its readings through the library's list read with that facet, and
+  Find's text mode (`?q=`) lists the library's text matches in place of the
+  index. `src/catalog.ts` turns the search parameters into one of those views
+  and back. The reading page's mentions row links each person and
+  organization to its term.
+- **Find by meaning and More like this.** (reading-lite-kl7y.5) Find's
+  Meaning mode sends the question to `POST /api/readings/search`, which embeds
+  it once, a paid call: on the reader's OpenAI key under an OpenAI
+  `EMBEDDING_MODEL`, on Workers AI otherwise (see Embedding provider below).
+  The question never enters the URL: it travels in the history entry that
+  asked it, so Back shows the answer again from the cache and a reload drops
+  both rather than spend again. Each result shows a closeness band, Close,
+  Near, or Faint, never its score (`src/similar-readings.ts`); a refusal, such
+  as no key connected or a spending limit, reads as the save page's refusals
+  do. The reading page reads
+  `GET /api/readings/:id/similar` in the browser after hydration and shows
+  More like this after Worth revisiting, hidden when empty.
 - **Digest preview.** `/digest` (reading-lite-kl7y.10), under
   `src/routes/_authed` with no nav item, reads `GET /api/digest/preview` in
   the browser (`src/digest-preview.ts`, `src/api/digest.ts`): the next digest
@@ -556,11 +570,12 @@ snapshot's `generated_at`, so the `pending` fixture stays pending and evidence
 is reproducible.
 
 Every route in `e2e/coverage.ts` — the desk signed out and signed in, the
-library, `/save`, the account and provider pages, a ready reading, `/threads`, and one thread — runs at 390 px and 1440 px in
-light and dark, as one test per route and project: axe (WCAG 2.2 AA), a layout
-check that no positioned panel escapes the viewport, and the keyboard pass
-(skip link first, a visible focus indicator on every tab stop, no focus trap)
-fail the run. `e2e/specs/onboarding.spec.ts` (the `onboarding` project) walks a
+library, the catalog, `/save`, the account and provider pages, a ready
+reading, `/threads`, one thread, and the digest preview — runs at 390 px and
+1440 px in light and dark, as one test per route and project: axe (WCAG 2.2
+AA), layout checks that no positioned panel escapes the viewport and that the
+page never scrolls sideways, and the keyboard pass (skip link first, a visible
+focus indicator on every tab stop, no focus trap) fail the run. `e2e/specs/onboarding.spec.ts` (the `onboarding` project) walks a
 new reader from the signed-out landing through the samples, sign-in, the
 three steps, connecting a key inside those steps, and the first save, and
 checks on the way that the session cookie is out of page script's reach, the

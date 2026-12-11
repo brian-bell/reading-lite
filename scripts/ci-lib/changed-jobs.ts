@@ -38,9 +38,6 @@ const RULES: Rule[] = [
   // app/. The Worker suite checks the committed browser fixture pack and
   // sample library against the local fixture pack they are projected from.
   [/^app\/.*\.md$|^app\/(Dockerfile|\.dockerignore)$/, NONE],
-  // The design study (app/prototypes): its own Vite entry and tsconfig,
-  // outside the app's tests, build, and browser evidence.
-  [/^app\/prototypes\/|^app\/vite\.prototypes\.config\.ts$|^app\/tsconfig\.prototypes\.json$/, NONE],
   [/^app\/(e2e\/fixtures\/|src\/samples\/)/, ["worker", "app", "appBrowser"]],
   // Unit tests, the smoke suite, and Worker config. wrangler.jsonc is mostly
   // routes and bindings; its compatibility and assets settings shape the built

@@ -2,12 +2,13 @@
 //
 // Each case is a major route a reader reaches: every matrix project in
 // playwright.config.ts (390 px and 1440 px, light and dark) runs axe, the
-// keyboard pass, the offscreen check, and a screenshot against it. Add one
-// only for a route none of these share a layout with. `fixture` names a state
-// from the fixture pack (docs/design/connected/fixture-pack.md), which
-// e2e/backend-stub.js serves from e2e/fixtures/fixture-pack.json. Mark a case
-// `anyHost` only if it expects nothing the stub or the pack supplies, so it
-// also passes against a deployed host (E2E_BASE_URL, #392).
+// offscreen and sideways-scroll checks, the keyboard pass, and a screenshot
+// against it. Add one only for a route none of these share a layout with.
+// `fixture` names a state from the fixture pack
+// (docs/design/connected/fixture-pack.md), which e2e/backend-stub.js serves
+// from e2e/fixtures/fixture-pack.json. Mark a case `anyHost` only if it
+// expects nothing the stub or the pack supplies, so it also passes against a
+// deployed host (E2E_BASE_URL, #392).
 
 import { expect, type Page, type Request } from "@playwright/test";
 import pack from "./fixtures/fixture-pack.json" with { type: "json" };
@@ -176,6 +177,9 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
       const readings = page.getByRole("list", { name: "Readings" });
       await expect(readings.getByRole("listitem").first()).toBeVisible();
+      // A click before hydration is a document load, which drops the catalog
+      // return, so the reading would offer Back to library.
+      await page.waitForLoadState("networkidle");
       await readings.getByRole("link").first().click();
       await page.getByRole("button", { name: "Back to catalog" }).click();
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
