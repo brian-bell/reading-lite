@@ -16,10 +16,12 @@ import {
   summarizeReading as summarizeWithAnthropic,
 } from "../../src/modules/anthropic";
 import { RateLimitedError, type RetryDeps } from "../../src/modules/http-retry";
+import { embed, WorkersAiError } from "../../src/modules/embeddings";
 import {
   closenessOf,
   embeddingModel,
   OPENAI_EMBEDDING_MODEL,
+  WORKERS_AI_EMBEDDING_MODEL,
 } from "../../src/modules/embeddings/models";
 import { isBlockedHost } from "../../src/modules/extractor";
 import {
@@ -362,6 +364,29 @@ function openaiMessage(input: Record<string, unknown>): Response {
 
 // REL-23: closeness bands belong to the embedding model, and the backend names
 // them. These are the OpenAI edges the app held before.
+// Goal: moving embeddings to Workers AI keeps the pipeline's failure rules. A
+// capacity or rate refusal goes back to the queue; any other failure is tried
+// again here and then fails the reading.
+describe("Workers AI embedding failures", () => {
+  it.each([
+    ["3040: Capacity temporarily exceeded, please try again.", RateLimitedError, 1],
+    ["429: you have exceeded the rate limit", RateLimitedError, 1],
+    ["5006: internal server error", WorkersAiError, 3],
+  ])("%s", async (message, errorClass, attempts) => {
+    const run = vi.fn(async () => {
+      throw new Error(message);
+    });
+
+    await expect(embed(["a summary"], "document", {
+      model: embeddingModel(WORKERS_AI_EMBEDDING_MODEL),
+      fetch: vi.fn<typeof fetch>(),
+      ai: { run },
+      retry: retryDeps([]),
+    })).rejects.toBeInstanceOf(errorClass);
+    expect(run).toHaveBeenCalledTimes(attempts);
+  });
+});
+
 describe("closenessOf", () => {
   it.each([
     [0.55, "faint"],

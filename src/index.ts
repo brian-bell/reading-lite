@@ -97,7 +97,8 @@ export interface Env {
   OPENAI_API_KEY: string;
   // The embedding model's id (src/modules/embeddings/models.ts).
   EMBEDDING_MODEL?: string;
-  // Declared where EMBEDDING_MODEL is a Workers AI model.
+  // The Workers AI binding, declared by the environments that may run a Workers
+  // AI embedding model, whichever EMBEDDING_MODEL names now.
   AI?: Ai;
   X_API_BEARER_TOKEN?: string;
   RESEND_API_KEY: string;

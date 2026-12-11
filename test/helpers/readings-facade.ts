@@ -7,7 +7,7 @@
 //
 // Each entry point shares one session per test file and ends it after the file.
 import type { TenantContext } from "../../src/control-plane/ids";
-import type { Sql } from "../../src/modules/db/sql";
+import { vectorLiteral, type Sql } from "../../src/modules/db/sql";
 import { contentStoreFor, type ContentStore } from "../../src/modules/stores/content-store";
 import { buildKeyPrefix, r2KeyLayout } from "../../src/modules/stores/layout";
 import { manifestToRows, writeReadingRows } from "../../src/modules/stores/postgres/manifest-rows";
@@ -148,7 +148,7 @@ export class TestReadings {
     await this.sql.query(
       `INSERT INTO reading_embeddings (tenant_id, reading_id, embedding, model) VALUES ($1, $2, $3::vector, $4)
        ON CONFLICT (tenant_id, reading_id, model) DO UPDATE SET embedding = EXCLUDED.embedding`,
-      [String(this.tenant.tenantId), id, `[${embedding.join(",")}]`, model],
+      [String(this.tenant.tenantId), id, vectorLiteral(embedding), model],
     );
   }
 

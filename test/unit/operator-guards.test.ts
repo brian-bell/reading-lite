@@ -12,6 +12,7 @@ import { corpusReembedCommand, type CorpusReembedDeps } from "../../scripts/ops-
 import { manifestToRows, writeReadingRows } from "../../scripts/pg-lib/manifest-rows";
 import { embeddingModel, OPENAI_EMBEDDING_MODEL, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { ManifestSchema } from "../../src/schemas/manifest";
+import { vectorLiteral } from "../../src/modules/db/sql";
 import { sha256Hex } from "../../src/services";
 import { batchSpendAuthority } from "../helpers/operator-spend";
 import { useRolledBackSql } from "../helpers/pg-rollback";
@@ -1198,7 +1199,7 @@ describe("corpus reembed", () => {
     for (const model of input.vectors ?? []) {
       await sql().query(
         "INSERT INTO reading_embeddings (tenant_id, reading_id, model, embedding) VALUES ($1, $2, $3, $4::vector)",
-        [TENANT, id, model, `[${new Array(embeddingModel(model).dimensions).fill(0.1).join(",")}]`],
+        [TENANT, id, model, vectorLiteral(new Array(embeddingModel(model).dimensions).fill(0.1))],
       );
     }
   }

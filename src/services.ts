@@ -98,8 +98,8 @@ export function defaultServices(): Services {
   };
 }
 
-// Only environments whose EMBEDDING_MODEL is a Workers AI model declare the
-// binding, so its absence is reported at the first call rather than at boot.
+// Local dev and tests declare no AI binding and run an OpenAI model, so a
+// missing binding is reported at the first call rather than at boot.
 function bindingAi(env: Env): AiRunner {
   return {
     run: (model, input) => {

@@ -24,7 +24,7 @@
 
 import type { TenantContext } from "../../src/control-plane/ids";
 import { parseTenantId } from "../../src/control-plane/ids";
-import type { Sql, SqlQuery } from "../../src/modules/db/sql";
+import { vectorLiteral, type Sql, type SqlQuery } from "../../src/modules/db/sql";
 import {
   PgReadingStore,
   pgTenantId,
@@ -489,7 +489,7 @@ export function addEmbedding(
     const added = await tx.execute(
       `INSERT INTO reading_embeddings (tenant_id, reading_id, model, embedding) VALUES ($1, $2, $3, $4::vector)
        ON CONFLICT (tenant_id, reading_id, model) DO NOTHING`,
-      [tenantId, reading.id, embedding.model, `[${embedding.vector.join(",")}]`],
+      [tenantId, reading.id, embedding.model, vectorLiteral(embedding.vector)],
     );
     return added > 0;
   });

@@ -5,7 +5,7 @@
 //
 // Zero LLM / embedding spend: each reading is measured from the vector it
 // already owns, through the exact pgvector cosine scan over the tenant's rows —
-// the same scan the Worker serves `/api/readings/similar` from, so an operator
+// the same scan the Worker serves `/api/readings/:id/similar` from, so an operator
 // pass and the product cannot disagree about a neighbourhood. Plan-first: a
 // mode-less run reads, scores, prints the inventory, and writes
 // refresh-report.json; --execute also writes the drifted `similarity`
