@@ -210,7 +210,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByText("Old script (standard) · revoked")).toBeVisible();
     },
   },
-  // Anthropic and Gemini keys connected with Anthropic writing summaries (reading-lite-gh341.15.5):
+  // OpenAI and Anthropic keys connected with Anthropic writing summaries (reading-lite-gh341.15.5):
   // the key cards and the Summaries use choice, read in the browser.
   {
     name: "account-provider",

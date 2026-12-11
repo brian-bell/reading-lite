@@ -566,8 +566,8 @@ const E2E_PROVIDER_LIMITS = {
 
 /**
  * GET /api/auth/provider bodies, one per key state the backend has
- * (reading-lite-gh341.8), and the Anthropic and Gemini bodies with Anthropic
- * writing summaries (gh341.15.5).
+ * (reading-lite-gh341.8), and one each with Anthropic (gh341.15.5) and Gemini
+ * writing summaries beside an OpenAI key.
  */
 export const E2E_PROVIDER = {
   missing: { ...E2E_PROVIDER_LIMITS, credential: null },
