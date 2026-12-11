@@ -92,7 +92,7 @@ These facts set the contracts below. Paths are from `main` at `0507dc84`.
 Each new endpoint is tenant-scoped through `TenantContext`. Each validates
 its query or body with zod in `src/schemas/api.ts`, and each is documented
 in `docs/openapi.yaml`. Rows read from PostgreSQL are parsed into these
-shapes. None of them makes a paid call except [meaning search](#meaning-search).
+shapes. None of them makes a paid call except [meaning search](#meaning-search-reading-lite-kl7y5).
 Each new path under `/api/readings/` is a fixed segment, registered before
 `/api/readings/:id`, as `/api/readings/lookup` already is.
 
