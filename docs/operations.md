@@ -395,7 +395,7 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 |---|---|
 | `AUTH_ROOT_SECRET` | always, 256-bit hex HKDF root for credential HMACs |
 | `AUTH_PREVIOUS_ROOT_SECRET` | optional, previous root during a bounded rotation window |
-| `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Required where `TENANT_PROVIDER_KEYS=1` (staging); set it before turning the switch on anywhere else. Separate from `AUTH_ROOT_SECRET` |
+| `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Required where `TENANT_PROVIDER_KEYS=1` (staging and production); set it before turning the switch on in any other environment. Separate from `AUTH_ROOT_SECRET` |
 | `PROVIDER_KEY_PREVIOUS_SECRET` | optional, previous provider-key root during a bounded rotation window |
 | `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): embeddings, and the default OpenAI summarizer. Kept as the rollback where the switch is on |
 | `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
@@ -404,8 +404,8 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 | `TURNSTILE_SECRET_KEY` | required to send open-mode magic-link mail on staging/production. Cloudflare siteverify secret (**never** in `[vars]`). Local skip/fail-open when unset; staging/production fail-closed (missing secret, siteverify errors, or `success ≠ true` → no-send `{ok:true}`) |
 
 Each environment declares `TENANT_PROVIDER_KEYS` in its own `[vars]` in
-`wrangler.toml`, because vars are not inherited: `"1"` in staging, `"0"` in
-production and locally until the production rollout (reading-lite-gh341.13).
+`wrangler.toml`, because vars are not inherited: `"1"` in staging and
+production, `"0"` locally.
 With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
 paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
@@ -451,6 +451,26 @@ Bump both version vars explicitly when advancing the key generation.
 HKDF info for tenant provider keys includes that version, and each stored key
 records the version that sealed it. Rotate them as
 [provider key rotation](#provider-key-rotation) describes.
+
+#### Switching reader keys off
+
+While the Worker still holds its deployment keys, switching
+`TENANT_PROVIDER_KEYS` off is the rollback for readers' own keys:
+
+1. Set the environment's `TENANT_PROVIDER_KEYS` to `"0"` in `wrangler.toml`
+   and deploy it the way that environment deploys: production through a merge
+   to `main`, staging by hand (see [Staging lifecycle](#staging-lifecycle)).
+2. The deploy's [secret preflight](#secret-preflight) now requires
+   `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY` where `SUMMARIZER_PROVIDER` is
+   `anthropic`. Once step 4 of reading-lite-gh341.13 has removed them, it
+   refuses before migrating or uploading, so restore them first.
+3. From the next queue delivery, paid calls use the deployment keys and log
+   `payer: "operator"`. Summaries follow `SUMMARIZER_PROVIDER`, `ANTHROPIC_MODEL`
+   and the environment's effort vars instead of each reader's choice, and
+   saving no longer waits for a connected key.
+4. Readers' stored keys, provider choice, effort and daily limit stay in
+   PostgreSQL. Setting `"1"` and deploying again resumes them without
+   reconnecting.
 
 #### Provider key rotation
 
