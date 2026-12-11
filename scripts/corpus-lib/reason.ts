@@ -67,6 +67,7 @@ export function reasonForFailure(
       return DESTINATION_RESOLUTION_REASON;
     case "SourceRejectedError":
     case "OpenAISourceRejectedError":
+    case "GeminiSourceRejectedError":
       if (/youtube\.com|youtu\.be/i.test(url)) {
         return "Thin extraction — import via local youtube-import skill";
       }

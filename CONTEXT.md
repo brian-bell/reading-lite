@@ -277,8 +277,8 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
   or `invalid`. While `EMBEDDING_MODEL` is an OpenAI model the OpenAI key is
   required, because embeddings use it, and the Anthropic and Gemini keys are optional. With a
   Workers AI model only the summarization provider's key is required. The paid fetch resolves the key for the
-  provider each quote names at every dispatch, and a 401 marks only that
-  provider's row invalid.
+  provider each quote names at every dispatch, and a rejected key (a 401, or
+  for Gemini a 400 `API_KEY_INVALID`) marks only that provider's row invalid.
 - **Summarization provider** — `user_settings.summarization_provider`,
   `openai` (the default), `anthropic` or `gemini`. It picks which provider
   writes the reader's summaries and runs the relationship and tension judges,
@@ -291,7 +291,7 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
   intake refuses with `provider_key_required` naming that provider until the
   reader replaces the key or chooses another provider. Gemini has no
   deployment key: only `SummarizerProvider` (`openai | anthropic`) names a
-  deployment's provider, and `ReaderSummarizerProvider` adds `gemini`.
+  deployment's provider, and the API's `SummarizationProvider` adds `gemini`.
 - **Payer** — `tenant` or `operator`, recorded on every spend reservation. It
   is `tenant` when the paid fetch attaches one of the reader's keys and
   `operator` otherwise. Neither the payer nor the provider splits the budget,

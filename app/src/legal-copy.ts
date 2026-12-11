@@ -22,7 +22,7 @@ const p = (text: string): LegalBlock => ({ type: "p", text });
 const ul = (items: string[]): LegalBlock => ({ type: "ul", items });
 const section = (id: string, title: string, ...blocks: LegalBlock[]): LegalSection => ({ id, title, blocks });
 // Update this date when substantive legal copy changes; do not derive it at render time.
-const updated = p(`Last updated: December ${WORKERS_AI_EMBEDDINGS ? 11 : 1}, 2026. Effective when published.`);
+const updated = p(`Last updated: December 11, 2026. Effective when published.`);
 
 export const TERMS_DOCUMENT: LegalDocument = {
   path: LEGAL_PATHS.terms,

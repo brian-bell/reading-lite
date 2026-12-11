@@ -1119,7 +1119,7 @@ paths:
         resets it to `openai`. Idempotent when no Gemini key is stored.
         Returns the masked settings view. Selecting `gemini` afterwards
         is `POST /api/auth/provider/preferences` and answers 400
-        `anthropic_key_required` until an active Gemini key is stored again.
+        `gemini_key_required` until an active Gemini key is stored again.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/ExpectedTenant"
@@ -3517,7 +3517,7 @@ components:
           minLength: 4
           maxLength: 256
           pattern: "^\\S+$"
-          description: Provider API key (OpenAI or Anthropic, depending on the route). Stored encrypted. Never returned.
+          description: Provider API key (OpenAI, Anthropic or Gemini, depending on the route). Stored encrypted. Never returned.
 
     PostProviderPreferencesBody:
       type: object

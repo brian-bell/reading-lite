@@ -201,7 +201,7 @@ function usePreferencesSave() {
  * Who summarizes, then how hard: the choice and effort are each saved as they
  * change, as the notification settings are. While a save is in flight, or
  * after one failed, a control shows what the reader asked for rather than
- * snapping back. Effort applies to whichever provider summarizes.
+ * snapping back. Effort applies to OpenAI and Anthropic; Gemini runs at one fixed level.
  */
 function SummariesSection({ settings }: { settings: ProviderSettings }) {
   return (

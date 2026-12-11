@@ -303,8 +303,8 @@ invalid key that leaves the choice alone so intake refuses with
 
 - **No deployment key.** `SummarizerProvider` (the deployment's
   `SUMMARIZER_PROVIDER` and the operator tools) stays `openai | anthropic`.
-  `ReaderSummarizerProvider` adds `gemini` for processing configuration and
-  tenant settings only, so the operator tools refuse it and no Worker secret
+  `SummarizationProvider` (the API and tenant-settings type) adds `gemini`,
+   so the operator tools refuse it and no Worker secret
   holds a Gemini key.
 - **One fixed model and effort.** `gemini-4-hydrogen` at thinking level
   `medium`, sent on every request because an omitted level runs at `high`.

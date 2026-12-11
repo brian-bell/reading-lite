@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GEMINI_API_REVISION, GEMINI_MODELS_URL, geminiErrorReason } from "../modules/gemini";
+import { GEMINI_API_REVISION, GEMINI_MODELS_URL, isGeminiKeyRejection } from "../modules/gemini";
 
 // A redirect would carry the bearer token off this host.
 const MODELS_URL = "https://api.openai.com/v1/models";
@@ -113,8 +113,6 @@ export async function checkAnthropicProviderKey(input: {
 // its error body does not echo the key, so this is the one check that reads a
 // non-200 body. Any other 400 (an unsupported location, say) is the provider
 // failing, not the key.
-const GEMINI_REJECTED_KEY_REASONS = new Set(["API_KEY_INVALID", "API_KEY_EXPIRED"]);
-
 /** A 200 from the Hydrogen model's own URL is the access check. */
 export async function checkGeminiProviderKey(input: {
   fetch: typeof fetch;
@@ -137,8 +135,7 @@ export async function checkGeminiProviderKey(input: {
   }
 
   if (response.status === 400) {
-    const reason = geminiErrorReason(await readJson(response, signal));
-    return reason !== undefined && GEMINI_REJECTED_KEY_REASONS.has(reason)
+    return isGeminiKeyRejection(await readJson(response, signal))
       ? { ok: false, code: "invalid_key" }
       : { ok: false, code: "provider_unavailable" };
   }

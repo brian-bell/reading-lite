@@ -18,6 +18,8 @@ import {
   parseInteraction,
   summarizeReading,
 } from "../../src/modules/gemini";
+import { recoveryAction } from "../../scripts/corpus-lib/policy";
+import { reasonForFailure } from "../../scripts/corpus-lib/reason";
 import { actualPaidCost, quotePaidRequest } from "../../src/modules/paid-pricing";
 import { providerErrorText } from "../../src/modules/provider-error-text";
 
@@ -281,5 +283,24 @@ describe("provider error text", () => {
     const text = providerErrorText(`API key ${key} not valid`, "fallback");
     expect(text).not.toContain(key);
     expect(text).toContain("[redacted key]");
+  });
+});
+
+// Corpus recovery must not reprocess a source the summarizer already refused:
+// that is a paid call on the reader's own key for the same answer.
+describe("corpus recovery of a refused source", () => {
+  it.each(["OpenAISourceRejectedError", "GeminiSourceRejectedError"])("skips %s", (code) => {
+    const row = {
+      category: "failed" as const,
+      url: "https://example.com/a",
+      short: "a",
+      reading_id: "rd_X",
+      key_prefix: "k",
+      attempts: 1,
+      code,
+      reason: reasonForFailure(code, "thin", "https://example.com/a"),
+    };
+    expect(recoveryAction(row).action).toBe("skip");
+    expect(row.reason).toMatch(/Thin extraction/);
   });
 });

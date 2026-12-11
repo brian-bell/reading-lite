@@ -254,6 +254,15 @@ export function geminiErrorReason(body: unknown): string | undefined {
   return typeof error.status === "string" ? error.status : undefined;
 }
 
+/**
+ * Google rejects a bad key with a 400 naming one of these reasons, not a 401.
+ * Any other 400 is the request failing, not the key.
+ */
+export function isGeminiKeyRejection(body: unknown): boolean {
+  const reason = geminiErrorReason(body);
+  return reason === "API_KEY_INVALID" || reason === "API_KEY_EXPIRED";
+}
+
 export function geminiErrorMessage(body: unknown): string | undefined {
   const message = errorOf(body)?.message;
   return typeof message === "string" && message ? message : undefined;

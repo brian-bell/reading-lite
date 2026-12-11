@@ -7,7 +7,8 @@
 import { parseArgs } from "node:util";
 import { loadDotVars } from "../../lib/dotvars";
 import { classifyOutcome, readingApiFor, type ReadingApiOutcome } from "../../lib/reading-api";
-import { parseSummarizerProvider, type ReaderSummarizerProvider } from "../../../src/modules/summarizer";
+import { parseSummarizerProvider } from "../../../src/modules/summarizer";
+import type { SummarizationProvider } from "../../../src/schemas/api";
 import {
   isAttemptTerminal,
   summarizeDiagnostics,
@@ -29,7 +30,7 @@ interface JsonObject {
 
 interface Args {
   base: string;
-  provider: ReaderSummarizerProvider;
+  provider: SummarizationProvider;
   execute: boolean;
   output?: string;
 }
@@ -53,7 +54,7 @@ function parseSmokeArgs(argv: string[]): Args {
     throw new UsageError(err instanceof Error ? err.message : String(err));
   }
   if (!values.provider) throw new UsageError("missing required --provider openai|anthropic|gemini");
-  let provider: ReaderSummarizerProvider;
+  let provider: SummarizationProvider;
   try {
     // Gemini is a reader's choice, not a deployment provider, so the
     // deployment parser refuses it; the expected provider is what the staging

@@ -35,7 +35,6 @@ export type {
 export {
   parseSummarizerProvider,
   SummarizerConfigError,
-  type ReaderSummarizerProvider,
   type SummarizerProvider,
 } from "./config";
 

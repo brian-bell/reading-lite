@@ -165,7 +165,7 @@ test that fails when the backend adds or renames a class.
 | Category | Examples | Reader copy | Recovery |
 | --- | --- | --- | --- |
 | Source unreachable | `fetch_source` stage: `BadStatusError` (4xx), `BlockedHostError`, `FetchTimeoutError`, `TooManyRedirectsError`, `DestinationResolutionError` | The page couldn't be fetched | Retry; Import a copy |
-| Source incomplete | `SourceRejectedError`, `OpenAISourceRejectedError`; X and Reddit import errors | The page didn't contain the full article | Import a copy |
+| Source incomplete | `SourceRejectedError`, `OpenAISourceRejectedError`, `GeminiSourceRejectedError`; X and Reddit import errors | The page didn't contain the full article | Import a copy |
 | Provider limit | Provider 429, `RateLimitedError` | The AI provider is rate limiting requests; wait a few minutes, then retry | Retry later |
 | Provider error | Other provider errors at `summarize` or `embed_*`, including a 401 or 403 to the hosted key, which the reader cannot fix | The AI provider returned an error | Retry |
 | Key missing | `provider_key_required` | No OpenAI key is connected; connect your key, then retry | Connect key (provider settings); Retry |
@@ -199,6 +199,14 @@ API" and "Anthropic tenant keys"). The OpenAI key card, effort, and daily cap
 are unchanged. The Anthropic card and the provider selector are added beside
 them; each key connects, replaces, and removes on its own. No
 key write needs a recent sign-in; a stored key sends security mail.
+
+Gemini (amended 2026-12-11) is a third card and a third choice that behave
+exactly as the Anthropic rows below with the names swapped: `gemini_credential`,
+`DELETE /api/auth/provider/gemini`, `gemini_key_required`, and "Key rejected by
+Gemini". Its model is Gemini 4 Hydrogen at a fixed medium thinking level, so
+choosing it replaces the effort control with a note that effort does not apply.
+A bad Gemini key is rejected by a 400 with `API_KEY_INVALID`, not a 401, and is
+still `invalid_key` on connect.
 
 | State | Signal | Presentation | Actions |
 | --- | --- | --- | --- |

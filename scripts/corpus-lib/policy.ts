@@ -63,6 +63,7 @@ export function recoveryAction(row: AuditRow): ActionDecision {
       return { action: "reprocess", why: "transient destination resolution — try once" };
     case "SourceRejectedError":
     case "OpenAISourceRejectedError":
+    case "GeminiSourceRejectedError":
       if (isYoutube) {
         return {
           action: "skip",

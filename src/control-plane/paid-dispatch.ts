@@ -7,7 +7,7 @@ import {
   type PaidQuote,
 } from "../modules/paid-pricing";
 import type { AiRunner } from "../modules/ai-runner";
-import { geminiErrorMessage, geminiErrorReason } from "../modules/gemini";
+import { geminiErrorMessage, isGeminiKeyRejection } from "../modules/gemini";
 import { GLOBAL_USAGE_GUARD_NAME } from "./constants";
 import { DeferPaidWorkError } from "./processing-leases";
 import type { SpendPayer } from "./spend-ledger";
@@ -309,13 +309,13 @@ async function throwIfAccountFailure(
   if (tenantKeySent && (response.status === 403 || (provider !== "openai" && response.status === 404))) {
     fail("provider_model_access");
   }
-  const keyRejected = response.status === 401 || (provider === "gemini" && await isGeminiKeyRejection(response));
+  const keyRejected = response.status === 401 || (provider === "gemini" && await isGeminiKeyRejectedResponse(response));
   if (keyRejected && deps.authorization?.mode === "tenant" && credentialVersion !== null) {
     try {
       await deps.authorization.markInvalid(provider, credentialVersion, deps.now());
     } catch (error) {
       // The attempt still fails as key-invalid; the next dispatch meets the
-      // provider's 401 again and retries the mark.
+      // provider's rejection again and retries the mark.
       console.error(JSON.stringify({
         event: "provider_key_mark_invalid_failed",
         tenant_id: deps.tenantId,
@@ -333,13 +333,10 @@ async function throwIfAccountFailure(
   }
 }
 
-const GEMINI_REJECTED_KEY_REASONS = new Set(["API_KEY_INVALID", "API_KEY_EXPIRED"]);
-
-async function isGeminiKeyRejection(response: Response): Promise<boolean> {
+async function isGeminiKeyRejectedResponse(response: Response): Promise<boolean> {
   if (response.status !== 400) return false;
   try {
-    const reason = geminiErrorReason(await response.clone().json());
-    return reason !== undefined && GEMINI_REJECTED_KEY_REASONS.has(reason);
+    return isGeminiKeyRejection(await response.clone().json());
   } catch {
     return false;
   }

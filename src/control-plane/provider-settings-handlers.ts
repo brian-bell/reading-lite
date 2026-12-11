@@ -222,17 +222,16 @@ async function connectKeyFor(
   return storeValidatedProviderKey(c, nowMs, provider, parsed.data.api_key, roots.providerKeyRoot, runtime);
 }
 
-export async function handleDeleteAnthropicKey(c: Context<AppBindings>): Promise<Response> {
-  const userId = String(c.get("principal").userId);
-  const db = fromSql(c.get("sql"));
-  await deleteProviderCredential(db, { tenantId: userId, provider: PROVIDER_ANTHROPIC });
-  return settingsResponse(await loadProviderSettings(db, userId));
-}
+export const handleDeleteAnthropicKey = (c: Context<AppBindings>): Promise<Response> =>
+  deleteKeyFor(c, PROVIDER_ANTHROPIC);
 
-export async function handleDeleteGeminiKey(c: Context<AppBindings>): Promise<Response> {
+export const handleDeleteGeminiKey = (c: Context<AppBindings>): Promise<Response> =>
+  deleteKeyFor(c, PROVIDER_GEMINI);
+
+async function deleteKeyFor(c: Context<AppBindings>, provider: ProviderName): Promise<Response> {
   const userId = String(c.get("principal").userId);
   const db = fromSql(c.get("sql"));
-  await deleteProviderCredential(db, { tenantId: userId, provider: PROVIDER_GEMINI });
+  await deleteProviderCredential(db, { tenantId: userId, provider });
   return settingsResponse(await loadProviderSettings(db, userId));
 }
 
