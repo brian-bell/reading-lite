@@ -76,7 +76,7 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
       {
         term: "Summaries",
         detail:
-          summarizes || (WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active")
+          summarizes || (WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "openai" && settings.credential?.status !== "active")
             ? "Main ideas and comparisons"
             : `Not chosen; ${writer(settings)} writes them`,
       },
@@ -97,10 +97,16 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
         ? "Summaries go back to OpenAI, so saving waits until you connect an OpenAI key. Your readings and their summaries stay as they are."
         : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
     },
-    removed: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+    // The settings are the ones after the removal, so the writer is whoever the
+    // reader's choice fell to or already was, not always OpenAI.
+    removed: (settings) => {
+      if (settings.summarization_provider !== "openai") {
+        return `Your ${name} key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`;
+      }
+      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
         ? `Your ${name} key was removed. Connect an OpenAI key to keep saving. Your readings and their summaries stay as they are.`
-        : `Your ${name} key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.`,
+        : `Your ${name} key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.`;
+    },
   };
 }
 
