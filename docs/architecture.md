@@ -307,7 +307,9 @@ The Worker pipeline, meaning search, and the operator tools share it.
 `summarizer`
 selects and normalizes provider results; `openai-summarizer` uses Responses with
 strict structured output, and `anthropic` uses strict `emit_reading` /
-`reject_source` tools. Strict tool use cannot express string length bounds,
+`reject_source` tools. `gemini` (reader keys only, fixed `gemini-4-hydrogen` at
+`medium`) uses the Interactions API with the OpenAI adapter's tagged-outcome
+schema and instructions, and both judges reuse their OpenAI schemas. Strict tool use cannot express string length bounds,
 `maxItems`, or `minItems` above 1. An over-cap title, tag list, or keyword
 list is trimmed to those bounds before zod parses the tool input. Zod still
 rejects a call that misses a minimum or another constraint, and the realtime

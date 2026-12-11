@@ -14,6 +14,7 @@ export const PAID_PRICE_CATALOG_VERSION = 1;
 const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
+const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const RATE_DENOMINATOR = 100;
 const ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_NUMERATOR = 11;
 const ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_DENOMINATOR = 10;
@@ -95,6 +96,21 @@ const ANTHROPIC_MESSAGE_RATES: Record<string, AnthropicRates> = {
   "claude-opus-4-5-20251101": { input: 500, cacheRead: 50, cacheWrite: 625, cacheWrite1h: 1000, output: 2500 },
 };
 
+interface GeminiRates {
+  input: Rate;
+  cached: Rate;
+  output: Rate;
+}
+
+// Gemini 4 Hydrogen, read from https://ai.google.dev/gemini-api/docs/pricing on
+// 2026-12-11: $1.50 in, $0.075 cached, $7.50 out per million tokens. The cached
+// rate rounds 7.5 up to 8, as the Workers AI rate below does. Thought tokens
+// bill at the output rate. Hydrogen has no long-context tier on that page;
+// re-check it before adding a model here.
+const GEMINI_INTERACTION_RATES: Record<string, GeminiRates> = {
+  "gemini-4-hydrogen": { input: 150, cached: 8, output: 750 },
+};
+
 const OPENAI_EMBEDDING_RATES: Record<string, Rate> = {
   "text-embedding-3-small": 2,
 };
@@ -107,8 +123,8 @@ const WORKERS_AI_EMBEDDING_RATES: Record<string, Rate> = {
   "@cf/qwen/qwen3-embedding-0.6b": 2,
 };
 
-export type PaidProvider = "openai" | "anthropic" | "workers_ai";
-export type PaidRequestKind = "embedding" | "responses" | "messages";
+export type PaidProvider = "openai" | "anthropic" | "gemini" | "workers_ai";
+export type PaidRequestKind = "embedding" | "responses" | "messages" | "interactions";
 
 export interface PaidQuote {
   catalogVersion: typeof PAID_PRICE_CATALOG_VERSION;
@@ -152,6 +168,8 @@ export async function quotePaidRequest(
     quote = quoteOpenAIResponse(body, inputTokenCeiling);
   } else if (url === ANTHROPIC_MESSAGES_URL) {
     quote = quoteAnthropicMessage(body, inputTokenCeiling);
+  } else if (url === GEMINI_INTERACTIONS_URL) {
+    quote = quoteGeminiInteraction(body, inputTokenCeiling);
   }
   if (!quote) return null;
 
@@ -206,6 +224,9 @@ export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
     case "messages":
       cost = actualAnthropicMessageCost(quote, json);
       break;
+    case "interactions":
+      cost = actualGeminiInteractionCost(quote, json);
+      break;
   }
   return cost !== null && cost <= quote.maxMicrodollars ? cost : null;
 }
@@ -254,6 +275,41 @@ function quoteAnthropicMessage(body: Record<string, unknown>, inputTokens: numbe
   return maxMicrodollars === null
     ? null
     : { catalogVersion: PAID_PRICE_CATALOG_VERSION, provider: "anthropic", kind: "messages", model, maxMicrodollars, anthropicCacheWriteRate: cacheWriteRate };
+}
+
+function quoteGeminiInteraction(body: Record<string, unknown>, inputTokens: number): Omit<PaidQuote, "fingerprint"> | null {
+  const model = stringValue(body.model);
+  const rates = model ? GEMINI_INTERACTION_RATES[model] : undefined;
+  if (!model || !rates || !isHostedGeminiInteraction(body)) return null;
+  const outputTokens = positiveSafeInteger((body.generation_config as Record<string, unknown>).max_output_tokens);
+  if (outputTokens === null) return null;
+  // Thought tokens count toward the output allowance, so the output cap
+  // bounds them too.
+  const maxMicrodollars = microdollars([
+    { tokens: inputTokens, rate: Math.max(rates.input, rates.cached) },
+    { tokens: outputTokens, rate: rates.output },
+  ]);
+  return maxMicrodollars === null
+    ? null
+    : { catalogVersion: PAID_PRICE_CATALOG_VERSION, provider: "gemini", kind: "interactions", model, maxMicrodollars };
+}
+
+function actualGeminiInteractionCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
+  if (quote.provider !== "gemini") return null;
+  const rates = GEMINI_INTERACTION_RATES[quote.model];
+  const usage = recordValue(json.usage);
+  if (!rates || !usage) return null;
+  const input = nonnegativeSafeInteger(usage.total_input_tokens);
+  const output = nonnegativeSafeInteger(usage.total_output_tokens);
+  const cached = optionalNonnegativeSafeInteger(usage.total_cached_tokens);
+  const thought = optionalNonnegativeSafeInteger(usage.total_thought_tokens);
+  // total_cached_tokens is part of total_input_tokens, not beside it.
+  if (input === null || output === null || cached === null || thought === null || cached > input) return null;
+  return microdollars([
+    { tokens: input - cached, rate: rates.input },
+    { tokens: cached, rate: rates.cached },
+    { tokens: output + thought, rate: rates.output },
+  ]);
 }
 
 function actualEmbeddingCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
@@ -360,6 +416,16 @@ function isHostedOpenAIResponse(body: Record<string, unknown>): boolean {
   if (!isExactRecord(body.prompt_cache_options, ["mode"]) || body.prompt_cache_options.mode !== "explicit") return false;
   const text = recordValue(body.text);
   return text !== null && hasExactKeys(text, ["format"]) && isOpenAIJsonSchemaFormat(text.format);
+}
+
+function isHostedGeminiInteraction(body: Record<string, unknown>): boolean {
+  if (!hasExactKeys(body, ["model", "store", "system_instruction", "input", "generation_config", "response_format"])) return false;
+  if (body.store !== false || typeof body.system_instruction !== "string" || typeof body.input !== "string") return false;
+  const config = body.generation_config;
+  if (!isExactRecord(config, ["thinking_level", "max_output_tokens"]) || typeof config.thinking_level !== "string") return false;
+  const format = body.response_format;
+  return isExactRecord(format, ["type", "mime_type", "schema"])
+    && format.type === "text" && format.mime_type === "application/json" && isRecord(format.schema);
 }
 
 function isOpenAIJsonSchemaFormat(value: unknown): boolean {

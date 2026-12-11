@@ -60,12 +60,56 @@ interface KeyCopy {
   removed(settings: ProviderSettings): string;
 }
 
-const KEY_COPY: Record<ProviderId, KeyCopy> = {
-  openai: {
-    roles: (summarizes) => [
+/** The provider whose key writes summaries now, named for a card that doesn't. */
+function writer(settings: ProviderSettings): string {
+  return PROVIDERS[settings.summarization_provider].name;
+}
+
+/**
+ * The cards for a provider that is optional beside OpenAI (Anthropic and
+ * Gemini). With Workers AI embeddings, connecting the key alone chooses it.
+ */
+function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string): KeyCopy {
+  const { name, model } = PROVIDERS[provider];
+  return {
+    roles: (summarizes, settings) => [
       {
         term: "Summaries",
-        detail: summarizes ? "Main ideas and comparisons" : "Anthropic writes them instead",
+        detail:
+          summarizes || (WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active")
+            ? "Main ideas and comparisons"
+            : `Not chosen; ${writer(settings)} writes them`,
+      },
+    ],
+    missing: WORKERS_AI_EMBEDDINGS
+      ? `Summarize with ${model} using your own ${name} key.`
+      : `Optional. Summarize with ${model} using your own ${name} key. Embeddings still use your OpenAI key.`,
+    modelAccess,
+    invalid: (summarizes) =>
+      summarizes
+        ? "Replace it to keep summarizing. Saving is paused until the key is replaced."
+        : `Replace it to keep summarizing with ${name}.`,
+    removing: (settings) => {
+      if (settings.summarization_provider !== provider) {
+        return `Summaries already use ${writer(settings)}, so nothing else changes. Your readings and their summaries stay as they are.`;
+      }
+      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+        ? "Summaries go back to OpenAI, so saving waits until you connect an OpenAI key. Your readings and their summaries stay as they are."
+        : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
+    },
+    removed: (settings) =>
+      WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+        ? `Your ${name} key was removed. Connect an OpenAI key to keep saving. Your readings and their summaries stay as they are.`
+        : `Your ${name} key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.`,
+  };
+}
+
+const KEY_COPY: Record<ProviderId, KeyCopy> = {
+  openai: {
+    roles: (summarizes, settings) => [
+      {
+        term: "Summaries",
+        detail: summarizes ? "Main ideas and comparisons" : `${writer(settings)} writes them instead`,
       },
       ...(WORKERS_AI_EMBEDDINGS ? [] : [{ term: "Embeddings", detail: "Find related readings" }]),
     ],
@@ -79,46 +123,22 @@ const KEY_COPY: Record<ProviderId, KeyCopy> = {
         ? "Replace it to summarize with OpenAI again."
         : "Replace your key to resume summaries and connections.",
     removing: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "anthropic"
-        ? "Summaries already use Anthropic, so nothing else changes. Your readings and their summaries stay as they are."
+      WORKERS_AI_EMBEDDINGS && settings.summarization_provider !== "openai"
+        ? `Summaries already use ${writer(settings)}, so nothing else changes. Your readings and their summaries stay as they are.`
         : "New summaries, novelty checks, and connections stop until you connect an OpenAI key again. Your readings, their sources, and search stay as they are.",
     removed: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "anthropic"
-        ? "Your key was removed. Summaries use Anthropic. Your readings and their summaries stay as they are."
+      WORKERS_AI_EMBEDDINGS && settings.summarization_provider !== "openai"
+        ? `Your key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`
         : "Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key.",
   },
-  anthropic: {
-    // With Workers AI embeddings, connecting this key alone chooses Anthropic.
-    roles: (summarizes, settings) => [
-      {
-        term: "Summaries",
-        detail:
-          summarizes || (WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active")
-            ? "Main ideas and comparisons"
-            : "Not chosen; OpenAI writes them",
-      },
-    ],
-    missing: WORKERS_AI_EMBEDDINGS
-      ? `Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key.`
-      : `Optional. Summarize with ${PROVIDERS.anthropic.model} using your own Anthropic key. Embeddings still use your OpenAI key.`,
-    modelAccess: `This key can't use ${PROVIDERS.anthropic.model}, which Reading Lite summarizes with. Check the key's access in Anthropic, then try again.`,
-    invalid: (summarizes) =>
-      summarizes
-        ? "Replace it to keep summarizing. Saving is paused until the key is replaced."
-        : "Replace it to keep summarizing with Anthropic.",
-    removing: (settings) => {
-      if (settings.summarization_provider !== "anthropic") {
-        return "Summaries already use OpenAI, so nothing else changes. Your readings and their summaries stay as they are.";
-      }
-      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
-        ? "Summaries go back to OpenAI, so saving waits until you connect an OpenAI key. Your readings and their summaries stay as they are."
-        : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
-    },
-    removed: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
-        ? "Your Anthropic key was removed. Connect an OpenAI key to keep saving. Your readings and their summaries stay as they are."
-        : "Your Anthropic key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.",
-  },
+  anthropic: optionalKeyCopy(
+    "anthropic",
+    `This key can't use ${PROVIDERS.anthropic.model}, which Reading Lite summarizes with. Check the key's access in Anthropic, then try again.`,
+  ),
+  gemini: optionalKeyCopy(
+    "gemini",
+    `This key can't use ${PROVIDERS.gemini.model}, which Reading Lite summarizes with. Check that the key's project has the Gemini API enabled and billing turned on in Google AI Studio, then try again.`,
+  ),
 };
 
 function keyFieldErrorText(provider: ProviderId, error: KeyFieldError): string {

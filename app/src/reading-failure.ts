@@ -118,6 +118,28 @@ const ACCOUNT_COPY: Record<ProviderId, Record<AccountCategory, Copy>> = {
       settings: "Provider settings",
     },
   },
+  gemini: {
+    "key-missing": {
+      headline: "No Gemini key is connected.",
+      next: "Connect your key, then retry.",
+      settings: "Connect key",
+    },
+    "key-invalid": {
+      headline: "Your Gemini key needs replacing.",
+      next: "Replace your key, then retry.",
+      settings: "Replace key",
+    },
+    "model-access": {
+      headline: `Your Gemini key can't use ${PROVIDERS.gemini.model}.`,
+      next: "Check that the key's project has the Gemini API enabled in Google AI Studio, or connect another key, then retry.",
+      settings: "Provider settings",
+    },
+    billing: {
+      headline: "Your Gemini account is out of credit.",
+      next: "Add credit in Google AI Studio's billing settings, then retry.",
+      settings: "Provider settings",
+    },
+  },
 };
 
 // The provider-account codes (ADR 0004, Queued work and provider errors). The
@@ -145,6 +167,7 @@ const SOURCE_UNREACHABLE_STAGES: ReadonlySet<string> = new Set<ProcessingStage>(
 const SOURCE_INCOMPLETE_CODES: ReadonlySet<string> = new Set([
   "SourceRejectedError",
   "OpenAISourceRejectedError",
+  "GeminiSourceRejectedError",
   "RedditManualImportError",
   "XApiConfigError",
   "XThreadIncompleteError",
@@ -176,6 +199,11 @@ const PROVIDER_STAGES: ReadonlySet<string> = new Set<ProcessingStage>([
 
 const PROVIDER_CODES: ReadonlySet<string> = new Set([
   "AnthropicError",
+  "GeminiBlockedError",
+  "GeminiError",
+  "GeminiIncompleteResponseError",
+  "GeminiOutputError",
+  "GeminiResponseError",
   "BadEmbeddingResponseError",
   "BadToolInputError",
   "NoToolUseError",

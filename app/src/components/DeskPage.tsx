@@ -626,7 +626,7 @@ function ProviderTile({
       ) : (
         <p className="desk-tile-meta">
           {WORKERS_AI_EMBEDDINGS
-            ? "Summaries run with your own OpenAI or Anthropic key."
+            ? "Summaries run with your own OpenAI, Anthropic, or Gemini key."
             : "Summaries and embeddings run with your own OpenAI key."}
         </p>
       )}

@@ -553,8 +553,10 @@ export async function serveExportInBrowser(
 
 const E2E_PROVIDER_KEY = { provider: "openai", last_four: "c0de", status: "active", validated_at_ms: PACK_NOW_MS - HOUR_MS };
 const E2E_ANTHROPIC_KEY = { ...E2E_PROVIDER_KEY, provider: "anthropic", last_four: "a7c1" };
+const E2E_GEMINI_KEY = { ...E2E_PROVIDER_KEY, provider: "gemini", last_four: "g3m1" };
 const E2E_PROVIDER_LIMITS = {
   anthropic_credential: null as typeof E2E_ANTHROPIC_KEY | null,
+  gemini_credential: null as typeof E2E_GEMINI_KEY | null,
   summarization_provider: "openai",
   effort: "high",
   daily_spend_cap_microdollars: null,
@@ -577,17 +579,24 @@ export const E2E_PROVIDER = {
     anthropic_credential: E2E_ANTHROPIC_KEY,
     summarization_provider: "anthropic",
   },
+  gemini: {
+    ...E2E_PROVIDER_LIMITS,
+    credential: E2E_PROVIDER_KEY,
+    gemini_credential: E2E_GEMINI_KEY,
+    summarization_provider: "gemini",
+  },
 };
 
 /** Each key's route and the settings field it writes (reading-lite-gh341.15.3). */
 interface E2EKeyRoute {
-  field: "credential" | "anthropic_credential";
+  field: "credential" | "anthropic_credential" | "gemini_credential";
   key: typeof E2E_PROVIDER_KEY;
 }
 
 const E2E_KEY_ROUTES: Readonly<Record<string, E2EKeyRoute>> = {
   "/api/auth/provider": { field: "credential", key: E2E_PROVIDER_KEY },
   "/api/auth/provider/anthropic": { field: "anthropic_credential", key: E2E_ANTHROPIC_KEY },
+  "/api/auth/provider/gemini": { field: "gemini_credential", key: E2E_GEMINI_KEY },
 };
 
 /** A key the connect form can be given: never sent anywhere but the stub. */
@@ -644,11 +653,12 @@ export async function serveProviderInBrowser(
         summarization_provider?: string;
       };
       if (body.summarization_provider !== undefined) {
-        const anthropicKey = stored.anthropic_credential as typeof E2E_ANTHROPIC_KEY | null;
-        if (body.summarization_provider === "anthropic" && anthropicKey?.status !== "active") {
+        const chosen = body.summarization_provider;
+        const chosenKey = stored[`${chosen}_credential`] as { status: string } | null | undefined;
+        if (chosen !== "openai" && chosenKey?.status !== "active") {
           await route.fulfill({
             status: 400,
-            json: { error: "anthropic key required", code: "anthropic_key_required" },
+            json: { error: `${chosen} key required`, code: `${chosen}_key_required` },
           });
           return;
         }
@@ -698,7 +708,9 @@ export async function serveProviderInBrowser(
       stored = {
         ...stored,
         [keyRoute.field]: null,
-        ...(keyRoute.field === "anthropic_credential" ? { summarization_provider: "openai" } : {}),
+        ...(keyRoute.field !== "credential" && stored.summarization_provider === keyRoute.key.provider
+          ? { summarization_provider: "openai" }
+          : {}),
       };
       await route.fulfill({ status: 200, json: stored });
       return;

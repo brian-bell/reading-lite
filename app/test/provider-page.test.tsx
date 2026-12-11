@@ -46,6 +46,7 @@ const ANTHROPIC_KEY: ProviderCredential = {
 const OPENAI_ONLY: ProviderSettings = {
   credential: OPENAI_KEY,
   anthropic_credential: null,
+  gemini_credential: null,
   summarization_provider: "openai",
   effort: "high",
   daily_spend_cap_microdollars: null,
@@ -264,6 +265,7 @@ describe("provider page", () => {
     const backend = serveProvider({
       ...BOTH_KEYS,
       anthropic_credential: { ...ANTHROPIC_KEY, status: "invalid" },
+      gemini_credential: null,
       summarization_provider: "anthropic",
     });
     await renderPage();

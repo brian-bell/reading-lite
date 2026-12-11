@@ -7,6 +7,7 @@ import {
   type PaidQuote,
 } from "../modules/paid-pricing";
 import type { AiRunner } from "../modules/ai-runner";
+import { geminiErrorMessage, geminiErrorReason } from "../modules/gemini";
 import { GLOBAL_USAGE_GUARD_NAME } from "./constants";
 import { DeferPaidWorkError } from "./processing-leases";
 import type { SpendPayer } from "./spend-ledger";
@@ -288,11 +289,12 @@ export function createPaidAi(deps: PaidDispatchDeps & { ai: AiRunner }): AiRunne
 }
 
 // Checked before fetchWithRetry sees the status, so an exhausted account never
-// becomes RateLimitedError. A 401 or 403 (and Anthropic's 404 for a model the
-// key cannot see) is about the tenant's key only when one was sent; on
-// deployment keys it stays the adapter's error. Only a 401 invalidates the
-// key: a 403 means a valid key lacks model or project access, which replacing
-// the same key would not fix (provider-key-check agrees).
+// becomes RateLimitedError. A 401 or 403 (and the 404 Anthropic and Gemini
+// answer for a model the key cannot see) is about the tenant's key only when
+// one was sent; on deployment keys it stays the adapter's error. Only a
+// rejected key invalidates it: a 403 means a valid key lacks model or project
+// access, which replacing the same key would not fix (provider-key-check
+// agrees). Google rejects a bad key with a 400, not a 401.
 async function throwIfAccountFailure(
   response: Response,
   deps: PaidFetchDeps,
@@ -304,10 +306,11 @@ async function throwIfAccountFailure(
     throw new ProviderAccountError(code, response.status, provider);
   };
   const tenantKeySent = deps.authorization?.mode === "tenant" && credentialVersion !== null;
-  if (tenantKeySent && (response.status === 403 || (provider === "anthropic" && response.status === 404))) {
+  if (tenantKeySent && (response.status === 403 || (provider !== "openai" && response.status === 404))) {
     fail("provider_model_access");
   }
-  if (response.status === 401 && deps.authorization?.mode === "tenant" && credentialVersion !== null) {
+  const keyRejected = response.status === 401 || (provider === "gemini" && await isGeminiKeyRejection(response));
+  if (keyRejected && deps.authorization?.mode === "tenant" && credentialVersion !== null) {
     try {
       await deps.authorization.markInvalid(provider, credentialVersion, deps.now());
     } catch (error) {
@@ -330,15 +333,34 @@ async function throwIfAccountFailure(
   }
 }
 
+const GEMINI_REJECTED_KEY_REASONS = new Set(["API_KEY_INVALID", "API_KEY_EXPIRED"]);
+
+async function isGeminiKeyRejection(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  try {
+    const reason = geminiErrorReason(await response.clone().json());
+    return reason !== undefined && GEMINI_REJECTED_KEY_REASONS.has(reason);
+  } catch {
+    return false;
+  }
+}
+
 // OpenAI: the `insufficient_quota` 429. Anthropic: any 402, a 400 naming the
 // credit balance, or a 429 naming the usage limit (a monthly cap that keeps
 // failing until access resumes). The Anthropic messages are matched loosely
-// until a real key confirms their wording (reading-lite-gh341.15.8).
+// until a real key confirms their wording (reading-lite-gh341.15.8). Gemini
+// answers every quota failure as one 429 RESOURCE_EXHAUSTED, a per-minute limit
+// included, so only a message naming depleted prepaid credit or a spend cap
+// counts as an account failure; any other 429 stays a retryable rate limit.
 async function isAccountExhausted(response: Response, provider: KeyedProvider): Promise<boolean> {
   if (provider === "anthropic" && response.status === 402) return true;
   if (response.status !== 429 && !(provider === "anthropic" && response.status === 400)) return false;
   try {
     const body: unknown = await response.clone().json();
+    if (provider === "gemini") {
+      return /prepayment|credits? (?:are |is )?(?:depleted|exhausted)|spend(?:ing)? (?:cap|limit)/i
+        .test(geminiErrorMessage(body) ?? "");
+    }
     const error = body && typeof body === "object" && "error" in body ? body.error : null;
     if (!error || typeof error !== "object") return false;
     const { code, type, message } = error as { code?: unknown; type?: unknown; message?: unknown };
@@ -358,7 +380,9 @@ function withProviderKey(init: RequestInit | undefined, provider: KeyedProvider,
   const headers = new Headers(init?.headers);
   headers.delete("authorization");
   headers.delete("x-api-key");
+  headers.delete("x-goog-api-key");
   if (provider === "anthropic") headers.set("x-api-key", key);
+  else if (provider === "gemini") headers.set("x-goog-api-key", key);
   else headers.set("authorization", `Bearer ${key}`);
   return { ...init, headers };
 }

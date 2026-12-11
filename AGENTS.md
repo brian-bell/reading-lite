@@ -197,8 +197,9 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
 `vitest.workspace.ts` separates Workers and Node pools. Integration tests run
 on workerd; unit tests run in the Node pool unless they need `cloudflare:test`,
 `cloudflare:workers`, or workerd semantics, in which case list them in
-`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is eight files no integration
-test owns: `test/unit/operator-guards.test.ts` (operator, deploy and batch
+`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is nine files no integration
+test owns: `test/unit/gemini-guards.test.ts` (the Gemini adapter, its price and
+key rules, and its key check), `test/unit/operator-guards.test.ts` (operator, deploy and batch
 refusals, app fixture freshness), `control-plane-guards.test.ts` (account
 teardown, paid dispatch, provider-key binding), `pipeline-guards.test.ts`
 (cached-prefix snapshots, provider config, SSRF hosts, R2 key spelling,

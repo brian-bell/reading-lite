@@ -33,7 +33,7 @@ export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: 
         <Step
           mark={2}
           done={connected}
-          title={WORKERS_AI_EMBEDDINGS ? "Connect an OpenAI or Anthropic key" : "Connect your OpenAI key"}
+          title={WORKERS_AI_EMBEDDINGS ? "Connect an OpenAI, Anthropic, or Gemini key" : "Connect your OpenAI key"}
         >
           <p id={keyHintId} className="form-hint">
             {WORKERS_AI_EMBEDDINGS
@@ -84,7 +84,8 @@ function settingsOf(view: AccountView<ProviderSettings>): ProviderSettings | und
 function keyPresenceOf(view: AccountView<ProviderSettings>): KeyPresence {
   const settings = settingsOf(view);
   if (settings === undefined) return "unknown";
-  const anyKey = settings.credential ?? (WORKERS_AI_EMBEDDINGS ? settings.anthropic_credential : null);
+  const anyKey = settings.credential ??
+    (WORKERS_AI_EMBEDDINGS ? settings.anthropic_credential ?? settings.gemini_credential : null);
   return anyKey === null ? "absent" : "present";
 }
 
@@ -95,7 +96,12 @@ function KeyStepForm({ view, onRetry }: { view: AccountView<ProviderSettings>; o
     return (
       <>
         <ProviderKeySection provider="openai" settings={settings} next={null} />
-        {WORKERS_AI_EMBEDDINGS ? <ProviderKeySection provider="anthropic" settings={settings} next={null} /> : null}
+        {WORKERS_AI_EMBEDDINGS ? (
+          <>
+            <ProviderKeySection provider="anthropic" settings={settings} next={null} />
+            <ProviderKeySection provider="gemini" settings={settings} next={null} />
+          </>
+        ) : null}
         <KeyTerms />
       </>
     );

@@ -19,7 +19,7 @@ import type { SimilaritySnapshot } from "./stores/similarity";
 
 export const ProcessingConfigSchema = z
   .object({
-    provider: z.enum(["openai", "anthropic"]),
+    provider: z.enum(["openai", "anthropic", "gemini"]),
     summarization_model: z.string().min(1),
     effort: z.string().min(1),
     embedding_model: z.string().min(1),

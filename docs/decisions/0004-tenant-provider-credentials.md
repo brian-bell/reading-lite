@@ -20,6 +20,9 @@
   embeddings, so a reader needs only the summarization provider's key. The
   rules below that require an OpenAI key for embeddings apply while the model is
   OpenAI's.
+- **Amended 2026-12-11** ([Gemini tenant keys](#gemini-tenant-keys-amended-2026-12-11)):
+  a reader may add an optional Gemini key and choose it for summaries and both
+  judges. Gemini works only with a reader's own key.
 - **Date:** 2026-09-10
 - **Decision owners:** Brian Bell
 - **Task:** [#341](https://github.com/brian-bell/reading-lite/issues/341), under
@@ -287,6 +290,59 @@ ships before the rollout (`reading-lite-gh341.13` waits on it). In summary:
 7. An additive settings response and `/api/auth/provider/anthropic` routes.
 8. Tenant, not provider, in the AAD.
 9. Both judges follow the tenant's provider and effort.
+
+### Gemini tenant keys (amended 2026-12-11)
+
+A reader may add an optional **Gemini key** beside the OpenAI and Anthropic
+ones and choose `gemini` for summaries, the relationship judge and the tension
+judge. It follows the Anthropic key's path throughout: its own
+`tenant_provider_credentials` row, an `active` or `invalid` status, a free
+key check before saving, removal that puts the choice back on `openai`, and an
+invalid key that leaves the choice alone so intake refuses with
+`provider_key_required` naming Gemini.
+
+- **No deployment key.** `SummarizerProvider` (the deployment's
+  `SUMMARIZER_PROVIDER` and the operator tools) stays `openai | anthropic`.
+  `ReaderSummarizerProvider` adds `gemini` for processing configuration and
+  tenant settings only, so the operator tools refuse it and no Worker secret
+  holds a Gemini key.
+- **One fixed model and effort.** `gemini-4-hydrogen` at thinking level
+  `medium`, sent on every request because an omitted level runs at `high`.
+  The reader's effort setting does not apply to Gemini; the Provider page says
+  so. Snapshots record `medium`.
+- **Embeddings.** A Gemini reader needs an OpenAI key only while the
+  environment still embeds with OpenAI ([ADR 0006](0006-workers-ai-embeddings.md)).
+  A change of the embedding space is a separate decision.
+- **Wire format.** The Interactions API: `POST
+  https://generativelanguage.googleapis.com/v1beta/interactions`, key in
+  `x-goog-api-key`, `Api-Revision: 2026-05-20`, `store: false`, and a
+  `response_format` carrying the tagged-outcome schema the OpenAI adapter
+  uses. Usage is read from `total_input_tokens`, `total_cached_tokens` (a
+  subset of the input), `total_output_tokens` and `total_thought_tokens`
+  (reported apart from the output).
+- **Price.** Hydrogen costs $1.50 in, $0.075 cached and $7.50 out per million
+  tokens; thought tokens bill at the output rate. The reservation is the
+  request bytes at the input rate plus `max_output_tokens` at the output rate,
+  which assumes thought tokens count toward `max_output_tokens`. A response
+  that costs more than its quote settles nothing and leaves the reservation at
+  its maximum.
+- **Failure table.** A bad key answers **400** with `API_KEY_INVALID` (or
+  `API_KEY_EXPIRED`) in an error body wrapped in an array, not a 401. It marks
+  the key invalid. 403 and 404 mean the key cannot use the model
+  (`provider_model_access`). Gemini answers every quota failure as one 429, so
+  only a message naming prepaid credit or a spend cap is an account failure
+  (`provider_insufficient_quota`); any other 429 is a retryable rate limit.
+  Content filtering arrives as a 200 whose `errors[].code` is `safety`,
+  `recitation`, `language`, `prohibited_content`, `spii`, `blocklist` or
+  `content_blocked`; it fails the reading without a retry.
+- **Validation.** `GET /v1beta/models/gemini-4-hydrogen` with the key, free.
+- **Routes.** `POST` and `DELETE /api/auth/provider/gemini`; the settings
+  response gains `gemini_credential`; preferences answers
+  `gemini_key_required`.
+- **Redaction.** Google keys (`AIza…` and `AQ.…`) are redacted from provider
+  error text like the other providers'.
+- **Storage.** Migration 0014 widens the provider CHECKs on
+  `tenant_provider_credentials` and `user_settings`.
 
 ## Consequences
 

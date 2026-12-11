@@ -10,7 +10,8 @@ import {
 
 export const PROVIDER_OPENAI = "openai" as const;
 export const PROVIDER_ANTHROPIC = "anthropic" as const;
-export const ProviderNameSchema = z.enum([PROVIDER_OPENAI, PROVIDER_ANTHROPIC]);
+export const PROVIDER_GEMINI = "gemini" as const;
+export const ProviderNameSchema = z.enum([PROVIDER_OPENAI, PROVIDER_ANTHROPIC, PROVIDER_GEMINI]);
 export type ProviderName = z.infer<typeof ProviderNameSchema>;
 
 const Bytes = z.custom<Uint8Array>((value) => value instanceof Uint8Array);

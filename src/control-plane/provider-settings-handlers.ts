@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { embeddingModelFor } from "../modules/embeddings/models";
+import { GEMINI_MODEL } from "../modules/gemini";
 import { DEFAULT_OPENAI_SUMMARIZATION_MODEL } from "../modules/summarizer";
 import {
   PostProviderKeyBodySchema,
@@ -10,10 +11,17 @@ import {
 import type { AppBindings } from "../middleware";
 import { jsonAuth, type AuthRuntime } from "./auth-handlers";
 import { fromSql, type ControlPlaneDb } from "./db";
-import { checkAnthropicProviderKey, checkOpenAIProviderKey, type ProviderKeyRejection } from "./provider-key-check";
+import {
+  checkAnthropicProviderKey,
+  checkGeminiProviderKey,
+  checkOpenAIProviderKey,
+  type ProviderKeyCheck,
+  type ProviderKeyRejection,
+} from "./provider-key-check";
 import {
   deleteProviderCredential,
   PROVIDER_ANTHROPIC,
+  PROVIDER_GEMINI,
   PROVIDER_OPENAI,
   readProviderCredential,
   upsertProviderCredential,
@@ -21,7 +29,13 @@ import {
 } from "./provider-credentials";
 import { readProviderKeyRoots, type ProviderKeyRoot } from "./provider-key-crypto";
 import { deliverSecurityMail } from "./security-mail";
-import { loadProviderSettings, loadSpendCaps, updateProviderPreferences, type ProviderSettingsLoad } from "./provider-settings";
+import {
+  loadProviderSettings,
+  loadSpendCaps,
+  readSummarizationSettings,
+  updateProviderPreferences,
+  type ProviderSettingsLoad,
+} from "./provider-settings";
 import { fetchTenantSpendStatus } from "./spend-status";
 
 const KEY_REJECTION: Record<ProviderKeyRejection, { error: string; status: number }> = {
@@ -43,16 +57,21 @@ function keyRejection(code: ProviderKeyRejection): Response {
 }
 
 // With Workers AI embeddings a reader needs no OpenAI key, so one who connects
-// only an Anthropic key means Anthropic to write their summaries.
-async function selectAnthropicWithoutOpenAI(
+// a key for another provider and has none for OpenAI means that provider to
+// write their summaries. A choice already backed by an active key stays.
+async function selectProviderWithoutOpenAI(
   env: AppBindings["Bindings"],
   db: ControlPlaneDb,
   userId: string,
   nowMs: number,
+  provider: ProviderName,
 ): Promise<void> {
-  if (embeddingModelFor(env).provider === "openai") return;
+  if (provider === PROVIDER_OPENAI || embeddingModelFor(env).provider === "openai") return;
   if ((await readProviderCredential(db, userId, PROVIDER_OPENAI))?.status === "active") return;
-  await updateProviderPreferences(db, { userId, nowMs, summarizationProvider: PROVIDER_ANTHROPIC });
+  const current = (await readSummarizationSettings(db, userId))?.provider;
+  if (current !== undefined && current !== PROVIDER_OPENAI && current !== provider
+    && (await readProviderCredential(db, userId, current))?.status === "active") return;
+  await updateProviderPreferences(db, { userId, nowMs, summarizationProvider: provider });
 }
 
 async function storeValidatedProviderKey(
@@ -74,7 +93,7 @@ async function storeValidatedProviderKey(
     provider,
   });
   if (stored.kind === "inactive") return jsonAuth({ error: "forbidden" }, 403);
-  if (provider === PROVIDER_ANTHROPIC) await selectAnthropicWithoutOpenAI(c.env, db, userId, nowMs);
+  await selectProviderWithoutOpenAI(c.env, db, userId, nowMs, provider);
   const user = await db.first<{ email_canonical: string; email_display: string }>(
     "SELECT email_canonical, email_display FROM users WHERE id = ?",
     userId,
@@ -159,11 +178,32 @@ export async function handleDeleteProviderKey(c: Context<AppBindings>): Promise<
   return settingsResponse(await loadProviderSettings(db, userId));
 }
 
-export async function handleConnectAnthropicKey(
+export function handleConnectAnthropicKey(
   c: Context<AppBindings>,
   nowMs: number,
   fetchImpl: typeof fetch,
   runtime: AuthRuntime,
+): Promise<Response> {
+  return connectKeyFor(c, nowMs, runtime, PROVIDER_ANTHROPIC, (apiKey) =>
+    checkAnthropicProviderKey({ fetch: fetchImpl, apiKey, model: c.env.ANTHROPIC_MODEL.trim() }));
+}
+
+export function handleConnectGeminiKey(
+  c: Context<AppBindings>,
+  nowMs: number,
+  fetchImpl: typeof fetch,
+  runtime: AuthRuntime,
+): Promise<Response> {
+  return connectKeyFor(c, nowMs, runtime, PROVIDER_GEMINI, (apiKey) =>
+    checkGeminiProviderKey({ fetch: fetchImpl, apiKey, model: GEMINI_MODEL }));
+}
+
+async function connectKeyFor(
+  c: Context<AppBindings>,
+  nowMs: number,
+  runtime: AuthRuntime,
+  provider: ProviderName,
+  check: (apiKey: string) => Promise<ProviderKeyCheck>,
 ): Promise<Response> {
   const json: unknown = await c.req.json().catch(() => null);
   const parsed = PostProviderKeyBodySchema.safeParse(json);
@@ -176,20 +216,23 @@ export async function handleConnectAnthropicKey(
     return jsonAuth({ error: "auth misconfigured" }, 500);
   }
 
-  const check = await checkAnthropicProviderKey({
-    fetch: fetchImpl,
-    apiKey: parsed.data.api_key,
-    model: c.env.ANTHROPIC_MODEL.trim(),
-  });
-  if (!check.ok) return keyRejection(check.code);
+  const checked = await check(parsed.data.api_key);
+  if (!checked.ok) return keyRejection(checked.code);
 
-  return storeValidatedProviderKey(c, nowMs, PROVIDER_ANTHROPIC, parsed.data.api_key, roots.providerKeyRoot, runtime);
+  return storeValidatedProviderKey(c, nowMs, provider, parsed.data.api_key, roots.providerKeyRoot, runtime);
 }
 
 export async function handleDeleteAnthropicKey(c: Context<AppBindings>): Promise<Response> {
   const userId = String(c.get("principal").userId);
   const db = fromSql(c.get("sql"));
   await deleteProviderCredential(db, { tenantId: userId, provider: PROVIDER_ANTHROPIC });
+  return settingsResponse(await loadProviderSettings(db, userId));
+}
+
+export async function handleDeleteGeminiKey(c: Context<AppBindings>): Promise<Response> {
+  const userId = String(c.get("principal").userId);
+  const db = fromSql(c.get("sql"));
+  await deleteProviderCredential(db, { tenantId: userId, provider: PROVIDER_GEMINI });
   return settingsResponse(await loadProviderSettings(db, userId));
 }
 
@@ -214,8 +257,8 @@ export async function handleUpdateProviderPreferences(c: Context<AppBindings>, n
   if (updated === "cap_above_operator_default") {
     return jsonAuth({ error: "cap above operator default", code: "cap_above_operator_default" }, 400);
   }
-  if (updated === "anthropic_key_required") {
-    const body: ProviderSettingsError = { error: "anthropic key required", code: "anthropic_key_required" };
+  if (updated === "anthropic_key_required" || updated === "gemini_key_required") {
+    const body: ProviderSettingsError = { error: updated.replaceAll("_", " "), code: updated };
     return jsonAuth(body, 400);
   }
   if (updated === "not_found") return jsonAuth({ error: "not found" }, 404);

@@ -2,6 +2,7 @@ import type { ReadingSummary } from "../../schemas/reading-summary";
 import type { EmbeddingProvider } from "../embeddings/models";
 import type { SummarizationUsage } from "../../schemas/manifest";
 import { summarizeReading as summarizeWithAnthropic } from "../anthropic";
+import { GEMINI_MODEL, summarizeReading as summarizeWithGemini } from "../gemini";
 import {
   summarizeReading as summarizeWithOpenAI,
 } from "../openai-summarizer";
@@ -34,6 +35,7 @@ export type {
 export {
   parseSummarizerProvider,
   SummarizerConfigError,
+  type ReaderSummarizerProvider,
   type SummarizerProvider,
 } from "./config";
 
@@ -61,6 +63,9 @@ export interface SummarizerDeps {
   anthropicApiKey?: string;
   anthropicModel?: string;
   anthropicReasoningEffort?: string;
+  // Absent whenever the paid fetch attaches the reader's key: Gemini has no
+  // deployment key. Model and thinking level are fixed in the adapter.
+  geminiApiKey?: string;
   retry?: RetryDeps;
 }
 
@@ -106,6 +111,14 @@ export async function summarizeReading(
   input: SummarizeReadingInput,
   deps: SummarizerDeps,
 ): Promise<SummarizeReadingResult> {
+  if (deps.provider === "gemini") {
+    const result = await summarizeWithGemini(input, {
+      fetch: deps.fetch,
+      apiKey: deps.geminiApiKey,
+      retry: deps.retry,
+    });
+    return { reading: result.reading, usage: { provider: "gemini", model: GEMINI_MODEL, ...result.usage } };
+  }
   const provider = parseSummarizerProvider(deps.provider);
   if (provider === "anthropic") {
     if (deps.anthropicApiKey !== undefined && !deps.anthropicApiKey) {

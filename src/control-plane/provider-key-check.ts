@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GEMINI_API_REVISION, GEMINI_MODELS_URL, geminiErrorReason } from "../modules/gemini";
 
 // A redirect would carry the bearer token off this host.
 const MODELS_URL = "https://api.openai.com/v1/models";
@@ -93,6 +94,53 @@ export async function checkAnthropicProviderKey(input: {
   if (response.status === 401) {
     await discard(response);
     return { ok: false, code: "invalid_key" };
+  }
+  if (response.status === 403 || response.status === 404) {
+    await discard(response);
+    return { ok: false, code: "model_access" };
+  }
+  if (response.status !== 200) {
+    await discard(response);
+    return { ok: false, code: "provider_unavailable" };
+  }
+
+  await readJson(response, signal);
+  if (signal.aborted) return { ok: false, code: "provider_unavailable" };
+  return { ok: true };
+}
+
+// Google rejects a bad key with a 400 naming API_KEY_INVALID, not a 401, and
+// its error body does not echo the key, so this is the one check that reads a
+// non-200 body. Any other 400 (an unsupported location, say) is the provider
+// failing, not the key.
+const GEMINI_REJECTED_KEY_REASONS = new Set(["API_KEY_INVALID", "API_KEY_EXPIRED"]);
+
+/** A 200 from the Hydrogen model's own URL is the access check. */
+export async function checkGeminiProviderKey(input: {
+  fetch: typeof fetch;
+  apiKey: string;
+  model: string;
+  timeoutMs?: number;
+}): Promise<ProviderKeyCheck> {
+  const signal = AbortSignal.timeout(input.timeoutMs ?? MODEL_LIST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await input.fetch(`${GEMINI_MODELS_URL}/${encodeURIComponent(input.model)}`, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+      headers: { "x-goog-api-key": input.apiKey, "api-revision": GEMINI_API_REVISION },
+      signal,
+    });
+  } catch {
+    return { ok: false, code: "provider_unavailable" };
+  }
+
+  if (response.status === 400) {
+    const reason = geminiErrorReason(await readJson(response, signal));
+    return reason !== undefined && GEMINI_REJECTED_KEY_REASONS.has(reason)
+      ? { ok: false, code: "invalid_key" }
+      : { ok: false, code: "provider_unavailable" };
   }
   if (response.status === 403 || response.status === 404) {
     await discard(response);

@@ -18,6 +18,7 @@ import { providerQueryKey, type ProviderSettings } from "../src/provider";
 
 const LIMITS = {
   anthropic_credential: null,
+  gemini_credential: null,
   summarization_provider: "openai" as const,
   effort: "high" as const,
   daily_spend_cap_microdollars: null,

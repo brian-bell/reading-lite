@@ -10,6 +10,7 @@ export const ESSENTIAL_NODE_FILES = [
   "test/unit/changed-jobs.test.ts",
   "test/unit/control-plane-guards.test.ts",
   "test/unit/digest-schedule.test.ts",
+  "test/unit/gemini-guards.test.ts",
   "test/unit/oauth-discovery.test.ts",
   "test/unit/operator-guards.test.ts",
   "test/unit/pipeline-guards.test.ts",

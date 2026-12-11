@@ -228,6 +228,23 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(choice.getByRole("radio", { name: /^OpenAI/ })).toBeEnabled();
     },
   },
+  // A Gemini key with Gemini writing summaries: the third key card, the
+  // third choice, and the fixed-effort note.
+  {
+    name: "account-provider-gemini",
+    path: "/account/provider",
+    state: "signed-in",
+    heading: "Provider",
+    stub: async (page) => {
+      await serveProviderInBrowser(page, { json: E2E_PROVIDER.gemini });
+    },
+    prepare: async (page) => {
+      await expect(page.getByRole("region", { name: "Gemini" }).getByText("g3m1")).toBeVisible();
+      const choice = page.getByRole("group", { name: "Summaries use" });
+      await expect(choice.getByRole("radio", { name: /^Gemini/ })).toBeChecked();
+      await expect(choice.getByRole("radio", { name: /^OpenAI/ })).toBeEnabled();
+    },
+  },
   // A ready reading (#370): the summary, tags, novelty, and connections.
   {
     name: "reading-ready",

@@ -9,6 +9,7 @@ vi.mock("../src/embedding-provider", () => ({ WORKERS_AI_EMBEDDINGS: true }));
 const ANTHROPIC_ONLY: ProviderSettings = {
   credential: null,
   anthropic_credential: { provider: "anthropic", last_four: "a1b2", status: "active", validated_at_ms: 1 },
+  gemini_credential: null,
   summarization_provider: "anthropic",
   effort: "high",
   daily_spend_cap_microdollars: null,

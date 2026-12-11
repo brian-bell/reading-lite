@@ -86,8 +86,10 @@ import {
 import { handleGetSettings, handlePostSettings } from "./control-plane/settings-handlers";
 import {
   handleConnectAnthropicKey,
+  handleConnectGeminiKey,
   handleConnectProviderKey,
   handleDeleteAnthropicKey,
+  handleDeleteGeminiKey,
   handleDeleteProviderKey,
   handleGetProviderSettings,
   handleGetProviderUsage,
@@ -220,6 +222,10 @@ export function createApp(opts: AppOptions = {}) {
     handleConnectAnthropicKey(c, authNowMs(), services.fetch, authRuntime),
   );
   app.delete("/api/auth/provider/anthropic", (c) => handleDeleteAnthropicKey(c));
+  app.post("/api/auth/provider/gemini", (c) =>
+    handleConnectGeminiKey(c, authNowMs(), services.fetch, authRuntime),
+  );
+  app.delete("/api/auth/provider/gemini", (c) => handleDeleteGeminiKey(c));
   app.post("/api/auth/provider/preferences", (c) => handleUpdateProviderPreferences(c, authNowMs()));
   app.get("/api/auth/provider/usage", (c) => handleGetProviderUsage(c));
   app.get("/api/dev/mailbox", (c) => handleDevMailbox(c));

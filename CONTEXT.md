@@ -275,19 +275,23 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
 - **Tenant provider key** — one `tenant_provider_credentials` row per
   `(tenant_id, provider)`, sealed under `PROVIDER_KEY_SECRET`, status `active`
   or `invalid`. While `EMBEDDING_MODEL` is an OpenAI model the OpenAI key is
-  required, because embeddings use it, and the Anthropic key is optional. With a
+  required, because embeddings use it, and the Anthropic and Gemini keys are optional. With a
   Workers AI model only the summarization provider's key is required. The paid fetch resolves the key for the
   provider each quote names at every dispatch, and a 401 marks only that
   provider's row invalid.
 - **Summarization provider** — `user_settings.summarization_provider`,
-  `openai` (the default) or `anthropic`. It picks which provider writes the
-  reader's summaries and runs the relationship and tension judges, on that
-  provider's one fixed model at the reader's effort (`processingConfigFor`).
-  Choosing `anthropic` needs an active Anthropic key, or the preferences route
-  answers `anthropic_key_required`. Removing the Anthropic key puts the choice
-  back on `openai` in the same transaction. An Anthropic key marked invalid
-  leaves the choice alone, so intake refuses with `provider_key_required`
-  naming Anthropic until the reader replaces the key or chooses OpenAI.
+  `openai` (the default), `anthropic` or `gemini`. It picks which provider
+  writes the reader's summaries and runs the relationship and tension judges,
+  on that provider's one fixed model at the reader's effort
+  (`processingConfigFor`); Gemini ignores the effort and runs
+  `gemini-4-hydrogen` at `medium`. Choosing `anthropic` or `gemini` needs an
+  active key for it, or the preferences route answers `anthropic_key_required`
+  or `gemini_key_required`. Removing that key puts the choice back on `openai`
+  in the same transaction. A key marked invalid leaves the choice alone, so
+  intake refuses with `provider_key_required` naming that provider until the
+  reader replaces the key or chooses another provider. Gemini has no
+  deployment key: only `SummarizerProvider` (`openai | anthropic`) names a
+  deployment's provider, and `ReaderSummarizerProvider` adds `gemini`.
 - **Payer** — `tenant` or `operator`, recorded on every spend reservation. It
   is `tenant` when the paid fetch attaches one of the reader's keys and
   `operator` otherwise. Neither the payer nor the provider splits the budget,
