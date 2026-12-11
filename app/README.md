@@ -483,13 +483,15 @@ return path is per origin.
   and back. The reading page's mentions row links each person and
   organization to its term.
 - **Find by meaning and More like this.** (reading-lite-kl7y.5) Find's
-  Meaning mode sends the question to `POST /api/readings/search`, which spends
-  on the reader's key. The question never enters the URL: it travels in the
-  history entry that asked it, so Back shows the answer again from the cache
-  and a reload drops both rather than spend again. Each result shows a
-  closeness band, Close, Near, or Faint, never its score
-  (`src/similar-readings.ts`); a refusal, such as no key connected, reads as
-  the save page's refusals do. The reading page reads
+  Meaning mode sends the question to `POST /api/readings/search`, which embeds
+  it once, a paid call: on the reader's OpenAI key under an OpenAI
+  `EMBEDDING_MODEL`, on Workers AI otherwise (see Embedding provider below).
+  The question never enters the URL: it travels in the history entry that
+  asked it, so Back shows the answer again from the cache and a reload drops
+  both rather than spend again. Each result shows a closeness band, Close,
+  Near, or Faint, never its score (`src/similar-readings.ts`); a refusal, such
+  as no key connected or a spending limit, reads as the save page's refusals
+  do. The reading page reads
   `GET /api/readings/:id/similar` in the browser after hydration and shows
   More like this after Worth revisiting, hidden when empty.
 - **Digest preview.** `/digest` (reading-lite-kl7y.10), under
