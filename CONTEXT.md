@@ -147,8 +147,9 @@ stored.
   stored. A ready reading in no thread **stands alone**.
 - **Tension pair** (Threads) — the stored tension rows between two readings,
   normally one each way with inverse kinds, read as one pair in the active
-  voice: `a` supersedes, qualifies, or contradicts `b`. Not the refresh scan's
-  candidate pair (below), which is two readings not yet judged.
+  voice: `a` supersedes, qualifies, or contradicts `b`, derived with the
+  threads (`src/modules/threads.ts`). Not the refresh scan's candidate pair
+  (below), which is two readings not yet judged.
 - **Catalog** — the index of terms across the tenant's ready readings, each
   with how many readings carry it (`GET /api/readings/terms`); `/catalog` in
   the app.
