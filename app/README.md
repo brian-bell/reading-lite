@@ -467,20 +467,19 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
   open item query stays mounted. A promote never sends `email`.
 - **Threads.** `/threads` and `/threads/:id` (reading-lite-kl7y.3) group the
   library by the connections and tensions between its readings. Both are under
-  `src/routes/_authed`, and their loaders read the tenant's relationship graph
-  (`GET /api/readings/relationships`, `FrontendReads.relationships`) during the
-  server render (`src/relationships-query.ts`). `src/threads.ts` derives the
-  rest, ported from the next-direction prototype: threads (components of two
-  or more ready readings, split by tag above 12, oldest first), the library's
-  tension pairs in the active voice, the readings that stand alone, and the
-  thread a reading is in. `/threads/:id` shows the thread containing reading
-  `:id`, or "This reading isn't in a thread." The reading page observes the
-  same query, so it is read in the browser after hydration: the thread strip
+  `src/routes/_authed`, and their loaders read during the server render
+  (`src/threads-query.ts`): `/threads` the tenant's threads, tension pairs and
+  readings that stand alone (`GET /api/threads`, `FrontendReads.threads`), and
+  `/threads/:id` the thread containing reading `:id` with its rows
+  (`GET /api/threads/:id`, `FrontendReads.thread`), or "This reading isn't in
+  a thread." The Worker derives threads (reading-lite-kl7y.12); `src/threads.ts`
+  parses the two reads and keeps the revisit and count helpers. The reading
+  page reads its own thread in the browser after hydration: the thread strip
   (Earlier and Later) sits above Connections & tensions once it loads, and
   takes no space before then or when the read fails. Worth revisiting, after
   the cards, comes from `relationship_targets[].created_at` alone. A finished
-  attempt and a started reprocess invalidate the graph. Library cards show
-  their `connection_count` and `tension_count`.
+  attempt and a started reprocess invalidate both thread reads. Library cards
+  show their `connection_count` and `tension_count`.
 - **Digest preview.** `/digest` (reading-lite-kl7y.10), under
   `src/routes/_authed` with no nav item, reads `GET /api/digest/preview` in
   the browser (`src/digest-preview.ts`, `src/api/digest.ts`): the next digest
@@ -549,10 +548,10 @@ deployment. `npm run prototype:dev` serves it on :5175; see its
 arrangement as `test:smoke`, so Workers Assets and the `BACKEND` service
 binding are real — with `e2e/backend-stub.js` standing in for the backend. The
 stub answers `whoami` for a canned session and serves reading detail, the
-desk and the relationship graph from `e2e/fixtures/fixture-pack.json`, the
+desk and the thread reads from `e2e/fixtures/fixture-pack.json`, the
 fixture pack (#366) projected the way `GET /api/readings/:id`,
-`GET /api/desk` (for a first visit) and `GET /api/readings/relationships`
-project it. The browser clock is pinned to the
+`GET /api/desk` (for a first visit), `GET /api/threads` and
+`GET /api/threads/:id` project it. The browser clock is pinned to the
 snapshot's `generated_at`, so the `pending` fixture stays pending and evidence
 is reproducible.
 

@@ -1389,31 +1389,70 @@ paths:
           $ref: "#/components/responses/ExpectedTenantMismatch"
       x-required-scope: readings:read
 
-  /api/readings/relationships:
+  /api/threads:
     parameters:
       - $ref: "#/components/parameters/ExpectedTenant"
     get:
       tags: [readings]
-      operationId: getReadingRelationships
-      summary: Read the tenant's relationship graph
+      operationId: getThreads
+      summary: List the tenant's threads
       description: |
-        One read for the Threads pages: every relationship row whose target is
-        live, and every ready reading plus the readings at either end of those
-        rows. Not paged; makes no provider call.
+        One read for the Threads list: the threads derived from the tenant's
+        ready readings and the relationships between them, every tension pair,
+        and the ready readings in no thread. Carries no relationship rows; read
+        one thread for those. Not paged; makes no provider call.
       security:
         - bearerAuth: []
         - sessionCookie: []
       responses:
         "200":
-          description: The tenant's relationship graph
+          description: The tenant's threads
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GetReadingRelationshipsResponse"
+                $ref: "#/components/schemas/GetThreadsResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+      x-required-scope: readings:read
+
+  /api/threads/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ExpectedTenant"
+      - name: id
+        in: path
+        required: true
+        description: Any reading in the thread; the thread's own id is its oldest reading's.
+        schema:
+          type: string
+          minLength: 1
+    get:
+      tags: [readings]
+      operationId: getThread
+      summary: Read the thread containing a reading
+      description: |
+        The thread containing reading `id`, with every stored relationship row
+        between two of its readings. 404 when the reading is unknown, not
+        ready, or in no thread. Makes no provider call.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The thread and its relationship rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetThreadResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "412":
           $ref: "#/components/responses/ExpectedTenantMismatch"
       x-required-scope: readings:read
@@ -4546,10 +4585,10 @@ components:
           minimum: 0
           description: The reading's tensions whose target still exists, as connection_count.
 
-    RelationshipsReading:
+    ThreadReading:
       type: object
       additionalProperties: false
-      required: [id, url, status, created_at]
+      required: [id, url, created_at]
       properties:
         id:
           type: string
@@ -4560,15 +4599,57 @@ components:
         title:
           type: string
           minLength: 1
-        status:
-          $ref: "#/components/schemas/ManifestStatus"
-        tags:
-          type: array
-          items:
-            type: string
         created_at:
           type: string
           format: date-time
+
+    Thread:
+      description: |
+        A thread. The field set lives in ThreadFields so GetThreadResponse can
+        extend it; both stay closed.
+      allOf:
+        - $ref: "#/components/schemas/ThreadFields"
+      unevaluatedProperties: false
+
+    ThreadFields:
+      type: object
+      required: [id, name, readings, tension_count]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: The id of the thread's oldest reading.
+        name:
+          type: string
+          minLength: 1
+        readings:
+          type: array
+          minItems: 2
+          description: The thread's ready readings, oldest first.
+          items:
+            $ref: "#/components/schemas/ThreadReading"
+        tension_count:
+          type: integer
+          minimum: 0
+          description: Tension pairs with both ends in this thread.
+
+    TensionPair:
+      type: object
+      additionalProperties: false
+      required: [a, b, kind, reason]
+      description: >-
+        One tension between two ready readings, read in the active voice: `a`
+        supersedes, qualifies or contradicts `b`.
+      properties:
+        a:
+          $ref: "#/components/schemas/ThreadReading"
+        b:
+          $ref: "#/components/schemas/ThreadReading"
+        kind:
+          type: string
+          enum: [contradicts, supersedes, qualifies]
+        reason:
+          type: string
 
     RelationshipRow:
       oneOf:
@@ -4637,25 +4718,41 @@ components:
           items:
             $ref: "#/components/schemas/TermCount"
 
-    GetReadingRelationshipsResponse:
+    GetThreadsResponse:
       type: object
       additionalProperties: false
-      required: [readings, relationships]
+      required: [threads, tensions, standing_alone]
       properties:
-        readings:
+        threads:
           type: array
-          description: >-
-            Every ready reading, plus any reading at either end of a listed
-            relationship, ordered by id, with read-time staleness applied.
+          description: Every thread, the one with the newest reading first.
           items:
-            $ref: "#/components/schemas/RelationshipsReading"
-        relationships:
+            $ref: "#/components/schemas/Thread"
+        tensions:
           type: array
-          description: >-
-            Every relationship row whose target is a live reading, ordered by
-            source_id, kind, then position.
+          description: Every tension pair, the pair with the newest reading first.
           items:
-            $ref: "#/components/schemas/RelationshipRow"
+            $ref: "#/components/schemas/TensionPair"
+        standing_alone:
+          type: array
+          description: The ready readings in no thread, newest first.
+          items:
+            $ref: "#/components/schemas/ThreadReading"
+
+    GetThreadResponse:
+      allOf:
+        - $ref: "#/components/schemas/ThreadFields"
+        - type: object
+          required: [relationships]
+          properties:
+            relationships:
+              type: array
+              description: >-
+                Every stored relationship row between two of the thread's
+                readings, ordered by source_id, kind, then position.
+              items:
+                $ref: "#/components/schemas/RelationshipRow"
+      unevaluatedProperties: false
 
     ListReadingsResponse:
       type: object

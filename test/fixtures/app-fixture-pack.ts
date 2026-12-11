@@ -16,23 +16,21 @@
 // and this projection disagree, so adding a fixture state stays one edit in
 // local-seed.ts plus `npm run fixtures:app`.
 
-import {
-  projectRelationshipGraph,
-  projectRelationshipTargets,
-  relationshipTargetIds,
-} from "../../src/modules/relationship-targets";
+import { projectRelationshipTargets, relationshipTargetIds } from "../../src/modules/relationship-targets";
 import { applyStaleness } from "../../src/modules/staleness";
 import { r2KeyLayout } from "../../src/modules/stores/layout";
 import { NEEDS_YOU_REPROCESS_AGE_OUT_MS } from "../../src/modules/stores/postgres/desk-store";
 import { manifestToRows } from "../../src/modules/stores/postgres/manifest-rows";
+import { presentThread, threadsOf, threadsResponse, type GraphEdge, type ThreadGraph } from "../../src/modules/threads";
 import { TensionKindSchema } from "../../src/schemas/manifest";
 import {
   DESK_GROUP_LIMITS,
   type GetDeskResponse,
   type GetReadingDiagnosticsResponse,
-  type GetReadingRelationshipsResponse,
   type GetReadingResponse,
   type GetReadingTermsResponse,
+  type GetThreadResponse,
+  type GetThreadsResponse,
   type InboxItem,
   type ListIndex,
   type ListIndexItem,
@@ -108,12 +106,18 @@ export interface AppFixturePack {
    */
   list_index: ListIndex;
   /**
-   * The `GET /api/readings/relationships` body, assembled as the store's
-   * relationshipGraph query and the router assemble it from rows: the rows
-   * whose target is a live reading, by source id, kind and position, and the
-   * ready readings plus any reading at either end of one.
+   * The `GET /api/threads` body, derived as the router derives it from the
+   * store's threadGraph query: the ready readings and the rows between two of
+   * them, each reading's own rows by kind and position, tensions with their
+   * reasons.
    */
-  relationships: GetReadingRelationshipsResponse;
+  threads: GetThreadsResponse;
+  /**
+   * `GET /api/threads/:id` bodies, keyed by every member reading's id, since
+   * the endpoint answers the same body for any of them. A reading in no
+   * thread has no entry: the endpoint 404s for it.
+   */
+  thread: Record<string, GetThreadResponse>;
   catalog_index: GetReadingTermsResponse;
   /** Referenced by `attention` but never written: the removed-target card. */
   removed_target_id: string;
@@ -140,7 +144,6 @@ export function buildAppFixturePack(nowIso: string = APP_FIXTURE_PACK_CLOCK): Ap
   const urlOwners = new Map(plan.fixtures.filter((f) => f.ownsUrl).map((f) => [f.manifest.url_hash, f]));
   const encoder = new TextEncoder();
   const rows = relationshipRows(plan.fixtures);
-  const ends = new Set(rows.flatMap((row) => [row.source_id, row.target_id]));
 
   for (const fixture of plan.fixtures) {
     const extracted = bodyByKey.get(layout.extractedKey(fixture.keyPrefix));
@@ -200,6 +203,27 @@ export function buildAppFixturePack(nowIso: string = APP_FIXTURE_PACK_CLOCK): Ap
     if (raw) raws[fixture.id] = { content_type: raw.contentType, body: raw.body };
   }
 
+  const ready = plan.listIndex.items.filter((item) => item.status === "ready");
+  const readyIds = new Set(ready.map((item) => item.id));
+  const graph: ThreadGraph = {
+    readings: [...ready]
+      .sort((a, b) => byCodePoint(a.id, b.id))
+      .map(({ id, url, title, tags, created_at }) => ({
+        id,
+        url,
+        created_at,
+        ...(title === undefined ? {} : { title }),
+        ...(tags === undefined ? {} : { tags }),
+      })),
+    edges: rows
+      .filter((row) => readyIds.has(row.source_id) && readyIds.has(row.target_id))
+      .map(({ source_id, target_id, ...row }): GraphEdge =>
+        row.kind === "connection"
+          ? { source_id, target_id, kind: "connection" }
+          : { source_id, target_id, kind: "tension", tension_kind: row.tension_kind, reason: row.reason },
+      ),
+  };
+
   const listItems = plan.listIndex.items.map((item) => ({
     ...applyStaleness(item, PENDING_TTL_SECONDS, nowIso),
     connection_count: rows.filter((row) => row.source_id === item.id && row.kind === "connection").length,
@@ -230,15 +254,18 @@ export function buildAppFixturePack(nowIso: string = APP_FIXTURE_PACK_CLOCK): Ap
         keywords: fixture.manifest.keywords,
       })),
     ),
-    relationships: projectRelationshipGraph(
-      {
-        readings: [...plan.listIndex.items]
-          .filter((item) => item.status === "ready" || ends.has(item.id))
-          .sort((a, b) => byCodePoint(a.id, b.id)),
-        relationships: rows,
-      },
-      PENDING_TTL_SECONDS,
-      nowIso,
+    threads: threadsResponse(graph),
+    thread: Object.fromEntries(
+      threadsOf(graph).flatMap((thread) => {
+        const ids = new Set(thread.readings.map((reading) => reading.id));
+        const body: GetThreadResponse = {
+          ...presentThread(thread),
+          relationships: rows
+            .filter((row) => ids.has(row.source_id) && ids.has(row.target_id))
+            .sort((a, b) => byCodePoint(a.source_id, b.source_id)),
+        };
+        return [...ids].sort(byCodePoint).map((id) => [id, body]);
+      }),
     ),
     removed_target_id: LOCAL_SEED_REMOVED_TARGET_ID,
     inbox: plan.inbox,

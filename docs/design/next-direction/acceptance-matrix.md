@@ -50,7 +50,7 @@ stored `/?q=…` is rewritten to `/library?q=…`.
 | Find by text | `GET /api/readings?q=` | Catalog Find | Relocate (also on the library) | kl7y.4 |
 | Find by meaning | `POST /api/readings/search` | Catalog Find, meaning mode | New, paid | kl7y.5 |
 | More like this | `GET /api/readings/:id/similar` | Reading page | New | kl7y.5 |
-| Follow a thread | `GET /api/readings/relationships` | Threads, reading thread strip | New | kl7y.3 |
+| Follow a thread | `GET /api/threads`, `GET /api/threads/:id` | Threads, reading thread strip | New | kl7y.3, kl7y.12 |
 | Preview the digest | `GET /api/digest/preview` | `/digest`, desk tile | New | kl7y.10 |
 | Preview, add, discard inbox items | Existing inbox API | Desk Inbox section | Relocate | kl7y.8 |
 | Reorder the desk | — | — | Deferred | — |
@@ -146,11 +146,11 @@ These rows are added to Connected's.
 | Not on the desk, ready | No `desk_position` | Put on desk toggle |
 | Not ready | Pending or failed | No toggle, no session bar |
 | Mentions | `people`, `orgs` | A row under the tags; each term links to its catalog facet |
-| In a thread | Relationships read | Thread strip with Earlier and Later; ends say "This is the first" or "This is the latest" |
-| No thread | Not in a component | No strip |
+| In a thread | `GET /api/threads/:id` answers | Thread strip with Earlier and Later; ends say "This is the first" or "This is the latest" |
+| No thread | `GET /api/threads/:id` is 404 | No strip |
 | Worth revisiting | Connection target saved more than 60 days before | A group after Connections & tensions |
 | More like this | `/similar` items | Up to five cards; hidden when empty or on error |
-| Relationships read failed | Error | Strip omitted; the rest of the page is unaffected |
+| Thread read failed | Error | Strip omitted; the rest of the page is unaffected |
 
 ### Digest
 
@@ -166,11 +166,11 @@ Each check has one owner. Do not repeat it at another layer.
 
 | Check | Owner |
 | --- | --- |
-| Relationships read: tenant scoping, dangling targets dropped, staleness on `readings` | kl7y.3 integration |
+| Thread reads: tenant scoping, rows to pending, failed or purged readings dropped, 404 for a reading in no thread | kl7y.12 integration |
 | `relationship_targets[].created_at` present; MCP still strips the map | kl7y.3 |
 | Counts on list items match the reading's own rows, live targets only | kl7y.3 store test |
-| Threads: components, the split above 12, naming, ordering, `$id` resolution | kl7y.3 `threads.test.ts` (`it.each`) |
-| Tension pairs: dedupe and active voice | kl7y.3 `threads.test.ts` |
+| Threads: components, the split above 12, naming, ordering, `$id` resolution | kl7y.3, moved to the Worker by kl7y.12: `test/unit/threads.test.ts` (`it.each`) |
+| Tension pairs: dedupe and active voice | kl7y.12 `test/unit/threads.test.ts` |
 | Worth revisiting at 60 days | kl7y.3 |
 | Terms: case grouping, displayed spelling, host derivation, ready only | kl7y.4 store test |
 | Facets: one at a time (400), exact case-insensitive match, combined with `q` | kl7y.4 |

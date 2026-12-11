@@ -13,4 +13,5 @@ export const ESSENTIAL_NODE_FILES = [
   "test/unit/oauth-discovery.test.ts",
   "test/unit/operator-guards.test.ts",
   "test/unit/pipeline-guards.test.ts",
+  "test/unit/threads.test.ts",
 ] as const;

@@ -32,8 +32,10 @@ export interface BackendReads {
   }): Promise<BackendReadResult>;
   /** GET /api/readings/terms, optionally pinned. */
   terms(input: { cookie: string | null; host: string; expectedTenant?: string }): Promise<BackendReadResult>;
-  /** GET /api/readings/relationships, optionally pinned. */
-  relationships(input: { cookie: string | null; host: string; expectedTenant?: string }): Promise<BackendReadResult>;
+  /** GET /api/threads, optionally pinned. */
+  threads(input: { cookie: string | null; host: string; expectedTenant?: string }): Promise<BackendReadResult>;
+  /** GET /api/threads/:id, the thread containing reading `id`, optionally pinned. */
+  thread(input: { cookie: string | null; host: string; id: string; expectedTenant?: string }): Promise<BackendReadResult>;
   /** GET /api/desk, with `since` as an ISO timestamp, optionally pinned. */
   desk(input: { cookie: string | null; host: string; since?: string; expectedTenant?: string }): Promise<BackendReadResult>;
 }

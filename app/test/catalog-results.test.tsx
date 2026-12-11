@@ -18,7 +18,7 @@ import { LibraryRows } from "../src/components/LibraryPage";
 import { DESK_QUERY_ROOT } from "../src/desk";
 import { whoamiQueryKey, type Identity } from "../src/identity";
 import { libraryQueryKey, type LibraryResult, type LibraryRow } from "../src/library";
-import { relationshipsQueryKey } from "../src/relationships";
+import { threadsListQueryKey } from "../src/threads";
 
 const ADA = { facet: { kind: "people" as const, term: "Ada" }, offset: 0 };
 
@@ -59,7 +59,7 @@ function clientWith(status: "pending" | "ready"): QueryClient {
     state: "ready",
     value: { people: [], orgs: [], keywords: [], hosts: [] },
   });
-  queryClient.setQueryData(relationshipsQueryKey, { state: "ready", value: { readings: [], relationships: [] } });
+  queryClient.setQueryData(threadsListQueryKey, { state: "ready", value: { threads: [], tensions: [], standing_alone: [] } });
   queryClient.setQueryData(DESK_QUERY_ROOT, { state: "ready", value: { on_desk: [] } });
   return queryClient;
 }
@@ -112,7 +112,7 @@ describe("catalog results", () => {
     queryClient.setQueryData(libraryQueryKey(ADA), listed("ready"));
     await waitFor(() => {
       expect(invalidated(queryClient, catalogIndexQueryKey)).toBe(true);
-      expect(invalidated(queryClient, relationshipsQueryKey)).toBe(true);
+      expect(invalidated(queryClient, threadsListQueryKey)).toBe(true);
       expect(invalidated(queryClient, DESK_QUERY_ROOT)).toBe(true);
     });
   });

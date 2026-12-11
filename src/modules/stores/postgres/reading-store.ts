@@ -25,6 +25,7 @@ import { sha256Hex } from "../../../services";
 import type { Sql, SqlQuery, SqlRow } from "../../db/sql";
 import type { ListManifestsParams, ListManifestsResult } from "../list-items";
 import { legacyContentKeys } from "./manifest-rows";
+import { GraphEdgeSchema, GraphReadingSchema, type ThreadGraph } from "../../threads";
 
 export function pgTenantId(tenant: TenantContext): string {
   const tenantId = parseTenantId(String(tenant.tenantId));
@@ -80,25 +81,6 @@ const RELATIONSHIP_COUNTS = ["connection", "tension"]
       WHERE x.tenant_id = readings.tenant_id AND x.source_id = readings.id AND x.kind = '${kind}') AS ${kind}_count`,
   )
   .join(", ");
-
-// The relationship graph's columns: what its response carries, plus what
-// read-time staleness decides over. Not LIST_COLUMNS, whose summaries,
-// keywords and desk position the graph would read and throw away.
-const GRAPH_COLUMNS = `readings.id, readings.url, readings.title, readings.tags, readings.status,
-  readings.created_at, readings.updated_at, readings.error, readings.active_attempt, readings.last_attempt`;
-
-const GraphReadingRowSchema = ListIndexItemSchema.pick({
-  id: true,
-  url: true,
-  title: true,
-  tags: true,
-  status: true,
-  created_at: true,
-  updated_at: true,
-  error: true,
-  active_attempt: true,
-  last_attempt: true,
-});
 
 const HOST_OF_URL = String.raw`regexp_replace(lower(substring(url FROM '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?(\[[^]]*\]|[^:/?#]*)')), '^www\.', '')`;
 
@@ -270,44 +252,54 @@ export class PgReadingStore {
     return rows.map((row) => ListIndexItemSchema.parse(present(row)));
   }
 
-  // The tenant's relationship graph (GET /api/readings/relationships): every
-  // ready reading, plus any reading at either end of a relationship whose
-  // target is live, each with its own outgoing rows in kind, position order.
-  // One statement, so the readings and the rows are one snapshot. The rows are
-  // grouped by source once and joined, rather than read by a correlated
-  // subquery per reading: `rel` is referenced more than once, so it is
-  // materialized, and a materialized CTE has no index to probe.
-  async relationshipGraph(): Promise<{
-    readings: z.infer<typeof GraphReadingRowSchema>[];
-    relationships: RelationshipRow[];
-  }> {
-    const rows = await this.sql.query<SqlRow & { relationships: unknown }>(
-      `WITH rel AS (
-         SELECT x.source_id, x.kind, x.target_id, x.tension_kind, x.reason, x.position
-         FROM reading_relationships x
-         JOIN readings t ON (t.tenant_id, t.id) = (x.tenant_id, x.target_id)
-         WHERE x.tenant_id = $1
+  // The tenant's thread graph (src/modules/threads.ts): its ready readings and
+  // every row between two of them, each reading's own rows in kind, position
+  // order. A tension row keeps its reason, which the threads list shows; a
+  // connection's is left for threadRows. Stored `ready` is read-time ready:
+  // staleness only turns a pending reading failed. One statement, so the
+  // readings and the rows are one snapshot. The rows are grouped by source
+  // once and joined, rather than read by a correlated subquery per reading.
+  async threadGraph(): Promise<ThreadGraph> {
+    const rows = await this.sql.query<SqlRow & { edges: unknown }>(
+      `WITH ready AS (
+         SELECT id, url, title, tags, created_at FROM readings WHERE tenant_id = $1 AND status = 'ready'
        ),
        grouped AS (
-         SELECT rel.source_id, json_agg(json_strip_nulls(json_build_object(
-                  'source_id', rel.source_id, 'kind', rel.kind, 'target_id', rel.target_id,
-                  'tension_kind', rel.tension_kind, 'reason', rel.reason))
-                ORDER BY rel.kind, rel.position) AS relationships
-         FROM rel GROUP BY rel.source_id
+         SELECT x.source_id, json_agg(json_strip_nulls(json_build_object(
+                  'source_id', x.source_id, 'kind', x.kind, 'target_id', x.target_id,
+                  'tension_kind', x.tension_kind,
+                  'reason', CASE WHEN x.kind = 'tension' THEN x.reason END))
+                ORDER BY x.kind, x.position) AS edges
+         FROM reading_relationships x
+         JOIN ready s ON s.id = x.source_id
+         JOIN ready t ON t.id = x.target_id
+         WHERE x.tenant_id = $1
+         GROUP BY x.source_id
        )
-       SELECT ${GRAPH_COLUMNS}, coalesce(grouped.relationships, '[]'::json) AS relationships
-       FROM readings
-       LEFT JOIN grouped ON grouped.source_id = readings.id
-       WHERE readings.tenant_id = $1
-         AND (readings.status = 'ready'
-           OR readings.id IN (SELECT source_id FROM rel) OR readings.id IN (SELECT target_id FROM rel))
-       ORDER BY readings.id`,
+       SELECT ready.id, ready.url, ready.title, ready.tags, ready.created_at,
+              coalesce(grouped.edges, '[]'::json) AS edges
+       FROM ready
+       LEFT JOIN grouped ON grouped.source_id = ready.id
+       ORDER BY ready.id`,
       [this.tenantId],
     );
     return {
-      readings: rows.map(({ relationships: _rows, ...row }) => GraphReadingRowSchema.parse(present(row))),
-      relationships: rows.flatMap((row) => z.array(RelationshipRowSchema).parse(row.relationships)),
+      readings: rows.map(({ edges: _edges, ...row }) => GraphReadingSchema.parse(present(row))),
+      edges: rows.flatMap((row) => z.array(GraphEdgeSchema).parse(row.edges)),
     };
+  }
+
+  // Every stored row with both ends among `ids`, reasons included: one
+  // thread's rows for GET /api/threads/:id, by source, kind and position.
+  async threadRows(ids: readonly string[]): Promise<RelationshipRow[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query(
+      `SELECT source_id, kind, target_id, tension_kind, reason FROM reading_relationships
+       WHERE tenant_id = $1 AND source_id = ANY ($2::text[]) AND target_id = ANY ($2::text[])
+       ORDER BY source_id, kind, position`,
+      [this.tenantId, [...ids]],
+    );
+    return rows.map((row) => RelationshipRowSchema.parse(present(row)));
   }
 
   // Every copy of these URLs, owner or not: what `corpus drop` resolves a URL

@@ -360,7 +360,10 @@ describe("reading writer", () => {
         const owner = await mintTenant();
         const strangerTenant = await mintTenant();
         const url = "https://example.com/private";
-        await seedManifest(s, owner, await readyManifest("rd_private", { url }), { embedding: axisVector(1, 0.9) });
+        await seedManifest(s, owner, await readyManifest("rd_private_peer"));
+        await seedManifest(s, owner, await readyManifest("rd_private", { url, connections: [{ id: "rd_private_peer", reason: "theirs" }] }), {
+          embedding: axisVector(1, 0.9),
+        });
         await seedManifest(s, strangerTenant, await readyManifest("rd_mine"), { embedding: axisVector(2, 0.1) });
         const stranger = pgReadingStoreFor(s, strangerTenant);
         const ids = (matches: { id: string }[] | null) => matches?.map((match) => match.id) ?? null;
@@ -368,7 +371,8 @@ describe("reading writer", () => {
           list: (await stranger.listManifests({ offset: 0, limit: 10 })).readings.map((item) => item.id),
           load: await stranger.loadReadingById("rd_private"),
           targets: await stranger.relationshipTargets(["rd_private"]),
-          graph: (await stranger.relationshipGraph()).readings.map((item) => item.id),
+          graph: (await stranger.threadGraph()).readings.map((item) => item.id),
+          threadRows: await stranger.threadRows(["rd_private", "rd_private_peer"]),
           urlOwner: await stranger.findOwnerByUrl(url),
           contentKeys: await stranger.contentKeys("rd_private"),
           strangerNearest: ids(await pgSimilarityStoreFor(s, strangerTenant, OPENAI).query(axisVector(0).vector, 5)),
@@ -381,6 +385,7 @@ describe("reading writer", () => {
         load: null,
         targets: [],
         graph: ["rd_mine"],
+        threadRows: [],
         urlOwner: null,
         contentKeys: null,
         strangerNearest: ["rd_mine"],
@@ -745,21 +750,25 @@ describe("the desk read", () => {
   });
 });
 
-describe("the relationships read", () => {
+describe("the thread reads", () => {
   const get = async (path: string, init: { method?: string; json?: unknown } = {}) => (await api(path, init)).body;
 
-  // rd_source connects to a live reading and to one that was purged, and has a
-  // tension with a failed one. A ready reading with no rows still appears; a
-  // pending one with none does not, and an expired pending end reads failed.
-  it("lists every ready reading and each live row's ends, and counts only live targets", async () => {
+  // rd_source connects to a live reading, to one that was purged and to one
+  // still pending, and has a tension with a failed one. rd_peer's only row is
+  // the passive side of a tension with rd_target. A ready reading with no rows
+  // stands alone; the pending and failed readings are in no read.
+  it("threads the ready readings, keeps each row's reason for its own thread, and counts only live targets", async () => {
     const s = sql();
     const tenant = founderTenant();
     const OLD = "2026-01-01T00:00:00.000Z";
+    const LATER = "2026-05-01T00:00:00.000Z";
     await seedManifest(s, tenant, await readyManifest("rd_target", { created_at: OLD, updated_at: OLD }));
     await seedManifest(s, tenant, await readyManifest("rd_failed", { status: "failed", error: { code: "fetch_failed", message: "fetch failed" } }));
     await seedManifest(s, tenant, await readyManifest("rd_stuck", { status: "pending", created_at: OLD, updated_at: OLD }));
-    await seedManifest(s, tenant, await readyManifest("rd_waiting", { status: "pending", created_at: OLD, updated_at: OLD }));
-    await seedManifest(s, tenant, await readyManifest("rd_alone"));
+    await seedManifest(s, tenant, await readyManifest("rd_alone", { created_at: LATER, updated_at: LATER }));
+    await seedManifest(s, tenant, await readyManifest("rd_peer", {
+      tensions: [{ id: "rd_target", kind: "qualified_by", reason: "narrows it", computed_at: CREATED_AT }],
+    }));
     await seedManifest(s, tenant, await readyManifest("rd_source", {
       connections: [
         { id: "rd_target", reason: "same ground" },
@@ -768,23 +777,30 @@ describe("the relationships read", () => {
       ],
       tensions: [{ id: "rd_failed", kind: "contradicts", reason: "disagrees", computed_at: CREATED_AT }],
     }));
+    const reading = (id: string, created_at = "2026-04-26T20:00:00.000Z") => ({
+      id,
+      url: `https://example.com/${id}`,
+      title: `Title ${id}`,
+      created_at,
+    });
+    const thread = { id: "rd_target", name: "Alpha", readings: [reading("rd_target", OLD), reading("rd_peer"), reading("rd_source")], tension_count: 1 };
 
-    const graph = (await get("/api/readings/relationships")) as {
-      readings: { id: string; status: string; created_at: string }[];
-      relationships: unknown[];
-    };
-    expect(graph.readings.map((r) => [r.id, r.status])).toEqual([
-      ["rd_alone", "ready"],
-      ["rd_failed", "failed"],
-      ["rd_source", "ready"],
-      ["rd_stuck", "failed"],
-      ["rd_target", "ready"],
-    ]);
-    expect(graph.relationships).toEqual([
-      { source_id: "rd_source", kind: "connection", target_id: "rd_target", reason: "same ground" },
-      { source_id: "rd_source", kind: "connection", target_id: "rd_stuck", reason: "still pending" },
-      { source_id: "rd_source", kind: "tension", target_id: "rd_failed", tension_kind: "contradicts", reason: "disagrees" },
-    ]);
+    expect(await get("/api/threads")).toEqual({
+      threads: [thread],
+      tensions: [{ a: reading("rd_target", OLD), b: reading("rd_peer"), kind: "qualifies", reason: "narrows it" }],
+      standing_alone: [reading("rd_alone", LATER)],
+    });
+    expect(await get("/api/threads/rd_source"), "a member that is not the oldest").toEqual({
+      ...thread,
+      relationships: [
+        { source_id: "rd_peer", kind: "tension", target_id: "rd_target", tension_kind: "qualified_by", reason: "narrows it" },
+        { source_id: "rd_source", kind: "connection", target_id: "rd_target", reason: "same ground" },
+      ],
+    });
+    for (const id of ["rd_alone", "rd_stuck", "rd_failed", "rd_missing"]) {
+      const res = await api(`/api/threads/${id}`);
+      expect([res.status, res.body], id).toEqual([404, { error: "not found" }]);
+    }
 
     const listed = (await get("/api/readings")).readings as { id: string; connection_count?: number; tension_count?: number }[];
     const counts = Object.fromEntries(listed.map((r) => [r.id, [r.connection_count, r.tension_count]]));
@@ -869,12 +885,12 @@ describe("renaming a reading", () => {
     expect(found.map((row) => [row.id, row.title])).toEqual([["rd_retitle", TITLE]]);
     expect((await api("/api/readings?q=Title%20rd_retitle")).body.readings).toEqual([]);
 
-    const graph = (await api("/api/readings/relationships")).body as {
+    const thread = (await api("/api/threads/rd_retitle")).body as {
       readings: { id: string; title?: string }[];
       relationships: unknown[];
     };
-    expect(graph.readings.find((row) => row.id === "rd_retitle")?.title).toBe(TITLE);
-    expect(graph.relationships).toEqual([
+    expect(thread.readings.find((row) => row.id === "rd_retitle")?.title).toBe(TITLE);
+    expect(thread.relationships).toEqual([
       { source_id: "rd_retitle", kind: "connection", target_id: "rd_target", reason: "same ground" },
       { source_id: "rd_retitle", kind: "tension", target_id: "rd_target", tension_kind: "contradicts", reason: "disagrees" },
     ]);

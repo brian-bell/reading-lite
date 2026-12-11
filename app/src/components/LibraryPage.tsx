@@ -33,9 +33,8 @@ import { DESK_QUERY_ROOT } from "../desk";
 import { useLibraryLayout } from "../library-layout";
 import { hostnameOf, noveltyLabel } from "../reading-presentation";
 import { catalogIndexQueryKey } from "../catalog";
-import { relationshipsQueryKey } from "../relationships";
 import { librarySchedule } from "../status-refresh";
-import { relationshipCount } from "../threads";
+import { relationshipCount, THREADS_QUERY_ROOT } from "../threads";
 import { ConnectKeyLink } from "./ConnectKey";
 import { DeskToggle } from "./DeskToggle";
 import { Icon } from "./Icon";
@@ -127,7 +126,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
 
 /**
  * A row this page saw processing that has since settled may have joined the
- * relationship graph, the catalog index, and the desk's groups, none of which
+ * threads, the catalog index, and the desk's groups, none of which
  * goes stale on its own, so they are invalidated, as the reading page does
  * for the attempt it watches. Nothing is fetched until a page that reads
  * them is open.
@@ -141,7 +140,7 @@ export function useGraphRefreshOnSettle(data: LibraryResult | undefined) {
     const rows = data.page.readings;
     processing.current = new Set(rows.filter(isProcessing).map((row) => row.id));
     if (rows.some((row) => was.has(row.id) && !processing.current.has(row.id))) {
-      void queryClient.invalidateQueries({ queryKey: relationshipsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_ROOT });
       void queryClient.invalidateQueries({ queryKey: catalogIndexQueryKey });
       void queryClient.invalidateQueries({ queryKey: DESK_QUERY_ROOT });
     }

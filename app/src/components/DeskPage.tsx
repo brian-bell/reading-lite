@@ -49,7 +49,7 @@ import { providerQueryOptions, providerUsageQueryOptions } from "../provider-que
 import { expectedLayoutOf } from "../reading";
 import { dateOn, hostnameOf } from "../reading-presentation";
 import { catalogIndexQueryKey } from "../catalog";
-import { relationshipsQueryKey } from "../relationships";
+import { THREADS_QUERY_ROOT } from "../threads";
 import { librarySchedule } from "../status-refresh";
 import { ConnectKeyLink } from "./ConnectKey";
 import { DeskInboxSection } from "./DeskInbox";
@@ -143,7 +143,7 @@ function deskWatchKeyOf(data: DeskResult | undefined, queryHash: string): string
   return queryHash;
 }
 
-/** A processing row that settled may have joined the graph, the library's other pages, and the next digest. */
+/** A processing row that settled may have joined a thread, the library's other pages, and the next digest. */
 function useGraphRefreshOnSettle(data: DeskResult | undefined) {
   const queryClient = useQueryClient();
   const processing = useRef<ReadonlySet<string>>(new Set());
@@ -152,7 +152,7 @@ function useGraphRefreshOnSettle(data: DeskResult | undefined) {
     const was = processing.current;
     processing.current = new Set(data.value.processing.map((row) => row.id));
     if ([...was].some((id) => !processing.current.has(id))) {
-      void queryClient.invalidateQueries({ queryKey: relationshipsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_ROOT });
       void queryClient.invalidateQueries({ queryKey: catalogIndexQueryKey });
       void queryClient.invalidateQueries({ queryKey: ["library"] });
       void queryClient.invalidateQueries({ queryKey: digestPreviewQueryKey });

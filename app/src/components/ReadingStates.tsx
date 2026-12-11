@@ -66,9 +66,8 @@ export function InboxItemNotFound() {
 /**
  * `/threads/$id` for a reading in no thread (reading-lite-kl7y.3): it stands
  * alone, is not ready, or is not in the library. The reading is always
- * offered: the graph holds only ready readings and relationship ends, so it
- * cannot say whether the reading exists, and the reading page has its own
- * not-found state.
+ * offered: the thread read's 404 does not say whether the reading exists, and
+ * the reading page has its own not-found state.
  */
 export function ThreadNotFound({ id }: { id: string }) {
   return (

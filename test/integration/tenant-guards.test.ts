@@ -40,6 +40,7 @@ import {
   insertSecondTenant,
   otherTenant,
 } from "../helpers/tenant-fixtures";
+import { readyManifest } from "../helpers/pg-fixtures";
 import { testReadingsFor } from "../helpers/test-readings";
 import {
   clearBucket,
@@ -59,6 +60,7 @@ const OTHER_EMAIL = "other@test.example";
 const UNKNOWN_ID = "rd_0000000000";
 const NEVER_SUBMITTED = "https://example.com/never-submitted";
 const DESK_SINCE_EPOCH = "/api/desk?since=1970-01-01T00:00:00.000Z";
+const EMPTY_THREADS = { threads: [], tensions: [], standing_alone: [] };
 const EMPTY_DESK = {
   on_desk: [], needs_you: [], needs_you_total: 0, processing: [], processing_total: 0, ready_since: [], ready_since_total: 0,
 };
@@ -250,9 +252,20 @@ describe("tenant guards", () => {
       expect(await ids(TOKEN), `${path} as owner`).toEqual([id]);
       expect(await ids(OTHER_TOKEN_SECRET), path).toEqual([]);
     }
-    const graph = async (token: string) => (await bearer(app, token, "/api/readings/relationships")).json();
-    expect(((await graph(TOKEN)) as { readings: { id: string }[] }).readings.map((r) => r.id), "relationships as owner").toEqual([id]);
-    expect(await graph(OTHER_TOKEN_SECRET), "relationships").toEqual({ readings: [], relationships: [] });
+    // A peer puts the owner's reading in a thread, so a foreign thread read
+    // answering 404 is the tenant boundary and not a reading standing alone.
+    const peer = "rd_guardpeer";
+    const peerSaved = "2026-01-01T00:00:00.000Z";
+    await founder.seed(await readyManifest(peer, { created_at: peerSaved, updated_at: peerSaved, connections: [{ id, reason: "same ground" }] }));
+    const threads = async (token: string) => (await bearer(app, token, "/api/threads")).json();
+    const threadIds = (body: unknown) => (body as { threads: { readings: { id: string }[] }[] }).threads.map((t) => t.readings.map((r) => r.id));
+    expect(threadIds(await threads(TOKEN)), "threads as owner").toEqual([[peer, id]]);
+    expect(await threads(OTHER_TOKEN_SECRET), "threads").toEqual(EMPTY_THREADS);
+    expect((await bearer(app, TOKEN, `/api/threads/${id}`)).status, "GET thread as owner").toBe(200);
+    const foreignThread = await bearer(app, OTHER_TOKEN_SECRET, `/api/threads/${id}`);
+    const unknownThread = await bearer(app, OTHER_TOKEN_SECRET, `/api/threads/${UNKNOWN_ID}`);
+    expect(unknownThread.status, "GET thread unknown").toBe(404);
+    expect([foreignThread.status, await foreignThread.text()], "GET thread").toEqual([unknownThread.status, await unknownThread.text()]);
     const deskRead = async (token: string) => (await bearer(app, token, DESK_SINCE_EPOCH)).json();
     expect(((await deskRead(TOKEN)) as { on_desk: { id: string }[] }).on_desk.map((r) => r.id), "desk read as owner").toEqual([id]);
     expect(await deskRead(OTHER_TOKEN_SECRET), "desk read").toEqual(EMPTY_DESK);
@@ -318,11 +331,15 @@ describe("tenant guards", () => {
     const unknown = await reads.reading({ cookie: otherSession.cookie, host, id: UNKNOWN_ID });
     expect(unknown.status, "FrontendReads unknown").toBe(404);
     expect(foreign, "FrontendReads").toEqual(unknown);
-    const ownGraph = await reads.relationships({ cookie: founderSession.cookie, host });
-    expect(ownGraph.status, "FrontendReads relationships as owner").toBe(200);
-    expect((ownGraph.body as { readings: { id: string }[] }).readings.map((r) => r.id)).toEqual([id]);
-    const otherGraph = await reads.relationships({ cookie: otherSession.cookie, host });
-    expect(otherGraph.body, "FrontendReads relationships").toEqual({ readings: [], relationships: [] });
+    const ownThreads = await reads.threads({ cookie: founderSession.cookie, host });
+    expect(ownThreads.status, "FrontendReads threads as owner").toBe(200);
+    expect(threadIds(ownThreads.body)).toEqual([[peer, id]]);
+    expect((await reads.threads({ cookie: otherSession.cookie, host })).body, "FrontendReads threads").toEqual(EMPTY_THREADS);
+    expect((await reads.thread({ cookie: founderSession.cookie, host, id })).status, "FrontendReads thread as owner").toBe(200);
+    expect(await reads.thread({ cookie: otherSession.cookie, host, id }), "FrontendReads thread").toEqual(
+      await reads.thread({ cookie: otherSession.cookie, host, id: UNKNOWN_ID }),
+    );
+    await founder.purge(peer);
     expect((await reads.terms({ cookie: otherSession.cookie, host })).body, "FrontendReads terms").toEqual({
       people: [],
       orgs: [],

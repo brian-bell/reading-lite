@@ -1,37 +1,46 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { accountViewOf, type AccountView } from "../account-state";
 import { whoamiQueryKey, type Identity } from "../identity";
 import { dateOn, hostnameOf, savedOn } from "../reading-presentation";
 import { tensionKindLabel } from "../reading-relationships";
-import type { GraphReading, RelationshipGraph } from "../relationships";
-import { relationshipsQueryOptions } from "../relationships-query";
-import { rowsWithin, standingAlone, tensionPairs, threadFor, threadsOf, type Thread } from "../threads";
+import type { Thread, ThreadDetail, ThreadReading, ThreadsList } from "../threads";
+import { threadQueryOptions, threadsQueryOptions } from "../threads-query";
 import { BackToLibrary } from "./BackToLibrary";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { AccountChanged, Forbidden, LoadingRegion, OfflineNotice, ServerError, ThreadNotFound } from "./ReadingStates";
 
 // The Threads pages (reading-lite-kl7y.3; design spec, Threads and Tension
-// pairs). Both read the tenant's relationship graph, server-rendered by their
-// loaders, and derive everything else in threads.ts. /threads lists the
-// threads most recently extended first, then the library's tension pairs,
-// then the ready readings that stand alone. /threads/$id is one thread,
-// oldest first, with the connections and tensions between its readings.
-// The account page's common states (account-state.ts) replace either page.
+// pairs), each server-rendered by its loader from a read the backend derives
+// (reading-lite-kl7y.12). /threads lists the threads most recently extended
+// first, then the library's tension pairs, then the ready readings that stand
+// alone. /threads/$id is one thread, oldest first, with the connections and
+// tensions between its readings. The account page's common states
+// (account-state.ts) replace either page.
 
-function useRelationships() {
+function useIdentity() {
   const queryClient = useQueryClient();
-  const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
-  const { data, error, fetchStatus, refetch } = useQuery(relationshipsQueryOptions(queryClient, identity));
+  return { queryClient, identity: queryClient.getQueryData<Identity | null>(whoamiQueryKey) };
+}
+
+function useThreadsList() {
+  const { queryClient, identity } = useIdentity();
+  const { data, error, fetchStatus, refetch } = useQuery(threadsQueryOptions(queryClient, identity));
   return { view: accountViewOf({ data, error, fetchStatus }), onRetry: () => void refetch() };
 }
 
-/** The common states, or `page` with whatever graph has loaded. */
-function pageFor(
-  view: AccountView<RelationshipGraph>,
+function useThread(id: string) {
+  const { queryClient, identity } = useIdentity();
+  const { data, error, fetchStatus, refetch } = useQuery(threadQueryOptions(queryClient, identity, id));
+  return { view: accountViewOf({ data, error, fetchStatus }), onRetry: () => void refetch() };
+}
+
+/** The common states, or `page` with whatever has loaded. */
+function pageFor<T>(
+  view: AccountView<T>,
   onRetry: () => void,
-  page: (graph: RelationshipGraph | undefined, notice: ReactNode) => ReactNode,
+  page: (value: T | undefined, notice: ReactNode) => ReactNode,
 ) {
   switch (view.kind) {
     case "forbidden":
@@ -56,10 +65,10 @@ function pageFor(
 }
 
 export function ThreadsPage() {
-  const { view, onRetry } = useRelationships();
+  const { view, onRetry } = useThreadsList();
   return (
     <PageStateFocus kind={view.kind}>
-      {pageFor(view, onRetry, (graph, notice) => (
+      {pageFor(view, onRetry, (list, notice) => (
         <div className="page threads">
           <PageHeading>Threads</PageHeading>
           <p className="auth-lede">
@@ -67,17 +76,15 @@ export function ThreadsPage() {
             the argument you built.
           </p>
           {notice}
-          {graph ? <ThreadsOf graph={graph} /> : null}
+          {list ? <ThreadsOf list={list} /> : null}
         </div>
       ))}
     </PageStateFocus>
   );
 }
 
-function ThreadsOf({ graph }: { graph: RelationshipGraph }) {
-  const threads = useMemo(() => threadsOf(graph), [graph]);
-  const pairs = useMemo(() => tensionPairs(graph), [graph]);
-  const alone = useMemo(() => standingAlone(graph, threads), [graph, threads]);
+function ThreadsOf({ list }: { list: ThreadsList }) {
+  const { threads, tensions: pairs, standing_alone: alone } = list;
   const tensionsId = useId();
   const aloneId = useId();
   return (
@@ -105,7 +112,7 @@ function ThreadsOf({ graph }: { graph: RelationshipGraph }) {
               <li key={`${pair.a.id}|${pair.b.id}`} className="tension-pair">
                 <p className="tension-pair-titles">
                   <ReadingLink reading={pair.a} />
-                  <span className="tension-kind">{pair.label}</span>
+                  <span className="tension-kind">{tensionKindLabel(pair.kind)}</span>
                   <ReadingLink reading={pair.b} />
                 </p>
                 <p className="relationship-reason">{pair.reason}</p>
@@ -146,7 +153,7 @@ function plural(n: number, noun: string): string {
 /** "3 March 2026 to 1 September 2026", or the one date when both ends share it. */
 function spanOf(thread: Thread): string | undefined {
   const first = dateOn(thread.readings[0]!.created_at);
-  const last = dateOn(thread.updatedAt);
+  const last = dateOn(thread.readings.at(-1)!.created_at);
   if (!first || !last) return first ?? last;
   return first === last ? first : `${first} to ${last}`;
 }
@@ -163,7 +170,7 @@ function ThreadCard({ thread }: { thread: Thread }) {
       </h2>
       <p className="reading-meta library-card-meta">
         <span>{plural(thread.readings.length, "reading")}</span>
-        <span>{plural(thread.tensions, "tension")}</span>
+        <span>{plural(thread.tension_count, "tension")}</span>
         {span ? <span>{span}</span> : null}
       </p>
       <ol className="thread-chain">
@@ -178,7 +185,7 @@ function ThreadCard({ thread }: { thread: Thread }) {
   );
 }
 
-function ReadingLink({ reading }: { reading: GraphReading }) {
+function ReadingLink({ reading }: { reading: ThreadReading }) {
   return (
     <Link to="/readings/$id" params={{ id: reading.id }}>
       {reading.title ?? reading.url}
@@ -187,12 +194,14 @@ function ReadingLink({ reading }: { reading: GraphReading }) {
 }
 
 export function ThreadPage({ id }: { id: string }) {
-  const { view, onRetry } = useRelationships();
+  const { view, onRetry } = useThread(id);
   return (
     <PageStateFocus kind={view.kind}>
-      {pageFor(view, onRetry, (graph, notice) =>
-        graph ? (
-          <ThreadOf graph={graph} id={id} notice={notice} />
+      {pageFor(view, onRetry, (thread, notice) =>
+        thread === null ? (
+          <ThreadNotFound id={id} />
+        ) : thread ? (
+          <ThreadOf thread={thread} notice={notice} />
         ) : (
           <div className="page threads">
             <PageHeading>Thread</PageHeading>
@@ -204,10 +213,8 @@ export function ThreadPage({ id }: { id: string }) {
   );
 }
 
-function ThreadOf({ graph, id, notice }: { graph: RelationshipGraph; id: string; notice: ReactNode }) {
-  const thread = useMemo(() => threadFor(threadsOf(graph), id), [graph, id]);
-  if (!thread) return <ThreadNotFound id={id} />;
-  const titles = new Map(graph.readings.map((reading) => [reading.id, reading.title ?? reading.url]));
+function ThreadOf({ thread, notice }: { thread: ThreadDetail; notice: ReactNode }) {
+  const titles = new Map(thread.readings.map((reading) => [reading.id, reading.title ?? reading.url]));
   const first = thread.readings[0]!;
   const span = spanOf(thread);
   return (
@@ -216,7 +223,7 @@ function ThreadOf({ graph, id, notice }: { graph: RelationshipGraph; id: string;
         <PageHeading>{thread.name}</PageHeading>
         <p className="reading-meta">
           <span>{plural(thread.readings.length, "reading")}</span>
-          <span>{plural(thread.tensions, "tension")}</span>
+          <span>{plural(thread.tension_count, "tension")}</span>
           {span ? <span>{span}</span> : null}
         </p>
         <div className="reading-actions">
@@ -228,7 +235,7 @@ function ThreadOf({ graph, id, notice }: { graph: RelationshipGraph; id: string;
       {notice}
       <ol className="thread-rail" aria-label={`Readings in ${thread.name}`}>
         {thread.readings.map((reading) => {
-          const rows = rowsWithin(graph, thread, reading.id);
+          const rows = thread.relationships.filter((row) => row.source_id === reading.id);
           return (
             <li key={reading.id} className="thread-entry">
               <p className="thread-entry-date">{dateOn(reading.created_at)}</p>

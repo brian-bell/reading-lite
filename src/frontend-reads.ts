@@ -65,7 +65,7 @@ const ListInputSchema = z
   })
   .strict();
 
-const RelationshipsInputSchema = z
+const ThreadsInputSchema = z
   .object({
     cookie: z.string().max(16_384).nullable(),
     host: HostSchema,
@@ -93,7 +93,9 @@ const DeskInputSchema = z
 export type FrontendWhoamiInput = z.infer<typeof WhoamiInputSchema>;
 export type FrontendReadingInput = z.infer<typeof ReadingInputSchema>;
 export type FrontendListInput = z.infer<typeof ListInputSchema>;
-export type FrontendRelationshipsInput = z.infer<typeof RelationshipsInputSchema>;
+export type FrontendThreadsInput = z.infer<typeof ThreadsInputSchema>;
+/** One thread is asked for by any member reading's id, as a reading is. */
+export type FrontendThreadInput = z.infer<typeof ReadingInputSchema>;
 export type FrontendTermsInput = z.infer<typeof TermsInputSchema>;
 export type FrontendDeskInput = z.infer<typeof DeskInputSchema>;
 
@@ -154,12 +156,20 @@ export class FrontendReads extends WorkerEntrypoint<Env> {
     return dispatch(this.env, this.ctx, host, "/api/readings/terms", cookie, pinned(expectedTenant));
   }
 
-  /** GET /api/readings/relationships for the session in `cookie`, optionally pinned. */
-  async relationships(input: FrontendRelationshipsInput): Promise<FrontendReadResult> {
-    const parsed = RelationshipsInputSchema.safeParse(input);
+  /** GET /api/threads for the session in `cookie`, optionally pinned. */
+  async threads(input: FrontendThreadsInput): Promise<FrontendReadResult> {
+    const parsed = ThreadsInputSchema.safeParse(input);
     if (!parsed.success) return INVALID;
     const { host, cookie, expectedTenant } = parsed.data;
-    return dispatch(this.env, this.ctx, host, "/api/readings/relationships", cookie, pinned(expectedTenant));
+    return dispatch(this.env, this.ctx, host, "/api/threads", cookie, pinned(expectedTenant));
+  }
+
+  /** GET /api/threads/:id for the session in `cookie`, optionally pinned. */
+  async thread(input: FrontendThreadInput): Promise<FrontendReadResult> {
+    const parsed = ReadingInputSchema.safeParse(input);
+    if (!parsed.success) return INVALID;
+    const { host, id, cookie, expectedTenant } = parsed.data;
+    return dispatch(this.env, this.ctx, host, `/api/threads/${encodeURIComponent(id)}`, cookie, pinned(expectedTenant));
   }
 
   /** GET /api/desk for the session in `cookie`, with `since`, optionally pinned. */
