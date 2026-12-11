@@ -3,9 +3,9 @@ import { keyGateOf, rejectedKeyOf, type ProviderSettings } from "../src/provider
 
 vi.mock("../src/embedding-provider", () => ({ WORKERS_AI_EMBEDDINGS: true }));
 
-// REL-23: with Workers AI embeddings a reader who summarizes with Anthropic
-// needs no OpenAI key, so the app must not hold their saves for one. The
-// backend's side of the rule is in test/integration/spend-guards.test.ts.
+// reading-lite-pa4e: with Workers AI embeddings a reader who summarizes with
+// Anthropic needs no OpenAI key, so the app must not hold their saves for one.
+// The backend's side of the rule is in test/integration/spend-guards.test.ts.
 const ANTHROPIC_ONLY: ProviderSettings = {
   credential: null,
   anthropic_credential: { provider: "anthropic", last_four: "a1b2", status: "active", validated_at_ms: 1 },

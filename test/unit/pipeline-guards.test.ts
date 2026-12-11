@@ -362,8 +362,6 @@ function openaiMessage(input: Record<string, unknown>): Response {
   });
 }
 
-// REL-23: closeness bands belong to the embedding model, and the backend names
-// them. These are the OpenAI edges the app held before.
 // Goal: moving embeddings to Workers AI keeps the pipeline's failure rules. A
 // capacity or rate refusal goes back to the queue; any other failure is tried
 // again here and then fails the reading.
@@ -387,6 +385,8 @@ describe("Workers AI embedding failures", () => {
   });
 });
 
+// reading-lite-pa4e: closeness bands belong to the embedding model, and the
+// backend names them.
 describe("closenessOf", () => {
   it.each([
     [0.55, "faint"],
