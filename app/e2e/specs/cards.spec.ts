@@ -65,6 +65,26 @@ test("a swipe past halfway moves one card, and a nudge or a vertical scroll move
   await expect(position(page)).toHaveText(/^1 of /);
 });
 
+test("a hard flick moves one card, not the several its distance would cross", async ({ page }) => {
+  await open(page, "/cards");
+  await releaseAt(page, 3.3);
+  await expect(position(page)).toHaveText(/^2 of /);
+  await expect.poll(() => trackOffset(page)).toBe(1);
+  await page.getByRole("button", { name: "Newest" }).click();
+  await expect(position(page)).toHaveText(/^1 of /);
+});
+
+test("at 320 px the header fits and a ready card keeps both buttons on one row", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, "/cards?card=12");
+  const actions = page.locator(".cards-slot:not([inert]) .cards-actions .button");
+  await expect(actions).toHaveCount(2);
+  const [open_, desk] = await actions.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect(desk).toBe(open_);
+  const head = page.locator(".cards-head");
+  expect(await head.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("keys and buttons move one card and stop at both ends", async ({ page }) => {
   await open(page, "/cards");
   const previous = page.getByRole("button", { name: "Previous card" });
