@@ -1,14 +1,10 @@
+import { OPENAI_PRICE_DATE, openAIUsdPerMillionTokens } from "../../src/modules/paid-pricing";
 import type { SummarizationUsage } from "../../src/modules/summarizer";
 
-export const SUMMARIZER_PRICE_DATE = "2026-08-31";
-
-const OPENAI_PRICES: Record<
-  string,
-  { input: number; cached: number; cacheWrite: number; output: number }
-> = {
-  "gpt-5.6-sol": { input: 5, cached: 0.5, cacheWrite: 6.25, output: 30 },
-  "gpt-5.6-terra": { input: 2.5, cached: 0.25, cacheWrite: 3.125, output: 15 },
-  "gpt-5.6-luna": { input: 1, cached: 0.1, cacheWrite: 1.25, output: 6 },
+export const SUMMARIZER_PRICE_DATES: Record<SummarizationUsage["provider"], string> = {
+  openai: OPENAI_PRICE_DATE,
+  anthropic: "2026-08-31",
+  gemini: "2026-12-11",
 };
 
 const ANTHROPIC_PRICES: Record<
@@ -54,7 +50,7 @@ export function estimateSummarizationCostUsd(usage: SummarizationUsage): {
 } {
   let synchronous: number;
   if (usage.provider === "openai") {
-    const price = OPENAI_PRICES[usage.model];
+    const price = openAIUsdPerMillionTokens(usage.model, usage.input_tokens);
     if (!price) throw new Error(`missing evaluation price for ${usage.model}`);
     const uncachedInput = Math.max(
       0,

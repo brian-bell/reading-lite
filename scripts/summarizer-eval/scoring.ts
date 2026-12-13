@@ -6,7 +6,7 @@ import {
 } from "./fixtures";
 import type { EvaluationObservation } from "./run";
 import {
-  SUMMARIZER_PRICE_DATE,
+  SUMMARIZER_PRICE_DATES,
   estimateSummarizationCostUsd,
 } from "./pricing";
 
@@ -268,7 +268,7 @@ export function buildEvaluationReport(input: {
     "# Summarizer quality evaluation",
     "",
     `Generated: ${input.generatedAt}`,
-    `Price table date: ${SUMMARIZER_PRICE_DATE}`,
+    `Price table dates: OpenAI ${SUMMARIZER_PRICE_DATES.openai}, Anthropic ${SUMMARIZER_PRICE_DATES.anthropic}`,
     "",
     "## Objective results",
     "",
@@ -305,7 +305,7 @@ export function buildEvaluationReport(input: {
     "",
     "## Price sources",
     "",
-    "- OpenAI GPT-5.6 model pages and launch pricing, accessed 2026-07-23.",
+    `- OpenAI rates from the paid-spend catalog (src/modules/paid-pricing), read ${SUMMARIZER_PRICE_DATES.openai}.`,
     "- Anthropic Claude Sonnet 4.6 list pricing, effective 2026-05-12 and accessed 2026-07-23.",
     "- Batch estimates apply the providers documented 50 percent discount.",
     "",

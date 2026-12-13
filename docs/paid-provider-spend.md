@@ -33,6 +33,12 @@ It includes OpenAI long-context tiers, pins hosted OpenAI requests to the
 standard service tier, and includes Anthropic's maximum geography surcharge
 without overriding the workspace's geography setting.
 
+`eval summarizer`, `corpus refresh-connections` and `corpus refresh-tensions`
+read their OpenAI rates from this catalog, so a price change here also changes
+the costs they report. Their Anthropic and Gemini rates stay in
+`scripts/summarizer-eval/pricing.ts`, because the catalog holds ceilings for
+some of those models.
+
 Gemini 4 Hydrogen, verified 2026-12-11 against
 [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing): $1.50 in,
 $0.075 cached and $7.50 out per million tokens, with no long-context tier. The
