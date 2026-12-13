@@ -53,7 +53,7 @@ function pageFor(view: AccountView<DigestPreview>, onRetry: () => void) {
 
 function BackToDesk() {
   return (
-    <Link to="/" className="button">
+    <Link to="/desk" className="button">
       Back to desk
     </Link>
   );

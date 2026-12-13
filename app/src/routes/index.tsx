@@ -1,23 +1,25 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { DeskHome } from "../components/DeskPage";
-import { loadDeskPage } from "../desk-query";
+import { identityOf } from "../auth/guards";
+import { savedCard } from "../cards-query";
+import { LandingPage } from "../components/LandingPage";
+import { needsProviderKey } from "../identity";
+import { libraryQueryOptions } from "../library-query";
 import { hasLibraryParams } from "../library-search";
+import { FIRST_LIBRARY_PAGE, libraryEmptinessOf } from "../onboarding";
 
-// The desk (reading-lite-kl7y.7). Signed in, the loader reads GET /api/desk
-// for this visit during the server render, so it is dehydrated into the page
-// and the browser renders it without asking again. Signed out, the landing
-// renders in place, with no redirect. The library's old address,
-// `/?q=&tag=&offset=`, redirects to `/library` with the same parameters, so
-// old links and stored return paths keep working.
 export const Route = createFileRoute("/")({
-  beforeLoad: ({ search }) => {
+  beforeLoad: async ({ context, search }) => {
     if (hasLibraryParams(search)) throw redirect({ to: "/library", search, replace: true });
+    const { queryClient } = context;
+    const identity = await identityOf(queryClient);
+    if (identity === null) return;
+    if (identity && needsProviderKey(identity)) {
+      const first = await queryClient.fetchQuery(libraryQueryOptions(queryClient, FIRST_LIBRARY_PAGE, identity)).catch(() => undefined);
+      if (libraryEmptinessOf(first, first === undefined) === "empty") throw redirect({ to: "/desk", replace: true });
+    }
+    const card = await savedCard(queryClient);
+    throw redirect({ to: "/cards", search: card === undefined ? {} : { card: String(card) }, replace: true });
   },
-  loader: ({ context }) => loadDeskPage(context.queryClient),
-  head: () => ({ meta: [{ title: "Desk · Reading Lite" }] }),
-  component: DeskRoute,
+  head: () => ({ meta: [{ title: "Reading Lite" }] }),
+  component: LandingPage,
 });
-
-function DeskRoute() {
-  return <DeskHome visit={Route.useLoaderData()} />;
-}

@@ -137,10 +137,10 @@ stored.
   cascade with their reading, so a purge or a wipe frees the slot. `POST /api/desk` adds,
   `DELETE /api/desk/:id` takes one off, `DELETE /api/desk` clears.
   `desk_position` rides on list rows and the detail but is never part of the
-  stored manifest. The desk page (`GET /api/desk?since=`) is the signed-in
-  home: what is on the desk, what needs the reader, what is processing, and
+  stored manifest. The desk page (`GET /api/desk?since=`) is the Desk at `/desk`:
+  what is on the desk, what needs the reader, what is processing, and
   what became ready since the last visit.
-- **Cards** — the frontend's `/cards` page: every reading, newest first, one card at a time, moved by swipe, arrow keys or buttons. It reads the list `GET /api/readings` serves; `total` there is the tenant's filtered count, which the card count (`16 of 820`) shows. The place is kept in the `rl_card` cookie, never on the server.
+- **Cards** — the frontend's `/cards` page: every reading, newest first, one card at a time, moved by swipe, arrow keys or buttons. It reads the list `GET /api/readings` serves; `total` there is the tenant's filtered count, which the card count (`16 of 820`) shows. The place is kept in the `rl_card` cookie, never on the server. Up to 650 px its header and icons collapse with a button; `rl_cards_header` keeps the choice. Cards is the signed-in first page: `/` redirects to it.
 - **Thread** — ready readings joined by connections and tensions, direction
   ignored: a connected component of up to 12 readings, a larger one split by
   tag. Named by a tag; its id is its oldest reading's, and `/threads/:id`

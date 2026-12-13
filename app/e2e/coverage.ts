@@ -72,7 +72,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
   // the pending rows, two readings on the desk, and what arrived this week.
   {
     name: "desk-signed-in",
-    path: "/",
+    path: "/desk",
     state: "signed-in",
     heading: "Desk",
     // The digest and provider tiles read in the browser; the pending rows make
@@ -143,7 +143,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     },
     prepare: async (page) => {
       await expect(page.getByRole("status").filter({ hasText: /^1 of \d+$/ })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Open reading" }).first()).toBeVisible();
+      await expect(page.locator(".cards-slot:not([inert]) .cards-title a")).toBeVisible();
     },
   },
   {

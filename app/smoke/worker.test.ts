@@ -142,6 +142,14 @@ describe("built Worker", () => {
     expect([302, 307], "the library is signed-in only").toContain(library.status);
     expect(location(library)).toBe("/login?next=%2Flibrary%3Ftag%3Dai");
 
+    const desk = await request("/desk");
+    expect([302, 307], "the desk is signed-in only").toContain(desk.status);
+    expect(location(desk)).toBe("/login?next=%2Fdesk");
+
+    const root = await request("/", { headers: { Cookie: A.cookie } });
+    expect([302, 307], "signed in, the root address").toContain(root.status);
+    expect(location(root)).toMatch(/^\/cards/);
+
     for (const cookie of [undefined, A.cookie]) {
       const moved = await request("/?q=a+b&tag=ai&offset=20", cookie ? { headers: { Cookie: cookie } } : {});
       expect([301, 302, 307, 308], `the library's old address, ${cookie ? "signed in" : "signed out"}`).toContain(
@@ -169,7 +177,7 @@ describe("built Worker", () => {
   it("keeps identity, CSRF tokens, and library rows apart across concurrent renders for two tenants", async () => {
     // A answers slower than B, so renders overlap and finish out of order.
     // The desk, the library and Threads each read the tenant's rows during the render.
-    const paths = ["/", "/library", "/threads"];
+    const paths = ["/desk", "/library", "/threads"];
     const order = Array.from({ length: 48 }, (_, i) => ({ tenant: i % 2 === 0 ? A : B, path: paths[Math.floor(i / 2) % 3]! }));
     const pages = await Promise.all(
       order.map(async ({ tenant, path }) => ({

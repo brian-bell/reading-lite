@@ -31,7 +31,7 @@ const CARDS_PARAMS = ["card"] as const;
 const CATALOG_PARAMS = ["kind", "q", "offset"] as const;
 
 function allowedParams(pathname: string): readonly string[] | undefined {
-  if (pathname === "/") return [];
+  if (pathname === "/" || pathname === "/desk") return [];
   if (pathname === "/library") return LIBRARY_PARAMS;
   if (pathname === "/cards") return CARDS_PARAMS;
   if (READING_PATH.test(pathname)) return ["view"];
