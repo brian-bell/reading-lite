@@ -20,7 +20,7 @@ async function open(page: import("@playwright/test").Page, path: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Cards" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   // Until hydration the track has only the current slot, and a swipe has nowhere to go.
-  await expect(page.getByRole("list", { name: "Readings" }).getByRole("listitem")).toHaveCount(
+  await expect(page.locator(".cards-slot")).toHaveCount(
     Number(/of (\d+)/.exec((await position(page).textContent())!)![1]),
   );
 }
