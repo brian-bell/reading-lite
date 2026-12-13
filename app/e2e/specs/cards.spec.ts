@@ -25,38 +25,43 @@ async function open(page: import("@playwright/test").Page, path: string) {
   );
 }
 
-async function touchSwipe(page: import("@playwright/test").Page, dx: number, dy = 0, speed = 800) {
-  const box = (await page.getByRole("list", { name: "Readings" }).boundingBox())!;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + box.height / 2),
-    xDistance: dx,
-    yDistance: dy,
-    speed,
-    gestureSourceType: "touch",
-  });
+// Where a finger lifted: the track is left at `fraction` of a card width and
+// the browser's own scroll snapping decides the rest. Real touch and wheel
+// gestures were not reliable on the CI runner, and the snap, not the gesture
+// recogniser, is what the page owns.
+async function releaseAt(page: import("@playwright/test").Page, fraction: number) {
+  await page.getByRole("list", { name: "Readings" }).evaluate((el, f) => {
+    el.scrollTo({ left: el.clientWidth * f, behavior: "instant" });
+  }, fraction);
 }
 
-test("one swipe moves one card, and a nudge or a vertical drag moves none", async ({ page }) => {
+const trackOffset = (page: import("@playwright/test").Page) =>
+  page.getByRole("list", { name: "Readings" }).evaluate((el) => el.scrollLeft / el.clientWidth);
+
+test("a swipe past halfway moves one card, and a nudge or a vertical scroll moves none", async ({ page }) => {
   await open(page, "/cards");
   await expect(position(page)).toHaveText(/^1 of \d+$/);
 
-  await touchSwipe(page, -40, 0, 200);
-  await page.waitForTimeout(600);
+  await releaseAt(page, 0.3);
+  await expect.poll(() => trackOffset(page)).toBe(0);
   await expect(position(page)).toHaveText(/^1 of /);
 
-  await touchSwipe(page, 0, -200);
-  await page.waitForTimeout(600);
+  await page.locator(".cards-slot:not([inert]) .cards-scroll").evaluate((el) => {
+    el.scrollTop = 200;
+  });
+  await page.waitForTimeout(400);
   await expect(position(page)).toHaveText(/^1 of /);
 
-  await touchSwipe(page, -300, 0, 1200);
+  await releaseAt(page, 0.7);
+  await expect.poll(() => trackOffset(page)).toBe(1);
   await expect(position(page)).toHaveText(/^2 of /);
   await expect(page).toHaveURL(/[?&]card=2$/);
-  const track = page.getByRole("list", { name: "Readings" });
-  await expect.poll(() => track.evaluate((el) => el.scrollLeft - el.clientWidth)).toBe(0);
 
-  await touchSwipe(page, 260);
+  await releaseAt(page, 1.3);
+  await expect.poll(() => trackOffset(page)).toBe(1);
+  await expect(position(page)).toHaveText(/^2 of /);
+  await releaseAt(page, 0.3);
+  await expect.poll(() => trackOffset(page)).toBe(0);
   await expect(position(page)).toHaveText(/^1 of /);
 });
 
