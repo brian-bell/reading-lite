@@ -26,7 +26,7 @@ import {
 } from "../../src/control-plane/provider-credentials";
 import { updateProviderPreferences } from "../../src/control-plane/provider-settings";
 import type { Env } from "../../src/index";
-import { actualPaidCost, quotePaidRequest } from "../../src/modules/paid-pricing";
+import { actualPaidCost, PAID_PRICE_CATALOG_VERSION, quotePaidRequest } from "../../src/modules/paid-pricing";
 import { WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
@@ -376,6 +376,26 @@ describe("spend guards", () => {
         },
         kinds: ["reserve_spend", "mark_spend_dispatched", "release_spend"], denied: "paid_work_disabled", charge: "none",
       },
+      // Goal: reservations made under the old rates when a deploy moves the
+      // policy to the next price catalog. One not yet dispatched is refunded,
+      // and its retry is quoted afresh; one already sent settles what the
+      // quoting Worker priced.
+      {
+        name: "the price catalog moves between reserve and dispatch",
+        wrap: (rpc) => async (body) => {
+          if (body.kind === "mark_spend_dispatched") await sql("UPDATE system_policy SET catalog_version = 999 WHERE id = 1");
+          return rpc(body);
+        },
+        kinds: ["reserve_spend", "mark_spend_dispatched", "release_spend"], denied: "catalog_version", charge: "none",
+      },
+      {
+        name: "the price catalog moves while the request is at the provider",
+        wrap: (rpc) => async (body) => {
+          if (body.kind === "settle_spend") await sql("UPDATE system_policy SET catalog_version = 999 WHERE id = 1");
+          return rpc(body);
+        },
+        kinds: ADMITTED, charge: "actual",
+      },
       {
         // Both tenants are capped at one quote, and the other has spent its
         // own: counters are per tenant, so that denies only the other.
@@ -420,7 +440,8 @@ describe("spend guards", () => {
         });
       } finally {
         await sql(
-          "UPDATE system_policy SET daily_spend_microdollars = 100000000000, catalog_version = 1, paid_work_enabled = true WHERE id = 1",
+          "UPDATE system_policy SET daily_spend_microdollars = 100000000000, catalog_version = ?, paid_work_enabled = true WHERE id = 1",
+          PAID_PRICE_CATALOG_VERSION,
         );
       }
     }

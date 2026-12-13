@@ -5,6 +5,7 @@ import { canonicalizeEmail } from "./email";
 import { mintTokenId, mintUserId, parseTokenId, parseUserId, type TokenId, type UserId } from "./ids";
 import { toTimestamp } from "./pg-time";
 import { API_SCOPES } from "./principal";
+import { PAID_PRICE_CATALOG_VERSION } from "../modules/paid-pricing";
 
 export { TOKEN_MAX_TTL_MS };
 
@@ -195,8 +196,8 @@ async function bootstrapFounderLocked(
             sql: `INSERT INTO system_policy (
                     id, signup_mode, paid_work_enabled, policy_version, catalog_version,
                     updated_at, max_concurrent_work
-                  ) VALUES (1, ?, true, 1, 1, ?, ?)`,
-            params: [input.signupMode, now, GLOBAL_PLACEHOLDER_CONCURRENCY],
+                  ) VALUES (1, ?, true, 1, ?, ?, ?)`,
+            params: [input.signupMode, PAID_PRICE_CATALOG_VERSION, now, GLOBAL_PLACEHOLDER_CONCURRENCY],
           },
         ]),
   ];

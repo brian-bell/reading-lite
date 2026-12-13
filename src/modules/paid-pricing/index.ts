@@ -9,7 +9,12 @@
  */
 import { anthropicMessagesControls } from "../summarizer/anthropic-models";
 
-export const PAID_PRICE_CATALOG_VERSION = 1;
+// Changing an existing rate is a policy migration: raise this and add a
+// db/migrations/ file that moves system_policy.catalog_version to match. The
+// guard admits only the policy row's version, so an older checkout cannot
+// reserve at superseded rates, and all paid work stops if the row stays
+// behind. Adding a model changes no rate and keeps the version.
+export const PAID_PRICE_CATALOG_VERSION = 2;
 
 const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
@@ -47,20 +52,20 @@ interface AnthropicRates {
 }
 
 /** When OPENAI_RESPONSE_RATES was read from OpenAI's pricing page. */
-export const OPENAI_PRICE_DATE = "2026-09-05";
+export const OPENAI_PRICE_DATE = "2026-12-13";
 
-// Frozen from the official provider pricing pages on 2026-09-05:
+// Frozen from the official provider pricing pages on 2026-12-13:
 // https://developers.openai.com/api/docs/pricing
 // https://docs.anthropic.com/en/docs/about-claude/pricing
 // https://platform.claude.com/docs/en/api/service-tiers
 //
-// Dated conservative bounds. Updating these values is a policy migration: old
-// reservations retain their catalog version and must be reconciled using the
-// matching catalog rather than today's display price.
+// Dated conservative bounds. A reservation keeps the catalog version it was
+// quoted under and is never repriced from a later table: actualPaidCost
+// refuses it, which leaves its maximum charged.
 const OPENAI_RESPONSE_RATES: Record<string, OpenAIRates> = {
   "gpt-5.6-sol": {
-    standard: { input: 400, cached: 40, cacheWrite: 500, output: 2000 },
-    longContext: { input: 800, cached: 80, cacheWrite: 1000, output: 3000 },
+    standard: { input: 500, cached: 50, cacheWrite: 625, output: 3000 },
+    longContext: { input: 1000, cached: 100, cacheWrite: 1250, output: 4500 },
   },
   "gpt-5.6-terra": {
     standard: { input: 200, cached: 20, cacheWrite: 250, output: 1200 },
@@ -87,9 +92,9 @@ const ANTHROPIC_MESSAGE_RATES: Record<string, AnthropicRates> = {
   // these are the over-100k rates (5-minute write rounded up from 62.5).
   // https://platform.claude.com/docs/en/about-claude/pricing
   "claude-haiku-5-5": { input: 50, cacheRead: 5, cacheWrite: 63, cacheWrite1h: 100, output: 250 },
-  // Same published rates as claude-sonnet-5, confirmed 2026-09-29:
-  // https://platform.claude.com/docs/en/models/sonnet-5-5/overview
-  "claude-sonnet-5-5": { input: 200, cacheRead: 20, cacheWrite: 250, cacheWrite1h: 400, output: 1000 },
+  // Cache reads bill at 0.05x input on this model, not the usual 0.1x:
+  // https://platform.claude.com/docs/en/about-claude/pricing#prompt-caching
+  "claude-sonnet-5-5": { input: 200, cacheRead: 10, cacheWrite: 250, cacheWrite1h: 400, output: 1000 },
   "claude-sonnet-5": { input: 200, cacheRead: 20, cacheWrite: 250, cacheWrite1h: 400, output: 1000 },
   "claude-sonnet-4-6": { input: 300, cacheRead: 30, cacheWrite: 375, cacheWrite1h: 600, output: 1500 },
   "claude-opus-5": { input: 500, cacheRead: 50, cacheWrite: 625, cacheWrite1h: 1000, output: 2500 },
@@ -212,7 +217,8 @@ function isWorkersAiEmbeddingInput(input: Record<string, unknown>): boolean {
  * Returns a reconciliable actual charge only for a fully valid provider usage
  * envelope. `null` means the reservation must remain at its maximum because
  * the response is missing, malformed, from the wrong endpoint, or exceeds the
- * original conservative quote.
+ * original conservative quote, or because the quote came from another catalog
+ * version.
  */
 export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
   if (quote.catalogVersion !== PAID_PRICE_CATALOG_VERSION || !isRecord(json)) return null;
