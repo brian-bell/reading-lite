@@ -254,7 +254,7 @@ Session auth still refreshes `last_seen_at`, as on any authenticated GET.
 Every prototype method is RPC-callable, so add one only for an allowlisted read.
 
 `src/index.ts` dispatches fetch, queue, and scheduled events. Cron runs every
-15 minutes for digest, wipe, stalled-export, and export-expiry work, with a separate gated weekly relationship
+15 minutes on production and once a day on staging for digest, wipe, stalled-export, and export-expiry work, with a separate gated weekly relationship
 scan at Sunday 03:07 UTC. The job families have separate queues and DLQs:
 
 | Job | Consumer and completion |

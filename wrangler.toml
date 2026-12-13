@@ -383,7 +383,7 @@ max_concurrency = 1
 max_retries = 3
 
 [env.staging.triggers]
-crons = ["*/15 * * * *", "7 3 * * SUN"]
+crons = ["0 9 * * *", "7 3 * * SUN"]
 
 [[env.staging.r2_buckets]]
 binding = "READINGS_BUCKET"

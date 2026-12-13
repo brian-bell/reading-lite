@@ -521,13 +521,22 @@ describe("opensNewRefreshBudget", () => {
     );
   });
 
-  it("keeps the 15-minute cron and points both hosted schedules at REFRESH_CRON", () => {
-    const lines = readFileSync(new URL("../../wrangler.toml", import.meta.url), "utf8")
-      .split("\n")
-      .filter((line) => line.startsWith("crons = "));
-    expect(lines).toHaveLength(2);
-    for (const line of lines) {
-      expect(JSON.parse(line.slice("crons = ".length)), line).toEqual(["*/15 * * * *", REFRESH_CRON]);
+  it("keeps production on the 15-minute check and staging on one daily check, both with REFRESH_CRON", () => {
+    // Staging's daily check is a deliberate cost cut (a 15-minute tick wakes its
+    // database about 96 times a day); rehearsals turn the */15 schedule on by hand.
+    const wrangler = readFileSync(new URL("../../wrangler.toml", import.meta.url), "utf8");
+    const cronsFor = (section: string): string | undefined => {
+      const block = wrangler.split(`[${section}]`)[1]?.split("\n[")[0] ?? "";
+      return block.split("\n").find((line) => line.startsWith("crons = "));
+    };
+    const expected: Record<string, string[]> = {
+      "env.production.triggers": ["*/15 * * * *", REFRESH_CRON],
+      "env.staging.triggers": ["0 9 * * *", REFRESH_CRON],
+    };
+    for (const [section, crons] of Object.entries(expected)) {
+      const line = cronsFor(section);
+      expect(line, section).toBeDefined();
+      expect(JSON.parse((line ?? "").slice("crons = ".length)), section).toEqual(crons);
     }
   });
 
