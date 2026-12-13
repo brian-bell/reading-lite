@@ -478,6 +478,7 @@ export const ListReadingsResponseSchema = z.object({
   readings: z.array(ListIndexItemSchema),
   limit: z.number().int().nonnegative(),
   offset: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
   has_more: z.boolean(),
 });
 export type ListReadingsResponse = z.infer<typeof ListReadingsResponseSchema>;

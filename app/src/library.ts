@@ -16,7 +16,7 @@ import { forwardedFrom, type BackendReads } from "./server/backend-reads";
 // entrypoint during a server render and from same-origin /api/readings in the
 // browser. Both paths map the response here, as reading.ts does for detail.
 //
-// The response is `{ readings, limit, offset, has_more }` with list-index rows
+// The response is `{ readings, limit, offset, total, has_more }` with list-index rows
 // (src/schemas/api.ts, ListReadingsResponseSchema). Like the reading
 // projection, the row schema declares what the library renders or will render
 // (status badges, tags, the reprocess-failed badge) and lets everything else
@@ -45,12 +45,14 @@ export const LibraryPageSchema = z.looseObject({
   readings: z.array(LibraryRowSchema),
   limit: z.number(),
   offset: z.number(),
+  total: absent(z.number()),
   has_more: z.boolean(),
 });
 export interface LibraryPage {
   readings: LibraryRow[];
   limit: number;
   offset: number;
+  total?: number;
   has_more: boolean;
 }
 

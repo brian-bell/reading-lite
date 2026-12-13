@@ -449,8 +449,9 @@ describe("tenant guards", () => {
       expect(detail.connections_neighbourhood_ids, `${t.label} neighbourhood`).toEqual(t.neighbours);
       expect(detail.connections?.map((c) => c.id), `${t.label} connections`).toEqual(t.neighbours);
 
-      const list = (await (await bearer(app, t.token, "/api/readings")).json()) as { readings: { id: string }[] };
+      const list = (await (await bearer(app, t.token, "/api/readings")).json()) as { readings: { id: string }[]; total: number };
       expect(list.readings.map((r) => r.id).sort(), `${t.label} list`).toEqual(own);
+      expect(list.total, `${t.label} list total counts only its own readings`).toBe(own.length);
       const search = await bearer(app, t.token, "/api/readings/search", {
         method: "POST",
         json: { query: "an article" },

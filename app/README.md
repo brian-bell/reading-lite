@@ -233,6 +233,20 @@ return path is per origin.
   failed" on a ready row whose last attempt was a failed reprocess. A row's
   tags are links under the hostname, raised above the stretched title link,
   each to the library filtered by that tag.
+- **Cards.** `/cards?card=N` shows one reading at a time, newest first, in the
+  Library's order and pages (`src/components/CardsPage.tsx`). The track is a
+  native CSS scroll-snap list with a slot for every reading (the count is
+  `total` from `GET /api/readings`); only the current slot and its two
+  neighbours render a card, and the other slots are inert. A swipe, a trackpad
+  scroll, the arrow keys and the Previous and Next buttons move one card. The
+  position is read on `scrollend` (a debounced `scroll` covers Safari before
+  26.2) and written to `?card=` with `replace`, and to the identity-free
+  `rl_card` cookie (`N.readingId`, `src/cards.ts`). A bare `/cards` opens at
+  the cookie's card, looking through up to five list pages for a reading that
+  moved and then taking the nearest card (`locateCard`); sign-out clears the
+  cookie. A card is the Library's row plus the reading's summary; Open reading
+  leads to the reading page, whose back link reads "Back to cards". States and
+  the processing refresh are the Library's.
 - **Library filters.** `q` and `tag` (#417) are passed to the backend as the
   URL spells them (it trims and lowercases); an empty one is left out of the
   URL. The filter bar's form navigates to the trimmed draft, and each active

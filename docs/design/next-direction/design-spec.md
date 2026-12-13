@@ -51,10 +51,12 @@ the code as it stands and are open to his review.
    row.** `/inbox` stays as a page with no navigation item. `/inbox/$id` stays
    as the deep-linkable preview. The tenant cap stays at 200 staged items
    (`INBOX_ITEM_CAP`).
-9. **The navigation keeps five items:** Desk, Library, Threads, Catalog, Save
-   reading. Inbox leaves the navigation. The account menu and theme control
-   are unchanged. At container width ≤650 px the compact bar carries the same
-   five items.
+9. **The navigation carries six items:** Desk, Library, Cards, Threads, Catalog,
+   Save reading. Inbox leaves the navigation. The account menu and theme
+   control are unchanged. At container width ≤650 px the compact bar carries
+   the same six as equal tiles with the icon above the label (52 px tall; 12 px
+   labels, 11 px at 359 px and below). This replaces the earlier five-item
+   rule, and brings back the icons the compact bar had dropped.
 
 ## What the backend has today
 
@@ -417,6 +419,7 @@ already groups the rows, so there is no `deskOf` port.
 | `/` | Signed in: Desk. Signed out: landing | The landing links sign-in and `/samples` (kl7y.9) |
 | `/library?q=&tag=&offset=` | Library | Today's `/` library, same parameters and snapping |
 | `/?q=&tag=&offset=` | Redirect to `/library` with the same parameters | Old links and stored return paths keep working |
+| `/cards?card=` | Cards: one reading at a time, newest first; `card` is 1-based | Browser-positioned track; see the app README |
 | `/threads` | Threads, tension pairs, readings that stand alone | Server render |
 | `/threads/$id` | One thread | See [threads](#threads), rule 5 |
 | `/catalog?kind=` | Index tab: `people`, `orgs`, `keywords`, or `hosts` (default `people`) | Server render |
@@ -428,7 +431,7 @@ already groups the rows, so there is no `deskOf` port.
 | `/readings/$id` | Reading, with the additions below | — |
 
 Return paths (`app/src/auth/return-path.ts`) add `/library` with `q`, `tag`,
-and `offset`; `/threads` and `/threads/:id`; `/catalog` with `kind`, `q`,
+and `offset`; `/cards` with `card`; `/threads` and `/threads/:id`; `/catalog` with `kind`, `q`,
 `offset`, and one facet; and `/digest`. Each of these accepts no other
 parameters. A stored `/` with library parameters is rewritten to `/library`.
 

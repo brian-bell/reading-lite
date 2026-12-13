@@ -4908,7 +4908,7 @@ components:
     ListReadingsResponse:
       type: object
       additionalProperties: false
-      required: [readings, limit, offset, has_more]
+      required: [readings, limit, offset, total, has_more]
       properties:
         readings:
           type: array
@@ -4920,6 +4920,10 @@ components:
         offset:
           type: integer
           minimum: 0
+        total:
+          type: integer
+          minimum: 0
+          description: Readings matching the query and filters, across all pages.
         has_more:
           type: boolean
 

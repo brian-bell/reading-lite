@@ -17,6 +17,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SamplesRouteImport } from './routes/samples'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AuthedCardsRouteImport } from './routes/_authed/cards'
 import { Route as AuthedCatalogRouteImport } from './routes/_authed/catalog'
 import { Route as AuthedDigestRouteImport } from './routes/_authed/digest'
 import { Route as AuthedInboxRouteImport } from './routes/_authed/inbox'
@@ -70,6 +71,11 @@ const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedCardsRoute = AuthedCardsRouteImport.update({
+  id: '/cards',
+  path: '/cards',
+  getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedCatalogRoute = AuthedCatalogRouteImport.update({
   id: '/catalog',
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/samples': typeof SamplesRoute
   '/terms': typeof TermsRoute
+  '/cards': typeof AuthedCardsRoute
   '/catalog': typeof AuthedCatalogRoute
   '/digest': typeof AuthedDigestRoute
   '/inbox': typeof AuthedInboxRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/samples': typeof SamplesRoute
   '/terms': typeof TermsRoute
+  '/cards': typeof AuthedCardsRoute
   '/catalog': typeof AuthedCatalogRoute
   '/digest': typeof AuthedDigestRoute
   '/inbox': typeof AuthedInboxRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/samples': typeof SamplesRoute
   '/terms': typeof TermsRoute
+  '/_authed/cards': typeof AuthedCardsRoute
   '/_authed/catalog': typeof AuthedCatalogRoute
   '/_authed/digest': typeof AuthedDigestRoute
   '/_authed/inbox': typeof AuthedInboxRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/samples'
     | '/terms'
+    | '/cards'
     | '/catalog'
     | '/digest'
     | '/inbox'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/samples'
     | '/terms'
+    | '/cards'
     | '/catalog'
     | '/digest'
     | '/inbox'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/samples'
     | '/terms'
+    | '/_authed/cards'
     | '/_authed/catalog'
     | '/_authed/digest'
     | '/_authed/inbox'
@@ -357,6 +369,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authed/cards': {
+      id: '/_authed/cards'
+      path: '/cards'
+      fullPath: '/cards'
+      preLoaderRoute: typeof AuthedCardsRouteImport
+      parentRoute: typeof AuthedRoute
     }
     '/_authed/catalog': {
       id: '/_authed/catalog'
@@ -460,6 +479,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedRouteChildren {
+  AuthedCardsRoute: typeof AuthedCardsRoute
   AuthedCatalogRoute: typeof AuthedCatalogRoute
   AuthedDigestRoute: typeof AuthedDigestRoute
   AuthedInboxRoute: typeof AuthedInboxRoute
@@ -474,6 +494,7 @@ interface AuthedRouteChildren {
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedCardsRoute: AuthedCardsRoute,
   AuthedCatalogRoute: AuthedCatalogRoute,
   AuthedDigestRoute: AuthedDigestRoute,
   AuthedInboxRoute: AuthedInboxRoute,

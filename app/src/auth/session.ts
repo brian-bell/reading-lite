@@ -1,3 +1,4 @@
+import { clearCardCookie } from "../cards";
 import { MutationCache, QueryCache, QueryClient, useQuery } from "@tanstack/react-query";
 import { loginOptionsQueryKey, logoutSession } from "../api/auth";
 import { fetchIdentity } from "../api/client";
@@ -77,6 +78,7 @@ export function useAccountClosingAt(): string | null {
 }
 
 function forgetAccount(queryClient: QueryClient): void {
+  clearCardCookie();
   queryClient.removeQueries({ predicate: (query) => !ACCOUNT_FREE_QUERIES.has(query.queryKey[0]) });
   queryClient.setQueryData(sessionEndedQueryKey, null);
   queryClient.setQueryData(accountClosingQueryKey, null);
