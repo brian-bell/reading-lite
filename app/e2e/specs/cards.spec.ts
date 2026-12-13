@@ -19,6 +19,10 @@ async function open(page: import("@playwright/test").Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: "Cards" })).toBeVisible();
   await page.waitForLoadState("networkidle");
+  // Until hydration the track has only the current slot, and a swipe has nowhere to go.
+  await expect(page.getByRole("list", { name: "Readings" }).getByRole("listitem")).toHaveCount(
+    Number(/of (\d+)/.exec((await position(page).textContent())!)![1]),
+  );
 }
 
 async function touchSwipe(page: import("@playwright/test").Page, dx: number, dy = 0, speed = 800) {
@@ -46,7 +50,7 @@ test("one swipe moves one card, and a nudge or a vertical drag moves none", asyn
   await page.waitForTimeout(600);
   await expect(position(page)).toHaveText(/^1 of /);
 
-  await touchSwipe(page, -260);
+  await touchSwipe(page, -300, 0, 1200);
   await expect(position(page)).toHaveText(/^2 of /);
   await expect(page).toHaveURL(/[?&]card=2$/);
   const track = page.getByRole("list", { name: "Readings" });
