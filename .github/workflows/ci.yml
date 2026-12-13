@@ -9,10 +9,9 @@ on:
   push:
     branches: [main, epic/postgres-storage]
     # No CI run means no workflow_run production deployment for these pushes.
-    # Documentation pushes neither test nor deploy. docs/openapi.yaml is
-    # checked by Worker tests, so scripts/ci-lib/changed-jobs.ts runs the
-    # Worker job for it on PRs; a direct push of only that file is checked by
-    # the next code change.
+    # Documentation pushes neither test nor deploy. That includes
+    # docs/openapi.yaml: no job compares it with the routes or API schemas, on
+    # PRs either, so a change to either side has to update the other by hand.
     # PRs must still emit the existing job checks so required checks do not
     # remain pending.
     paths-ignore:
