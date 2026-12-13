@@ -27,11 +27,13 @@ const THREAD_PATH = /^\/threads\/[A-Za-z0-9_-]+$/;
 const BASE = "https://return-path.invalid";
 
 const LIBRARY_PARAMS = ["q", "tag", "offset"] as const;
+const CARDS_PARAMS = ["card"] as const;
 const CATALOG_PARAMS = ["kind", "q", "offset"] as const;
 
 function allowedParams(pathname: string): readonly string[] | undefined {
   if (pathname === "/") return [];
   if (pathname === "/library") return LIBRARY_PARAMS;
+  if (pathname === "/cards") return CARDS_PARAMS;
   if (READING_PATH.test(pathname)) return ["view"];
   if (pathname === "/save" || pathname === "/inbox" || INBOX_ITEM_PATH.test(pathname)) return [];
   if (pathname === "/threads" || THREAD_PATH.test(pathname) || pathname === "/digest") return [];

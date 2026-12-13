@@ -497,6 +497,7 @@ export function createApp(opts: AppOptions = {}) {
       readings: annotated,
       limit,
       offset,
+      total: out.total_filtered,
       has_more: offset + annotated.length < out.total_filtered,
     });
   });

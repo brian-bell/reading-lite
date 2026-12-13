@@ -83,6 +83,8 @@ describe("frontend guards", () => {
       ["/readings/rd_ONE?view=source", "/readings/rd_ONE?view=source"],
       ["/library?q=a+b&tag=ai&offset=20", "/library?q=a+b&tag=ai&offset=20"],
       ["/library?q=a&view=source", "/library?q=a"],
+      ["/cards?card=42&view=source", "/cards?card=42"],
+      ["/cards?q=a", "/cards"],
       ["/?q=a+b&tag=ai&offset=20", "/library?q=a+b&tag=ai&offset=20"],
       ["/?view=source", "/"],
       ["/account/provider?key=sk-proj-abc", "/account/provider"],

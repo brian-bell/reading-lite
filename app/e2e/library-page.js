@@ -97,6 +97,7 @@ export function libraryPage(items, { q, tag, offset, facet } = {}) {
     readings,
     limit: LIBRARY_PAGE_SIZE,
     offset: start,
+    total: filtered.length,
     has_more: start + readings.length < filtered.length,
   };
 }

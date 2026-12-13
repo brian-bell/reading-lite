@@ -129,6 +129,23 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(list.getByRole("link", { name: /^What we lose when every tool/ })).toBeVisible();
     },
   },
+  // One reading per card, the first of the pack's list, with its detail read
+  // for the full summary.
+  {
+    name: "cards-signed-in",
+    path: "/cards",
+    state: "signed-in",
+    heading: "Cards",
+    stub: async (page) => {
+      await serveReadingsInBrowser(page);
+      await serveLibraryInBrowser(page);
+      await serveDeskInBrowser(page);
+    },
+    prepare: async (page) => {
+      await expect(page.getByRole("status").filter({ hasText: /^1 of \d+$/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open reading" }).first()).toBeVisible();
+    },
+  },
   {
     name: "catalog",
     path: "/catalog",

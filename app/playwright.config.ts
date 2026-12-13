@@ -46,6 +46,11 @@ const PROJECTS: NonNullable<PlaywrightTestConfig<EvidenceOptions>["projects"]> =
     use: { ...devices["Desktop Chrome"], viewport: VIEWPORTS.desktop, theme: "light", colorScheme: "light" },
   },
   {
+    name: "cards",
+    testMatch: /cards\.spec\.ts/,
+    use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, theme: "light", colorScheme: "light" },
+  },
+  {
     name: "provider-gemini",
     testMatch: /provider-gemini\.spec\.ts/,
     use: { ...devices["Desktop Chrome"], viewport: VIEWPORTS.desktop, theme: "light", colorScheme: "light" },

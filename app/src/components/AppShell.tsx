@@ -54,6 +54,12 @@ export function AppShell({
                   </Link>
                 </li>
                 <li>
+                  <Link to="/cards" className="nav-item" activeOptions={{ includeSearch: false }}>
+                    <Icon name="cards" size={22} />
+                    <span>Cards</span>
+                  </Link>
+                </li>
+                <li>
                   <Link to="/threads" className="nav-item">
                     <Icon name="thread" size={22} />
                     <span>Threads</span>

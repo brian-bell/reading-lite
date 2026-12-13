@@ -20,6 +20,7 @@ export interface LibraryPageBody<T> {
   readings: T[];
   limit: number;
   offset: number;
+  total: number;
   has_more: boolean;
 }
 

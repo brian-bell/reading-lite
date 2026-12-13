@@ -441,7 +441,7 @@ function ClearFilter({ search, filter }: { search: LibrarySearch; filter: "q" | 
  * controls that clear them; a page past the end names its number, with the
  * first page and the same clear controls.
  */
-function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibrarySearch }) {
+export function EmptyLibrary({ empty, search }: { empty: LibraryEmpty; search: LibrarySearch }) {
   const { data: identity } = useQuery({ ...whoamiQueryOptions(), enabled: false });
   // A new reader with no key yet (reading-lite-gh341.11): a save would be
   // refused, so the way on is connecting one, with the samples to look at
