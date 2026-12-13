@@ -629,6 +629,8 @@ route-publish failure documented under "Captain-only DNS / Pages / token" —
 therefore leaves the new schema live under the old Worker. Keep each migration
 compatible with the release it replaces (add columns and tables; do not drop,
 rename or tighten one the previous Worker still reads) so that window is safe.
+A price catalog migration is the exception: it pauses the old Worker's paid work
+until the upload finishes ([changing a rate](paid-provider-spend.md#changing-a-rate)).
 
 #### Tenant-mode activation guard
 

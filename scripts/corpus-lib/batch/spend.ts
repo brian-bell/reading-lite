@@ -3,6 +3,7 @@ import { SpendAdmissionError, type SpendRpc } from "../../../src/control-plane/p
 import { utcSpendDay, type SpendQuote } from "../../../src/control-plane/spend-ledger";
 import {
   actualPaidCost,
+  PAID_PRICE_CATALOG_VERSION,
   quotePaidRequest,
   type PaidQuote,
 } from "../../../src/modules/paid-pricing";
@@ -201,6 +202,9 @@ export async function settleBatchSpend(
     deps.log?.(`Spend: maximum ${usd(max)} permanently held for ${spend.opId} (${reason})`);
     return { state: "held", maxMicrodollars: max, reason };
   };
+  // Submitted from a checkout with other rates. Only that checkout can price
+  // the results as they were admitted.
+  if (spend.quote.catalogVersion !== PAID_PRICE_CATALOG_VERSION) return held("catalog_version");
   const actual = actualBatchCost(sidecar, spend, lines);
   if (actual === null) return held("missing_valid_usage");
   if (actual > max) return held("actual_exceeds_max");

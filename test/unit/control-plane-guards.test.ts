@@ -19,6 +19,7 @@ import { checkAnthropicProviderKey } from "../../src/control-plane/provider-key-
 import { decryptProviderKey, encryptProviderKey } from "../../src/control-plane/provider-key-crypto";
 import { toTimestamp } from "../../src/control-plane/pg-time";
 import { buildSummarizeRequestBody as buildAnthropicBody } from "../../src/modules/anthropic";
+import { buildSummarizeRequestBody as buildOpenAIBody } from "../../src/modules/openai-summarizer";
 import { useControlPlane } from "../helpers/control-plane-pg";
 
 const ROOT_HEX = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -334,6 +335,43 @@ describe("paid dispatch", () => {
         { url: "https://example.com", extractedText: "article", similarReadings: [] }, "claude-sonnet-5-5", "low")),
     });
     expect(sent).toEqual([["Bearer sk-openai-tenant-3333", null], [null, "sk-ant-tenant-7777"]]);
+  });
+
+  // Goal: the guard settles what the provider bills. Expected microdollars are
+  // worked out from the list prices per million tokens read on 2026-12-13.
+  it.each([
+    {
+      // 1200 x $5 + 400 x $0.50 + 200 x $6.25 + 600 x $30
+      name: "gpt-5.6-sol", endpoint: "https://api.openai.com/v1/responses", copies: 1, settled: 25_450,
+      usage: { input_tokens: 1_800, output_tokens: 600, input_tokens_details: { cached_tokens: 400, cache_write_tokens: 200 } },
+    },
+    {
+      // Above 272,000 input tokens: 2x input, 1.5x output.
+      // 299400 x $10 + 400 x $1 + 200 x $12.50 + 600 x $45
+      name: "gpt-5.6-sol", endpoint: "https://api.openai.com/v1/responses", copies: 40_000, settled: 3_023_900,
+      usage: { input_tokens: 300_000, output_tokens: 600, input_tokens_details: { cached_tokens: 400, cache_write_tokens: 200 } },
+    },
+    {
+      // (500 x $2 + 2000 x $0.10 + 600 x $10) x 1.1 for US-only inference
+      name: "claude-sonnet-5-5", endpoint: "https://api.anthropic.com/v1/messages", copies: 1, settled: 7_920,
+      usage: { input_tokens: 500, output_tokens: 600, cache_read_input_tokens: 2_000, cache_creation_input_tokens: 0 },
+    },
+  ])("settles a $name response of $usage.input_tokens input tokens at its list price", async ({ name, endpoint, copies, settled, usage }) => {
+    const charges: unknown[] = [];
+    const f = fixture({
+      stage: "summarize",
+      fetch: async () => Response.json({ model: name, usage }),
+      rpc: async (body) => {
+        if (body.kind === "settle_spend") charges.push(body.actualMicrodollars);
+        return { ok: true, state: body.kind === "reserve_spend" ? "reserved" : "dispatched", fresh: true };
+      },
+    });
+    const source = { url: "https://example.com", extractedText: "A paragraph of the article. ".repeat(copies), similarReadings: [] };
+    const body = name === "claude-sonnet-5-5"
+      ? buildAnthropicBody(source, name, "medium")
+      : buildOpenAIBody(source, name, "low");
+    await f.wrapped(endpoint, { ...init, body: JSON.stringify(body) });
+    expect(charges).toEqual([settled]);
   });
 });
 

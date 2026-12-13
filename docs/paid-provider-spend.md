@@ -26,12 +26,15 @@ presents its processing lease.
 
 The catalog bounds complete supported payloads and rounds upward in integer
 microdollars. Unknown models, unsupported payload shapes, and missing bounds
-fail closed. Catalog version 1 uses prices verified on 2026-09-05 against
+fail closed. Catalog version 2 uses prices verified on 2026-12-13 against
 [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and
 [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing).
 It includes OpenAI long-context tiers, pins hosted OpenAI requests to the
 standard service tier, and includes Anthropic's maximum geography surcharge
-without overriding the workspace's geography setting.
+without overriding the workspace's geography setting. Version 2 moved GPT-5.6
+Sol from the promotional $4 in and $20 out per million tokens to its list price
+of $5 and $30, and Claude Sonnet 5.5 cache reads from $0.20 to $0.10
+([changing a rate](#changing-a-rate)).
 
 `eval summarizer`, `corpus refresh-connections` and `corpus refresh-tensions`
 read their OpenAI rates from this catalog, so a price change here also changes
@@ -81,12 +84,49 @@ must name the authority's current UTC day, so replaying an old quote cannot
 recreate a discarded operation. Account teardown removes tenant records/counters
 while preserving incurred spend in the global daily aggregate.
 
+## Changing a rate
+
+Every quote names its catalog version, and the guard admits only the version on
+the `system_policy` row. Changing an existing rate takes three edits in one
+release: the rate, `PAID_PRICE_CATALOG_VERSION`, and a `db/migrations/` file
+that moves `system_policy.catalog_version` to match
+(`0015_price_catalog_2.sql` is the first). Adding a model changes no rate and
+keeps the version.
+
+The deploy applies the migration before it uploads the Worker. Until the upload
+finishes, the Worker being replaced quotes the old version, so the guard refuses
+its paid work with `catalog_version`. Readings and judgements defer and retry,
+and a meaning search answers 429. A failed upload leaves paid work refused until
+the deploy is rerun.
+
+Reservations made under the old rates are never repriced:
+
+- **Reserved, not dispatched.** The dispatch mark is refused and the hold is
+  released. The retry is quoted at the new rates.
+- **Dispatched.** The Worker that quoted the request settles it, at the rates it
+  quoted. The guard checks the version at reserve and mark, not at settlement.
+- **Provider batch submitted before the change.** A resume from a newer checkout
+  writes the results and holds the admitted maximum (`catalog_version`). To
+  settle the actual usage, resume from a checkout of the catalog that submitted
+  the batch.
+
+A reading between paid stages when the version moves runs its finished stages
+again, because the checkpoint records the catalog version.
+
+The version also stops old checkouts: an operator command whose catalog is
+behind the environment's, or ahead of one not yet deployed, is refused before
+any provider request. Rolling the Worker back past a rate change needs the row
+moved back too, with `system policy --catalog-version` from that release's
+checkout. Deploying forward again needs the same command from the newer
+checkout, because the migration runs only once.
+
 ## Rollout and issue #201
 
 `system_policy.daily_spend_microdollars` (PostgreSQL migration
 `db/migrations/0003_control_plane.sql`) is nullable, and NULL blocks hosted paid work.
-Configure an explicit global cap and catalog version 1 before deployment;
-tenant caps use `tenant_limits.daily_spend_microdollars`, lowered by a reader's
+Configure an explicit global cap before deployment; founder bootstrap writes the
+checkout's catalog version. Tenant caps use
+`tenant_limits.daily_spend_microdollars`, lowered by a reader's
 own cap ([below](#who-pays-and-the-readers-cap)). No production budget
 was selected or changed. Calibration belongs to #193.
 
@@ -261,7 +301,7 @@ blind retry.
 - `--paid-work enabled|disabled`: global hosted paid-work permission.
 - `--daily-spend-microdollars <positive integer>`: global daily budget; one
   dollar is 1,000,000 microdollars. Zero is invalid; use the switch to disable.
-- `--catalog-version <n>`: this checkout's supported catalog version (currently 1).
+- `--catalog-version <n>`: this checkout's supported catalog version (currently 2).
 - `--tenant usr_… --daily-spend-microdollars <positive integer>`: one existing
   tenant's budget, acknowledged against that tenant_limits row's version. This
   is the operator default; a reader's lower cap still applies, and
@@ -346,7 +386,8 @@ go through the same paid seam as any synchronous client.
   reserves again.
 - **Settlement.** Once results are downloaded, the summed actual usage settles
   the sidecar's operation. If any request lacks valid usage (errored, expired,
-  missing, or a response tier the catalog does not price) the maximum stays
+  missing, or a response tier the catalog does not price), or the batch was
+  admitted under [another catalog version](#changing-a-rate), the maximum stays
   charged. Settlement is idempotent, so a repeated resume settles at most once.
 - **Retention.** Operation records last the admission day plus one UTC day. A
   resume after that gets a settlement refusal; the run logs the maximum as

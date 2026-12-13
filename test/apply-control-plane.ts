@@ -108,7 +108,7 @@ beforeEach(async () => {
       FOUNDER_TENANT_ID,
     );
     // Spend ceilings here are test fixtures, never production policy defaults.
-    await db.run("UPDATE system_policy SET daily_spend_microdollars = 100000000000, catalog_version = 1 WHERE id = 1");
+    await db.run("UPDATE system_policy SET daily_spend_microdollars = 100000000000 WHERE id = 1");
   } finally {
     await sql.end();
   }

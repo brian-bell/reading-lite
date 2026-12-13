@@ -11,6 +11,7 @@ import { runBatch } from "../../scripts/corpus-lib/batch/run";
 import type { PersistedSidecar } from "../../scripts/corpus-lib/batch/types";
 import { corpusReembedCommand, type CorpusReembedDeps } from "../../scripts/ops-lib/commands/corpus-reembed";
 import { manifestToRows, writeReadingRows } from "../../scripts/pg-lib/manifest-rows";
+import { readMigrations } from "../../scripts/pg-lib/migrate";
 import { embeddingModel, OPENAI_EMBEDDING_MODEL, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { ManifestSchema } from "../../src/schemas/manifest";
 import { vectorLiteral } from "../../src/modules/db/sql";
@@ -50,7 +51,7 @@ import { harness, manifest, row } from "../helpers/batch-run-harness";
 import { EVALUATION_CANDIDATES, EVALUATION_CASES } from "../../scripts/summarizer-eval/fixtures";
 import { estimateCostUsd } from "../../scripts/summarizer-eval/scoring";
 import { buildSummarizeRequestBody } from "../../src/modules/openai-summarizer";
-import { actualPaidCost, quotePaidRequest } from "../../src/modules/paid-pricing";
+import { actualPaidCost, PAID_PRICE_CATALOG_VERSION, quotePaidRequest } from "../../src/modules/paid-pricing";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
@@ -294,6 +295,30 @@ describe("ops deploy worker", () => {
   });
 });
 
+// The guard refuses every paid request whose catalog version is not the policy
+// row's, so a release that raises the version without moving the row stops
+// production's summaries, search and judges. Goal: the release moves it, and
+// leaves the operator's budget and switch alone.
+describe("a price catalog release", () => {
+  const sql = useRolledBackSql();
+
+  it("moves the deployed policy row from catalog 1 to the one this checkout quotes", async () => {
+    await sql().query(
+      `INSERT INTO system_policy
+         (id, signup_mode, paid_work_enabled, policy_version, catalog_version, updated_at, daily_spend_microdollars)
+       VALUES (1, 'open', false, 7, 1, '2026-09-28T00:00:00Z', 5000000)`,
+    );
+    const releases = readMigrations().filter((migration) => migration.sql.includes("UPDATE system_policy"));
+    for (const release of releases) await sql().query(release.sql);
+
+    expect(await sql().query(
+      "SELECT catalog_version, policy_version, paid_work_enabled, daily_spend_microdollars::int AS budget FROM system_policy",
+    )).toEqual([
+      { catalog_version: PAID_PRICE_CATALOG_VERSION, policy_version: 7 + releases.length, paid_work_enabled: false, budget: 5_000_000 },
+    ]);
+  });
+});
+
 describe("corpus provider batches", () => {
   it("admits spend before the first pending sidecar, saves that sidecar before create, then settles", async () => {
     const h = harness({ rd_a: manifest("rd_a") });
@@ -329,6 +354,28 @@ describe("corpus provider batches", () => {
       "settle_spend",
     ]);
     expect(result.spend).toMatchObject({ state: "settled", actualMicrodollars: 83 });
+  });
+
+  // Goal: a batch admitted under superseded rates is not repriced at today's.
+  // Its results still land; its admitted maximum stays charged.
+  it("holds the maximum of a batch admitted under another price catalog", async () => {
+    const h = harness({ rd_a: manifest("rd_a") });
+    await expect(
+      runBatch([row("rd_a")], { ...h.deps, poll: { intervalMs: 1, maxPolls: 0 } }),
+    ).rejects.toThrow(/did not end/);
+    const submitted = h.getSidecar()!;
+    submitted.spend!.quote.catalogVersion = 1;
+    h.deps.loadSidecar = vi.fn(async () => submitted);
+
+    const result = await runBatch([row("rd_a")], h.deps);
+
+    expect(result.spend).toEqual({
+      state: "held",
+      maxMicrodollars: submitted.spend!.quote.maxMicrodollars,
+      reason: "catalog_version",
+    });
+    expect(h.authority.kinds()).toEqual(["reserve_spend", "mark_spend_dispatched"]);
+    expect(JSON.parse(h.store.get("readings/kp-rd_a/manifest.json")!).status).toBe("ready");
   });
 
   // A sidecar with no batch id means a create may have reached the provider.
