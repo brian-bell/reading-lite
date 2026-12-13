@@ -71,6 +71,8 @@ export function CardsPage({ search }: { search: { card?: string } }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const settled = useRef(index);
+  // Set by go() so a deliberate jump (Newest) is not mistaken for a flick.
+  const deliberate = useRef(false);
 
   const hasTrack = view.kind === "ready" && count > 0;
   useIsomorphicLayoutEffect(() => {
@@ -94,6 +96,7 @@ export function CardsPage({ search }: { search: { card?: string } }) {
   function go(to: number, behavior?: ScrollBehavior) {
     const el = track.current;
     if (!el || to < 0 || to >= count) return;
+    deliberate.current = true;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({ left: to * el.clientWidth, behavior: behavior ?? (calm ? "instant" : "smooth") });
   }
@@ -104,6 +107,15 @@ export function CardsPage({ search }: { search: { card?: string } }) {
     let timer = 0;
     const settle = () => {
       const at = Math.round(el.scrollLeft / el.clientWidth);
+      const jumped = !deliberate.current && Math.abs(at - settled.current) > 1;
+      deliberate.current = false;
+      // WebKit lets one hard trackpad flick cross several snap points
+      // despite scroll-snap-stop: always; a gesture moves one card.
+      if (jumped) {
+        // Instant: a smooth scroll here would settle mid-travel and read as deliberate.
+        el.scrollTo({ left: (settled.current + Math.sign(at - settled.current)) * el.clientWidth, behavior: "instant" });
+        return;
+      }
       if (at === settled.current) return;
       settled.current = at;
       void navigate({ to: "/cards", search: { card: String(at + 1) }, replace: true, resetScroll: false });
