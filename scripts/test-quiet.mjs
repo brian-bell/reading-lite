@@ -6,6 +6,7 @@
 //   npm run test:quiet -- test/unit/pipeline-guards.test.ts
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 // Workers-pool spam that carries no signal — dropped on every run.
 const NOISE = [
@@ -21,10 +22,9 @@ const SUMMARY = [/^\s*(RUN\b|Test Files|Tests|Start at|Duration)/];
 
 const matches = (line, res) => res.some((re) => re.test(line));
 
-const vitestBin = new URL(
-  "../node_modules/.bin/vitest",
-  import.meta.url,
-).pathname;
+const vitestBin = fileURLToPath(
+  new URL("../node_modules/.bin/vitest", import.meta.url),
+);
 
 const child = spawn(
   vitestBin,
