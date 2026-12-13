@@ -41,7 +41,7 @@ import {
   type SkippedTarget,
 } from "../../pg-lib/operator-corpus";
 import {
-  SUMMARIZER_PRICE_DATE,
+  SUMMARIZER_PRICE_DATES,
   approximateTokens,
   estimateSummarizationCostUsd,
 } from "../../summarizer-eval/pricing";
@@ -511,7 +511,7 @@ async function judgeFromReport(
   }
   deps.io.stdout(
     `\nEstimated synchronous cost: $${estimatedTotal.toFixed(6)} ` +
-      `(price table ${SUMMARIZER_PRICE_DATE}; output assumption ${ASSUMED_OUTPUT_TOKENS} tokens)`,
+      `(price table ${SUMMARIZER_PRICE_DATES[provider.provider]}; output assumption ${ASSUMED_OUTPUT_TOKENS} tokens)`,
   );
 
   if (!args.execute) {

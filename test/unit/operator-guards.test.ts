@@ -1,6 +1,7 @@
 // Operator tooling guards: the contracts that keep an operator command, a
-// deploy, or a provider batch from damaging production. Each case fails
-// closed — nothing remote, durable, or paid happens on the refusal path.
+// deploy, or a provider batch from damaging production. Each refusal fails
+// closed — nothing remote, durable, or paid happens on the refusal path. Also
+// the summary eval's OpenAI prices, which must be the spend guard's.
 
 import type { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -46,6 +47,10 @@ import {
   serializeAppSampleLibrary,
 } from "../fixtures/app-sample-library";
 import { harness, manifest, row } from "../helpers/batch-run-harness";
+import { EVALUATION_CANDIDATES, EVALUATION_CASES } from "../../scripts/summarizer-eval/fixtures";
+import { estimateCostUsd } from "../../scripts/summarizer-eval/scoring";
+import { buildSummarizeRequestBody } from "../../src/modules/openai-summarizer";
+import { actualPaidCost, quotePaidRequest } from "../../src/modules/paid-pricing";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
@@ -1254,6 +1259,48 @@ describe("corpus reembed", () => {
 
     expect(await run("--execute")).toMatchObject({ missing: 0, embedded: 0 });
     expect(inputs).toHaveLength(1);
+  });
+});
+
+// The eval kept its own copy of OpenAI's prices, which missed a price cut and
+// reported Luna at five times its cost. Intent: an OpenAI candidate costs the
+// same in the eval report as the spend guard settles for the same response.
+describe("eval summarizer", () => {
+  const article = EVALUATION_CASES[0]!.input;
+  const longArticle = { ...article, extractedText: article.extractedText.repeat(400) };
+  const openaiModels = [
+    ...new Set(EVALUATION_CANDIDATES.filter((item) => item.provider === "openai").map((item) => item.model)),
+  ];
+
+  it.each(openaiModels.flatMap((model) => [
+    { model, tier: "standard", input: article, inputTokens: 1_800 },
+    { model, tier: "long-context", input: longArticle, inputTokens: 300_000 },
+  ]))("prices $model at the $tier rate the spend guard settles", async ({ model, input, inputTokens }) => {
+    const quote = await quotePaidRequest("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildSummarizeRequestBody(input, model, "low")),
+    });
+    const settledMicrodollars = actualPaidCost(quote!, {
+      model,
+      usage: {
+        input_tokens: inputTokens,
+        output_tokens: 600,
+        input_tokens_details: { cached_tokens: 400, cache_write_tokens: 200 },
+      },
+    });
+
+    const reported = estimateCostUsd({
+      provider: "openai",
+      model,
+      input_tokens: inputTokens,
+      output_tokens: 600,
+      reasoning_tokens: 200,
+      cached_input_tokens: 400,
+      cache_write_tokens: 200,
+    });
+    expect(settledMicrodollars).toBeGreaterThan(0);
+    expect(reported.synchronous).toBeCloseTo(settledMicrodollars! / 1_000_000, 8);
   });
 });
 

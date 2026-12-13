@@ -200,7 +200,7 @@ on workerd; unit tests run in the Node pool unless they need `cloudflare:test`,
 `WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is nine files no integration
 test owns: `test/unit/gemini-guards.test.ts` (the Gemini adapter, its price and
 key rules, and its key check), `test/unit/operator-guards.test.ts` (operator, deploy and batch
-refusals, app fixture freshness), `control-plane-guards.test.ts` (account
+refusals, app fixture freshness, the summary eval's OpenAI prices), `control-plane-guards.test.ts` (account
 teardown, paid dispatch, provider-key binding), `pipeline-guards.test.ts`
 (cached-prefix snapshots, provider config, SSRF hosts, R2 key spelling,
 content sweep), `digest-schedule.test.ts` (the preview and the cron share

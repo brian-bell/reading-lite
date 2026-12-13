@@ -46,6 +46,9 @@ interface AnthropicRates {
   output: Rate;
 }
 
+/** When OPENAI_RESPONSE_RATES was read from OpenAI's pricing page. */
+export const OPENAI_PRICE_DATE = "2026-09-05";
+
 // Frozen from the official provider pricing pages on 2026-09-05:
 // https://developers.openai.com/api/docs/pricing
 // https://docs.anthropic.com/en/docs/about-claude/pricing
@@ -542,6 +545,27 @@ function responseModelMatches(quote: PaidQuote, json: Record<string, unknown>): 
 
 function responseServiceTierMatches(json: Record<string, unknown>): boolean {
   return !("service_tier" in json) || json.service_tier === "default";
+}
+
+/**
+ * USD per million tokens for a request of `inputTokens`, for the operator
+ * tools' cost estimates. Only OpenAI's rows are exact list prices. The other
+ * providers' rows include ceilings (Haiku 5.5's over-100k rates, Gemini's
+ * rounded cached rate) that would overstate an estimate.
+ */
+export function openAIUsdPerMillionTokens(
+  model: string,
+  inputTokens: number,
+): { input: number; cached: number; cacheWrite: number; output: number } | null {
+  const rates = OPENAI_RESPONSE_RATES[model];
+  if (!rates) return null;
+  const tier = openAIPriceTier(rates, inputTokens);
+  return {
+    input: tier.input / RATE_DENOMINATOR,
+    cached: tier.cached / RATE_DENOMINATOR,
+    cacheWrite: tier.cacheWrite / RATE_DENOMINATOR,
+    output: tier.output / RATE_DENOMINATOR,
+  };
 }
 
 function openAIPriceTier(rates: OpenAIRates, inputTokens: number): OpenAIPriceTier {

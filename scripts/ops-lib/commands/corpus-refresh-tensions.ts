@@ -66,7 +66,7 @@ import { soleWriterGuard } from "../../corpus-lib/sole-writer";
 import { loadDotVars } from "../../lib/dotvars";
 import { DATABASE_URL_ENV_FLAG_HELP, openOperatorSql } from "../../pg-lib/operator-db";
 import {
-  SUMMARIZER_PRICE_DATE,
+  SUMMARIZER_PRICE_DATES,
   approximateTokens,
   estimateSummarizationCostUsd,
 } from "../../summarizer-eval/pricing";
@@ -564,7 +564,7 @@ async function judgeTensions(
   }
   deps.io.stdout(
     `\nEstimated synchronous cost: $${estimatedTotal.toFixed(6)} ` +
-      `(price table ${SUMMARIZER_PRICE_DATE}; output assumption ${ASSUMED_OUTPUT_TOKENS} tokens)`,
+      `(price table ${SUMMARIZER_PRICE_DATES[provider.provider]}; output assumption ${ASSUMED_OUTPUT_TOKENS} tokens)`,
   );
 
   if (!args.execute) {
