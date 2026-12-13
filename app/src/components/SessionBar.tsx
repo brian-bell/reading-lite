@@ -58,7 +58,7 @@ export function SessionBar({ reading }: { reading: { id: string; desk_position: 
           else if (outcome.kind === "account-changed") {
             setFailed("This tab is signed in to a different account than the page expects.");
           } else if (next) void navigate({ to: "/readings/$id", params: { id: next.id } });
-          else void navigate({ to: "/" });
+          else void navigate({ to: "/desk" });
         },
         (error: unknown) => {
           if (!isUnauthorized(error)) setFailed("Couldn't take this reading off the desk. Try again.");
@@ -91,7 +91,7 @@ export function SessionBar({ reading }: { reading: { id: string; desk_position: 
         >
           {place === undefined || place.next ? "Done, next" : "Done, clear the desk"}
         </button>
-        <Link to="/" className="button">
+        <Link to="/desk" className="button">
           Pause
         </Link>
       </div>

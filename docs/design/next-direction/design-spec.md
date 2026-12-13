@@ -55,7 +55,7 @@ the code as it stands and are open to his review.
    Save reading. Inbox leaves the navigation. The account menu and theme
    control are unchanged. At container width ≤650 px the compact bar carries
    the same six as equal tiles with the icon above the label (52 px tall; 12 px
-   labels, 11 px at 359 px and below). This replaces the earlier five-item
+   labels, 11 px at 359 px and below). On Cards the bar and icons collapse behind a button (`rl_cards_header`); the Desk is at `/desk` and Cards is the signed-in first page. This replaces the earlier five-item
    rule, and brings back the icons the compact bar had dropped.
 
 ## What the backend has today
@@ -416,7 +416,8 @@ already groups the rows, so there is no `deskOf` port.
 
 | Path | Screen | Notes |
 | --- | --- | --- |
-| `/` | Signed in: Desk. Signed out: landing | The landing links sign-in and `/samples` (kl7y.9) |
+| `/` | Signed in: redirects to `/cards` (`/desk` for a reader with no key and no readings). Signed out: landing | The landing links sign-in and `/samples` (kl7y.9) |
+| `/desk` | Desk (signed in) | Moved from `/`; Pause, Done and Back to desk return here |
 | `/library?q=&tag=&offset=` | Library | Today's `/` library, same parameters and snapping |
 | `/?q=&tag=&offset=` | Redirect to `/library` with the same parameters | Old links and stored return paths keep working |
 | `/cards?card=` | Cards: one reading at a time, newest first; `card` is 1-based | Browser-positioned track; see the app README |

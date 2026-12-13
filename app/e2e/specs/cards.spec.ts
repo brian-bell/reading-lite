@@ -74,13 +74,9 @@ test("a hard flick moves one card, not the several its distance would cross", as
   await expect(position(page)).toHaveText(/^1 of /);
 });
 
-test("at 320 px the header fits and a ready card keeps both buttons on one row", async ({ page }) => {
+test("at 320 px the heading row fits", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, "/cards?card=12");
-  const actions = page.locator(".cards-slot:not([inert]) .cards-actions .button");
-  await expect(actions).toHaveCount(2);
-  const [open_, desk] = await actions.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
-  expect(desk).toBe(open_);
   const head = page.locator(".cards-head");
   expect(await head.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
@@ -119,7 +115,72 @@ test("a reload, a bare /cards and Back from a reading keep the card", async ({ p
 
   await page.getByRole("button", { name: "Next card" }).click();
   await expect(position(page)).toHaveText(/^5 of /);
-  await page.locator(".cards-slot:not([inert])").getByRole("link", { name: "Open reading" }).click();
+  await page.locator(".cards-slot:not([inert])").locator(".cards-title a").click();
   await page.getByRole("button", { name: "Back to cards" }).click();
   await expect(position(page)).toHaveText(/^5 of /);
+});
+
+test("the header collapses with the arrow, stays collapsed across cards and reloads, and an open header left through a link saves collapsed", async ({ page }) => {
+  await open(page, "/cards");
+  const toggle = page.getByRole("button", { name: "Header and navigation" });
+  const nav = page.locator("#shell-nav");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await page.getByRole("button", { name: "Next card" }).click();
+  await expect(position(page)).toHaveText(/^2 of /);
+  await expect(nav).toBeHidden();
+  await page.reload();
+  await expect(nav).toBeHidden();
+
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(nav).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(nav).toBeHidden();
+  await page.keyboard.press("Enter");
+
+  await nav.getByRole("link", { name: "Library" }).click();
+  await expect(page).toHaveURL(/\/library/);
+  await page.goto("/cards");
+  await expect(page.locator("#shell-nav")).toBeHidden();
+});
+
+test("an open header stays open once the reader moves to another card", async ({ page }) => {
+  await open(page, "/cards");
+  const toggle = page.getByRole("button", { name: "Header and navigation" });
+  await toggle.click();
+  await toggle.click();
+  await page.getByRole("button", { name: "Next card" }).click();
+  await expect(position(page)).toHaveText(/^2 of /);
+  await page.locator("#shell-nav").getByRole("link", { name: "Library" }).click();
+  await page.goto("/cards");
+  await expect(page.locator("#shell-nav")).toBeVisible();
+});
+
+test("signed in, the root address goes to Cards and /desk shows the Desk", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/cards(\?|$)/);
+  await page.goto("/desk");
+  await expect(page.getByRole("heading", { level: 1, name: "Desk" })).toBeVisible();
+});
+
+test("above 650 px there is no arrow and the side column shows even when collapsed is saved", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "rl_cards_header", value: "collapsed", url: baseURL! }]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "/cards");
+  await expect(page.getByRole("button", { name: "Header and navigation" })).toBeHidden();
+  await expect(page.locator("#shell-nav")).toBeVisible();
+});
+
+test("a card has no buttons, its title opens the reading and Back to cards returns", async ({ page }) => {
+  await open(page, "/cards?card=3");
+  const slot = page.locator(".cards-slot:not([inert])");
+  await expect(slot.getByRole("button")).toHaveCount(0);
+  await slot.locator(".cards-title a").click();
+  await page.getByRole("button", { name: "Back to cards" }).click();
+  await expect(position(page)).toHaveText(/^3 of /);
 });

@@ -19,6 +19,7 @@ import { Route as SamplesRouteImport } from './routes/samples'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthedCardsRouteImport } from './routes/_authed/cards'
 import { Route as AuthedCatalogRouteImport } from './routes/_authed/catalog'
+import { Route as AuthedDeskRouteImport } from './routes/_authed/desk'
 import { Route as AuthedDigestRouteImport } from './routes/_authed/digest'
 import { Route as AuthedInboxRouteImport } from './routes/_authed/inbox'
 import { Route as AuthedLibraryRouteImport } from './routes/_authed/library'
@@ -80,6 +81,11 @@ const AuthedCardsRoute = AuthedCardsRouteImport.update({
 const AuthedCatalogRoute = AuthedCatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedDeskRoute = AuthedDeskRouteImport.update({
+  id: '/desk',
+  path: '/desk',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedDigestRoute = AuthedDigestRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/cards': typeof AuthedCardsRoute
   '/catalog': typeof AuthedCatalogRoute
+  '/desk': typeof AuthedDeskRoute
   '/digest': typeof AuthedDigestRoute
   '/inbox': typeof AuthedInboxRoute
   '/library': typeof AuthedLibraryRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/cards': typeof AuthedCardsRoute
   '/catalog': typeof AuthedCatalogRoute
+  '/desk': typeof AuthedDeskRoute
   '/digest': typeof AuthedDigestRoute
   '/inbox': typeof AuthedInboxRoute
   '/library': typeof AuthedLibraryRoute
@@ -208,6 +216,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/_authed/cards': typeof AuthedCardsRoute
   '/_authed/catalog': typeof AuthedCatalogRoute
+  '/_authed/desk': typeof AuthedDeskRoute
   '/_authed/digest': typeof AuthedDigestRoute
   '/_authed/inbox': typeof AuthedInboxRoute
   '/_authed/library': typeof AuthedLibraryRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/cards'
     | '/catalog'
+    | '/desk'
     | '/digest'
     | '/inbox'
     | '/library'
@@ -258,6 +268,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/cards'
     | '/catalog'
+    | '/desk'
     | '/digest'
     | '/inbox'
     | '/library'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/_authed/cards'
     | '/_authed/catalog'
+    | '/_authed/desk'
     | '/_authed/digest'
     | '/_authed/inbox'
     | '/_authed/library'
@@ -384,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedCatalogRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/desk': {
+      id: '/_authed/desk'
+      path: '/desk'
+      fullPath: '/desk'
+      preLoaderRoute: typeof AuthedDeskRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/digest': {
       id: '/_authed/digest'
       path: '/digest'
@@ -481,6 +500,7 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedCardsRoute: typeof AuthedCardsRoute
   AuthedCatalogRoute: typeof AuthedCatalogRoute
+  AuthedDeskRoute: typeof AuthedDeskRoute
   AuthedDigestRoute: typeof AuthedDigestRoute
   AuthedInboxRoute: typeof AuthedInboxRoute
   AuthedLibraryRoute: typeof AuthedLibraryRoute
@@ -496,6 +516,7 @@ interface AuthedRouteChildren {
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCardsRoute: AuthedCardsRoute,
   AuthedCatalogRoute: AuthedCatalogRoute,
+  AuthedDeskRoute: AuthedDeskRoute,
   AuthedDigestRoute: AuthedDigestRoute,
   AuthedInboxRoute: AuthedInboxRoute,
   AuthedLibraryRoute: AuthedLibraryRoute,

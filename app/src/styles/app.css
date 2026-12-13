@@ -4383,7 +4383,6 @@ a.thread-step:hover {
 .cards-step { padding:0; width:44px; min-height:44px; color:var(--ink); }
 .cards-step svg { flex:none; }
 .cards-step-previous svg { transform:rotate(180deg); }
-.cards-actions .desk-toggle { display:contents; }
 .cards-head .cards-step:disabled { opacity:.4; }
 .cards-count { min-width:5.5ch; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; }
 .cards-track { flex:1; min-height:0; display:flex; margin:0 calc(-1*var(--space-2)); padding:0; list-style:none; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; }
@@ -4395,11 +4394,9 @@ a.thread-step:hover {
 .cards-meta { margin:0 0 var(--space-3); }
 .cards-title { margin:0 0 var(--space-5); font-family:var(--font-reading); font-size:30px; font-weight:400; line-height:1.16; letter-spacing:-0.02em; overflow-wrap:anywhere; }
 .cards-scroll .library-card-meta { margin:var(--space-5) 0 var(--space-3); }
-.cards-actions .button { min-height:44px; }
 .cards-newest { min-height:44px; padding:0 var(--space-2); font-size:14px; }
-.cards-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); padding:var(--space-3) var(--space-5); border-top:1px solid var(--border); }
 @container shell (max-width: 650px) {
-  .cards-page { height: calc(100svh - 121px); padding: var(--space-3) var(--space-4) var(--space-2); }
+  .cards-page { height: calc(100svh - 125px); padding: var(--space-3) var(--space-4) var(--space-2); }
   .cards-head { margin-bottom:var(--space-2); }
   .cards-head .page-title { font-size:26px; }
   .cards-scroll { padding:var(--space-5); }
@@ -4411,4 +4408,20 @@ a.thread-step:hover {
   .nav-item svg { display:block; width:20px; height:20px; }
   .nav-item-rest { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
-@container shell (max-width: 359px) { .nav-item { font-size:11px; } .cards-head .page-title { font-size:22px; } .cards-head, .cards-steps { gap:0; } .cards-count { min-width:0; padding:0 2px; font-size:13px; } .cards-newest { padding:0 6px; font-size:13px; } .cards-actions { flex-wrap:nowrap; padding-inline:var(--space-3); } .cards-actions .button { flex:1 1 0; min-width:0; padding-inline:var(--space-2); white-space:nowrap; } }
+@container shell (max-width: 359px) { .nav-item { font-size:11px; } .cards-head .page-title { font-size:22px; } .cards-head, .cards-steps { gap:0; } .cards-count { min-width:0; padding:0 2px; font-size:13px; } .cards-newest { padding:0 6px; font-size:13px; } }
+/* Header collapse (Cards only, up to 650px) and the title link. */
+.cards-name { position:relative; display:flex; align-items:center; min-width:0; }
+.cards-header-toggle { display:none; }
+.cards-title a { color:inherit; text-decoration-line:underline; text-decoration-thickness:1px; text-decoration-color:var(--control-border); text-underline-offset:.16em; }
+@media (hover:hover) { .cards-title a:hover { color:var(--accent); text-decoration-color:currentColor; } }
+@container shell (max-width: 650px) {
+  .shell-frame:has(.cards-page[data-header="collapsed"]) .shell-nav { display:none; }
+  .cards-page[data-header="collapsed"] { height:100svh; }
+  .cards-name { padding-right:24px; }
+  .cards-header-toggle { position:absolute; inset:50% 0 auto calc(-1*var(--space-2)); translate:0 -50%; height:44px; display:flex; align-items:center; justify-content:flex-end; padding:0 2px 0 0; border:0; border-radius:8px; background:none; color:var(--muted); cursor:pointer; }
+  .cards-header-toggle svg { rotate:-90deg; }
+  .cards-header-toggle[aria-expanded="false"] svg { rotate:90deg; }
+  .cards-header-toggle:focus-visible { outline-offset:0; }
+}
+@container shell (max-width: 389px) { .cards-head { gap:var(--space-1); } .cards-steps { gap:0; } .cards-head .page-title { font-size:22px; } .cards-name { padding-right:20px; } }
+@container shell (max-width: 359px) { .cards-name { padding-right:0; width:32px; min-height:44px; } .cards-head .page-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .cards-header-toggle { width:44px; justify-content:center; padding:0; } }

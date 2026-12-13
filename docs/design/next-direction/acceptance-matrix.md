@@ -20,7 +20,7 @@ Row outcomes, as in Connected:
 
 | Current | New | Outcome | Slice |
 | --- | --- | --- | --- |
-| `/` signed in: library | Desk | New | kl7y.7 |
+| `/` signed in: library | Redirects to Cards; the Desk is `/desk` | New | kl7y.7 |
 | `/` signed out: sign-in form | Landing linking sign-in and `/samples` | New | kl7y.9 |
 | `/?q=&tag=&offset=` | Redirects to `/library` with the same parameters | Relocate | kl7y.7 |
 | — | `/library?q=&tag=&offset=` | Relocate | kl7y.7 |

@@ -169,7 +169,7 @@ return path is per origin.
   option says saving is paused until the key is replaced or OpenAI is chosen.
   Removing the chosen Anthropic or Gemini key puts summaries back on OpenAI; removing an unchosen one changes nothing.
   Today's charges sit beside the limit and can be unavailable on their own.
-- **Desk.** (reading-lite-kl7y.7) Signed in, `/` reads `GET /api/desk?since=`
+- **Desk.** (reading-lite-kl7y.7) Signed in, `/desk` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
   renders its groups in order, each omitted when empty: Needs you (a rejected
   key from the provider read, then failed readings and failed reprocesses with
@@ -244,9 +244,18 @@ return path is per origin.
   `rl_card` cookie (`N.readingId`, `src/cards.ts`). A bare `/cards` opens at
   the cookie's card, looking through up to five list pages for a reading that
   moved and then taking the nearest card (`locateCard`); sign-out clears the
-  cookie. A card is the Library's row plus the reading's summary; Open reading
-  leads to the reading page, whose back link reads "Back to cards". States and
-  the processing refresh are the Library's.
+  cookie. A card is the Library's row plus the reading's summary; its title
+  links to the reading page, whose back link reads "Back to cards", and a card
+  has no buttons. States and the processing refresh are the Library's.
+  Up to 650 px the heading is a button ("Header and navigation") that collapses
+  the shell header and its six icons; the choice is the identity-free
+  `rl_cards_header` cookie (`open` or `collapsed`, one year), read on the
+  server so a reload does not flash the header. Opening the header and leaving
+  through one of its links saves `collapsed`; moving to another card first
+  leaves it open. Above 650 px the header is the side column and there is no
+  button. Signed in, `/` redirects once to `/cards` (with the saved card), or
+  to `/desk` for a reader with no key and no readings; the Desk lives at
+  `/desk`, and sign-in and the logo lead to Cards.
 - **Library filters.** `q` and `tag` (#417) are passed to the backend as the
   URL spells them (it trims and lowercases); an empty one is left out of the
   URL. The filter bar's form navigates to the trimmed draft, and each active
@@ -539,11 +548,11 @@ return path is per origin.
   landing: what the service does, the sign-in form in place, and the bundled
   sample library, linked card by card and as a whole at `/samples`. Signed in,
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
-  first unfiltered page has no readings opens the desk on three steps: open
+  first unfiltered page has no readings opens `/desk` on three steps: open
   the samples, connect a key (the provider page's OpenAI key section, embedded,
   with the Anthropic and Gemini sections beside it under Workers AI embeddings),
   and save. The save step is an `aria-disabled` button until the key connects,
-  then a link to `/save` in the same document. The `/` loader reads that page
+  then a link to `/save` in the same document. The `/` route reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
   the page stays empty, including after the key connects. A new visit with a
   key and an empty library is the ordinary desk. The inbox still shows below

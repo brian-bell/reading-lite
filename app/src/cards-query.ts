@@ -5,6 +5,10 @@ import { identityOf } from "./auth/guards";
 import { CARD_COOKIE, locateCard, parseCardPlace, readCardCookie } from "./cards";
 import { libraryQueryOptions } from "./library-query";
 
+export const cardsHeaderCollapsed = createIsomorphicFn()
+  .server(() => getCookie("rl_cards_header") === "collapsed")
+  .client(() => /(?:^|;\s*)rl_cards_header=collapsed/.test(document.cookie));
+
 /** The `rl_card` cookie as this request or document carries it. */
 const cardCookie = createIsomorphicFn()
   .server(() => getCookie(CARD_COOKIE))

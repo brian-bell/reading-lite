@@ -14,7 +14,6 @@ import { hostnameOf, noveltyLabel, savedOn } from "../reading-presentation";
 import { readingQueryOptions } from "../reading-query";
 import { librarySchedule } from "../status-refresh";
 import { relationshipCount } from "../threads";
-import { DeskToggle } from "./DeskToggle";
 import { Icon } from "./Icon";
 import { EmptyLibrary, libraryWatchKeyOf, useGraphRefreshOnSettle } from "./LibraryPage";
 import { PageHeading, PageStateFocus } from "./PageHeading";
@@ -33,7 +32,39 @@ import { useStatusWatch } from "./use-status-watch";
 const useIsomorphicLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const SETTLE_DEBOUNCE_MS = 120;
 
-export function CardsPage({ search }: { search: { card?: string } }) {
+function saveHeader(collapsed: boolean) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `rl_cards_header=${collapsed ? "collapsed" : "open"}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+}
+
+export function CardsPage({ search, headerCollapsed }: { search: { card?: string }; headerCollapsed: boolean }) {
+  const [collapsed, setCollapsed] = useState(headerCollapsed);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const toggled = useRef(0);
+  const openedToLeave = useRef(false);
+  function toggleHeader() {
+    toggled.current = pageRef.current!.getBoundingClientRect().top;
+    openedToLeave.current = collapsed;
+    saveHeader(!collapsed);
+    setCollapsed(!collapsed);
+  }
+  const first = useRef(true);
+  useIsomorphicLayoutEffect(() => {
+    if (first.current) { first.current = false; return; }
+    window.scrollTo(0, 0);
+    const el = pageRef.current!;
+    const by = toggled.current - el.getBoundingClientRect().top;
+    if (by === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+  }, [collapsed]);
+  useEffect(() => {
+    const header = document.getElementById("shell-nav");
+    const onClick = (e: MouseEvent) => {
+      if (openedToLeave.current && e.target instanceof Element && e.target.closest("a")) saveHeader(true);
+    };
+    header?.addEventListener("click", onClick, true);
+    return () => header?.removeEventListener("click", onClick, true);
+  }, []);
   const queryClient = useQueryClient();
   const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
   const navigate = useNavigate();
@@ -118,6 +149,7 @@ export function CardsPage({ search }: { search: { card?: string } }) {
       }
       if (at === settled.current) return;
       settled.current = at;
+      openedToLeave.current = false;
       void navigate({ to: "/cards", search: { card: String(at + 1) }, replace: true, resetScroll: false });
     };
     const onScroll = () => {
@@ -164,9 +196,16 @@ export function CardsPage({ search }: { search: { card?: string } }) {
   const empty = view.kind !== "loading" && view.page?.readings.length === 0 && count === 0;
   return (
     <PageStateFocus kind={view.kind}>
-      <div className="page cards-page">
+      <div className="page cards-page" ref={pageRef} data-header={collapsed && count > 0 ? "collapsed" : undefined}>
         <div className="cards-head">
-          <PageHeading>Cards</PageHeading>
+          <div className="cards-name">
+            <PageHeading>Cards</PageHeading>
+            {count > 0 ? (
+              <button type="button" className="cards-header-toggle" aria-label="Header and navigation" aria-expanded={!collapsed} aria-controls="shell-nav" onClick={toggleHeader}>
+                <Icon name="chevron" size={16} strokeWidth={2} />
+              </button>
+            ) : null}
+          </div>
           {count > 0 ? (
             <nav className="cards-steps" aria-label="Move between cards">
               {index > 0 ? (
@@ -242,7 +281,11 @@ function ReadingCard({ row }: { row: LibraryRow }) {
           <span>{hostnameOf(row.url)}</span>
           {saved ? <span>{saved}</span> : null}
         </p>
-        <h2 className="cards-title">{row.title ?? row.url}</h2>
+        <h2 className="cards-title">
+          <Link to="/readings/$id" params={{ id: row.id }} state={originReturnState("cards")}>
+            {row.title ?? row.url}
+          </Link>
+        </h2>
         {data?.state === "ready" && data.reading.status === "ready" ? (
           <ReadingSummary reading={data.reading} />
         ) : row.tldr ? (
@@ -266,12 +309,6 @@ function ReadingCard({ row }: { row: LibraryRow }) {
             ))}
           </p>
         ) : null}
-      </div>
-      <div className="cards-actions">
-        <Link className="button button-primary" to="/readings/$id" params={{ id: row.id }} state={originReturnState("cards")}>
-          Open reading
-        </Link>
-        {row.status === "ready" ? <DeskToggle reading={row} /> : null}
       </div>
     </article>
   );

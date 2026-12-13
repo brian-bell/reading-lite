@@ -30,7 +30,7 @@ export function AppShell({
       {/* .shell is the size container; .shell-frame responds to it. */}
       <div className="shell">
         <div className="shell-frame">
-          <header className="shell-nav">
+          <header className="shell-nav" id="shell-nav">
             <Link to="/" className="brand" aria-label="Reading Lite home">
               <span className="brand-mark" aria-hidden="true">
                 r.
@@ -42,7 +42,7 @@ export function AppShell({
             <nav aria-label="Main">
               <ul className="nav-items">
                 <li>
-                  <Link to="/" className="nav-item" activeOptions={{ exact: true, includeSearch: false }}>
+                  <Link to="/desk" className="nav-item">
                     <Icon name="desk" size={22} />
                     <span>Desk</span>
                   </Link>
