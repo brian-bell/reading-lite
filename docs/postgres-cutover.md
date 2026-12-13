@@ -72,10 +72,10 @@ gate the cutover.
 |---|---|
 | Provider, project | Neon `reading-lite` (`little-cake-62522212`), aws-us-east-1, PostgreSQL 18.6, pgvector 0.8.6 |
 | Production branch | `main`, direct endpoint `ep-rapid-sound-awt688y7` (`NEON_MAIN_DATABASE_URL` on a laptop, `PRODUCTION_DATABASE_URL` in Actions) |
-| Compute | 0.25 CU, the rehearsal size |
-| Plan | **Free** (decided 2026-09-24). |
-| Suspend | Scale to zero after about 5 idle minutes, the free plan's behavior. The `*/15` cron queries PostgreSQL on every tick, so the compute is awake about a third of the time and a request more than 5 minutes after a tick pays about 1 s. That is accepted for one reader. |
-| History retention | 6 hours on the free plan. The post-import `pg_dump` (step 3) is the restore point for the cutover; keep it as an archive. Otherwise restores rely on dumps you take yourself. |
+| Compute | Launch autoscales 0.25 to 8 CU. Cutover ran at 0.25 CU, the rehearsal size. |
+| Plan | **Launch** since 2026-10-06. Free from 2026-09-24 (the cutover plan) until then. |
+| Suspend | Scale to zero after about 5 idle minutes. Production's `*/15` cron wakes the compute on every tick for about 5 min 23 s. Measured 2026-11-28 to 2026-12-12: median cold start 0.49 s, slowest 3.8 s. Staging runs one check a day (see [staging schedule](operations.md#staging-schedule)). |
+| History retention | 6 hours, unchanged on Launch (Launch allows up to 7 days). The post-import `pg_dump` (step 3) is the restore point for the cutover; keep it as an archive. Otherwise restores rely on dumps you take yourself. |
 | Hyperdrive | `reading-lite-production` (`4aebdf8836c746f29703a04cf575b34a`, created 2026-09-24), caching disabled, against the **direct** endpoint (never `-pooler`), default origin connection limit (60). Bound in `[env.production]`. |
 | Connection strings | Use `sslmode=verify-full`; node-postgres warns that `require` will change meaning. |
 

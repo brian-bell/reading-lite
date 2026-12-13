@@ -63,8 +63,9 @@ Then `--tenant "$TENANT"`.
 
 `DELETE /api/account` marks the account deleting and revokes its credentials.
 The founder and staging fixtures follow the same path as every other tenant.
-The request does not enqueue a wipe. Every 15 minutes, cron starts eligible
-`ACCOUNT_WIPE_JOBS` work after the seven-day `deleting_at` grace period.
+The request does not enqueue a wipe. Production's `*/15` cron starts eligible
+`ACCOUNT_WIPE_JOBS` work after the seven-day `deleting_at` grace period;
+staging checks once a day ([staging schedule](#staging-schedule)).
 `{ force: true }` skips grace for a new wipe. Cron resumes unfinished or reopened
 wipes during grace and preserves the record's force flag.
 
@@ -369,7 +370,7 @@ plane are PostgreSQL; captured content is R2; nothing else stores data.
 
 | Resource | Production | Staging | Notes |
 |---|---|---|---|
-| Neon project `reading-lite` (`little-cake-62522212`, aws-us-east-1) | branch `main` | branch `rehearsal` | Branch `dev` is kept for `ops db migrate` trials and is never a deploy target. Temporary branches (the 2026-09-24 `reconcile` import) are deleted once their check is recorded. Neon's free plan keeps 6 hours of history, so restores rely on `pg_dump` archives you take. |
+| Neon project `reading-lite` (`little-cake-62522212`, aws-us-east-1) | branch `main` | branch `rehearsal` | Branch `dev` is kept for `ops db migrate` trials and is never a deploy target. Temporary branches (the 2026-09-24 `reconcile` import) are deleted once their check is recorded. Neon's Launch plan (since 2026-10-06) keeps 6 hours of history, so restores rely on `pg_dump` archives you take. |
 | Hyperdrive, caching disabled | `reading-lite-production` (`4aebdf88…`) → `main` | `reading-lite-staging` (`42417083…`) → `rehearsal` | The ids are in `wrangler.toml`; `ops deploy worker` refuses a placeholder id. Migrations never go through Hyperdrive: they use the DIRECT strings in [step 0](#step-0-the-connection-strings). |
 | R2 bucket | `reading-lite` | `reading-lite-staging` | Tenant content under `u/{tenantId}/`, plus `index/refresh-cursor.json`. The pre-tenant global `readings/` and `index/` objects are retained until a separate signed-off deletion (#285). |
 | Queues | `reading-lite`, `-digest`, `-refresh`, `-export`, `-wipe`, each with a `-dlq` | the same names under `reading-lite-staging` | See `wrangler.toml`. |
@@ -1329,6 +1330,41 @@ three `refresh-*` passes, `ingest`, `recover --batch` and `--monitor`,
 pre-tenant empty key root and a resolvable `global` would report an empty
 corpus rather than a wrong question.
 
+### Staging schedule
+
+Staging's `[env.staging.triggers]` runs one check a day at 09:00 UTC
+(`0 9 * * *`), plus the weekly relationship refresh (`7 3 * * SUN`). Production
+keeps `*/15 * * * *`, so its digests, deletions and exports keep their timing. A
+15-minute check on staging wakes its database about 96 times a day for work
+that is almost always empty.
+
+Digests, account deletions and export expiry on staging therefore run once a
+day unless a rehearsal turns the 15-minute schedule on. Do that with the
+Workers schedules API, which replaces the whole list, so both crons go in each
+time. Use the same `$TOK` and `$ACCT` as the [cutover reopen step](postgres-cutover.md#6-reopen).
+
+```sh
+# Turn the 15-minute check on for the rehearsal:
+curl -s -X PUT -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" \
+  -d '[{"cron":"*/15 * * * *"},{"cron":"7 3 * * SUN"}]' \
+  https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts/reading-lite-staging/schedules
+
+# Read the live schedule (expect the list above while the rehearsal runs):
+curl -s -H "Authorization: Bearer $TOK" \
+  https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts/reading-lite-staging/schedules
+
+# Turn it back off when the rehearsal ends, restoring the wrangler.toml list:
+curl -s -X PUT -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" \
+  -d '[{"cron":"0 9 * * *"},{"cron":"7 3 * * SUN"}]' \
+  https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts/reading-lite-staging/schedules
+```
+
+Wait up to 15 minutes after turning it on for the first tick. Do not leave it
+on: a staging deploy applies `wrangler.toml` again, so the daily list returns
+with that deploy. Turn it off in the same sitting as the rehearsal, and read the
+live schedule afterward to confirm it. A rehearsal that depends on a tick
+inside a few minutes should say so in its notes.
+
 ### Rehearsing account deletion on staging
 
 S5 proof step (run only in the separately approved live drill): capture
@@ -1390,8 +1426,8 @@ the #349 rehearsal deploy (2026-09-24); a drill from before then exercised the
 D1-era Worker and proves nothing about the PostgreSQL one.
 
 **Preflight, before any deploy that could start wipes.** Any account left in
-`status='deleting'` by earlier testing becomes a real wipe on the next `*/15`
-tick once its 7-day grace has elapsed. Look first:
+`status='deleting'` by earlier testing becomes a real wipe on the next scheduled
+tick once its 7-day grace has elapsed (staging's daily tick, or `*/15` while a rehearsal has it on; see [staging schedule](#staging-schedule)). Look first:
 
 ```sh
 psql "$STAGING_DB" -c "SELECT u.id, u.email_canonical, u.status, u.deleting_at FROM users u
@@ -1520,7 +1556,8 @@ psql "$STAGING_DB" -c "INSERT INTO users (id, email_canonical, email_display, st
 # 2. Confirm the seeded readings:
 psql "$STAGING_DB" -c "SELECT count(*) FROM readings WHERE tenant_id='$DRILL'"
 
-# 3. Fence the account so the ordinary */15 cron starts the wipe.
+# 3. Fence the account, with the */15 rehearsal schedule on (see
+#    [staging schedule](#staging-schedule)), so the cron starts the wipe.
 #    Direct-insert path only: that tenant has no sessions or tokens, so the
 #    users-row UPDATE is the whole fence.
 psql "$STAGING_DB" -c "UPDATE users SET status='deleting',
@@ -1548,7 +1585,7 @@ psql "$STAGING_DB" -c "UPDATE users SET deleting_at=now() - interval '8 days', u
 row is missing or not in the expected status, and everything downstream will
 look like a clean, successful wipe of nothing.
 
-Backdating `deleting_at` past the 7-day grace is what lets the ordinary `*/15`
+Backdating `deleting_at` past the 7-day grace is what lets the scheduled
 cron fan-out start the wipe, so the drill exercises the real entry point
 instead of a hand-injected queue message. Then watch it finish:
 
@@ -1590,8 +1627,8 @@ Expect `live_sessions = 0`, `live_tokens = 0`, `readings = 0` and a non-NULL
 is not evidence either way.
 
 **Control-plane teardown is automatic (S4).** Once the wipe has completed and
-the prefix is empty, the next `*/15` cron tick runs
-`src/control-plane/account-teardown.ts`: audit row first, Durable Object guards
+the prefix is empty, the next cron tick (on the
+rehearsal `*/15` schedule) runs `src/control-plane/account-teardown.ts`: audit row first, Durable Object guards
 fail-closed, address-history lookup, R2 prefix recheck immediately before the
 transaction, then one ordered delete ending at `users` (see
 [teardown](#control-plane-teardown-and-email-reuse)). Do **not** manually
@@ -2914,7 +2951,7 @@ them; that is safe only while the consumer keeps `max_concurrency = 1`.
 `continuations` counts the self-sends; past `ARCHIVE_EXPORT_MAX_CONTINUATIONS`
 (65,531, one per reading a ZIP32 archive can hold plus the hand-off to
 finalize) the delivery throws, the message dead-letters, and the export fails.
-The `*/15` cron re-enqueues a queued or building export whose `updated_at` is
+The cron re-enqueues a queued or building export whose `updated_at` is
 older than 30 minutes (a lost continuation or message). The DLQ marks a queued
 or building export failed and then deletes that prefix; a database or R2 error
 retries the dead letter instead of acknowledging it. A ready export keeps its
@@ -2978,9 +3015,11 @@ Two paths end a stuck export on their own, so check first whether one of them
 will:
 
 - **A lost message** (a dropped continuation, or a crash between the cursor
-  commit and the self-send) leaves the row idle. The first `*/15` tick after
-  `updated_at` is 30 minutes old renews the row and sends the envelope again,
-  so the build resumes from its cursor within about 45 minutes.
+  commit and the self-send) leaves the row idle. The first cron tick after
+  `updated_at` is 30 minutes old renews the row and sends the envelope again.
+  On production that is the next `*/15` tick, about 45 minutes at most. On
+  staging it is the next daily tick, or a `*/15` tick while a rehearsal has the
+  schedule on.
 - **A delivery that keeps failing** throws, retries (`max_retries = 3`), and
   dead-letters. The DLQ marks the row `failed` with `{"code":"dead_letter"}`
   and deletes the prefix. The slot frees at once, and a failed export does not
@@ -3006,7 +3045,7 @@ command's delete. A cancelled export does not count toward the daily limit, so
 the account can request another at once. On a row that is already cancelled or
 failed, `cancel` leaves the row alone and only sweeps the prefix. Rerun it
 after a delete that failed, or when `inspect` flags leftover parts. It refuses
-ready and expired exports: the `*/15` expiry owns their parts.
+ready and expired exports: the cron's expiry owns their parts.
 
 In Workers Logs, look for `archive_export_lease_held` (a duplicate delivery
 lost the lease, which is harmless), `archive_export_resume_failed`, and the
@@ -3043,7 +3082,7 @@ without changing readings.
 
 With the gate set to `1`, the separate `7 3 * * SUN` cron (Sunday 03:07 UTC)
 starts or resumes a full scan for the active account matching `FOUNDER_EMAIL`.
-`TENANT_DATA_PLANE=1` is required. The existing */15 digest/wipe cron is separate.
+`TENANT_DATA_PLANE=1` is required. The existing digest/wipe cron (`*/15` on production, daily on staging) is separate.
 Each queue shard reads at most 25 readings and runs the pgvector similarity
 query from each one's stored embedding; no embedding calls are made. Missing, non-ready, and purged readings are skipped.
 A ready target whose `active_attempt` is still running inside `PENDING_TTL_SECONDS`

@@ -598,8 +598,10 @@ for isolation and can retire.
 - Relationship rows are unique per source, kind and target. Today's schema
   does not promise that, so the mapper keeps the first occurrence and reports
   the rest; #348 checks the real corpus before relying on it.
-- The project is on Neon's free plan with scale-to-zero, so the first query
-  after idle pays a cold start. #349 measures it; #350 decides whether
+- The project was on Neon's free plan with scale-to-zero when this was written
+  (2026-09-19). It moved to Launch on 2026-10-06; scale-to-zero stays, and it
+  now autoscales 0.25 to 8 CU ([database configuration](../postgres-cutover.md#database-configuration)).
+  The first query after idle pays a cold start. #349 measures it; #350 decides whether
   production needs a paid plan.
 - The HTTP tests used one fixed founder id across parallel files against one
   shared database. 1b chose **per-file tenant ids**: `test/helpers/file-tenants.ts`

@@ -182,8 +182,8 @@ stored.
   deleting tenant's copy goes with the wipe. Wipe of the tenant's reading rows
   (embeddings with them) and inbox items, and then its R2 prefix, is a
   deferred shared-queue job
-  plus the */15
-  cron sweep, honoring a 7-day `deleting_at` grace unless the job payload sets
+  plus the cron
+  sweep (`*/15` on production), honoring a 7-day `deleting_at` grace unless the job payload sets
   `force` (grace gates *new* wipes; cron resumes in-progress/leftover and
   preserves `force` from the wipe record).
 - **Wipe progress** — the `wipe_progress` row that is a wipe's whole durable
