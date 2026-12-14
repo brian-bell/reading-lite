@@ -411,7 +411,9 @@ With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
 paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
 Embeddings always run on Workers AI, paid by the operator; no reader key is
-used for them.
+used for them. Local `wrangler dev` reaches Workers AI through the base `[ai]`
+binding, so embedding and meaning search need `wrangler login` and are metered
+on that Cloudflare account; tests need neither.
 Summaries and both judges use the key of
 the reader's summarization provider: the OpenAI key by default, or the
 Anthropic or Gemini key when the reader chose that provider on

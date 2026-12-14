@@ -19,6 +19,9 @@ FOUNDER_EMAIL=founder@localhost
 # also export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE with the
 # same value so the Worker follows. See docs/operations.md#local-postgres.
 # READING_LITE_DATABASE_URL=
+# The default summarizer's key. Embeddings and meaning search use Workers AI via
+# the [ai] binding, not this key: `wrangler dev` runs them remotely, so they
+# need `wrangler login` and are metered on that Cloudflare account.
 OPENAI_API_KEY=sk-...
 # Required only when importing x.com/twitter.com status URLs.
 X_API_BEARER_TOKEN=
