@@ -243,8 +243,9 @@ tools, OAuth integrations, and an Obsidian plugin. Existing MCP and local recove
 workflows remain supported. Add deferred work only when use shows a need and
 Brian agrees to expand the scope.
 
-Launch providers are decided: a required OpenAI key (embeddings and, by default,
-summaries) and an optional Anthropic key the reader can select for summaries,
+Launch providers are decided: a required OpenAI key (by default, summaries),
+an optional Anthropic key the reader can select for summaries, embeddings on
+the operator's Workers AI account ([ADR 0006](../decisions/0006-workers-ai-embeddings.md)),
 each with one fixed model and a shared effort setting
 ([ADR 0004](../decisions/0004-tenant-provider-credentials.md), amended
 2026-10-03).

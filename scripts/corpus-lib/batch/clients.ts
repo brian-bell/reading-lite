@@ -463,7 +463,7 @@ function attributeTokens(inputs: string[], total: number): number[] {
 
 /** The shared embedder over many documents, one provider call per chunk. */
 export function makeBatchEmbedClient(deps: EmbeddingsDeps): BatchEmbedClient {
-  const chunkSize = INPUTS_PER_CALL[deps.model.provider];
+  const chunkSize = INPUTS_PER_CALL;
   return {
     model: deps.model,
     async embedMany(inputs) {

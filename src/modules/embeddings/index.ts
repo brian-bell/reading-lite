@@ -4,30 +4,14 @@
 
 import { z } from "zod";
 import type { AiRunner } from "../ai-runner";
-import {
-  fetchWithRetry,
-  isDispatchVerdict,
-  jitteredBackoff,
-  RateLimitedError,
-  type RetryDeps,
-} from "../http-retry";
-import { providerErrorText } from "../provider-error-text";
+import { isDispatchVerdict, jitteredBackoff, RateLimitedError, type RetryDeps } from "../http-retry";
 import type { EmbeddingModel } from "./models";
 
-const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
-// Qwen3 embedding takes at most 32 texts a call; OpenAI's chunk keeps a batch
-// of full-size readings under its per-request token limit.
-export const INPUTS_PER_CALL = { workers_ai: 32, openai: 96 } as const;
+// Qwen3 embedding takes at most 32 texts a call.
+export const INPUTS_PER_CALL = 32;
 // Qwen3 embeds a query with an instruction naming the retrieval task, and
 // documents without one. This is the model's own default instruction.
 const QUERY_INSTRUCTION = "Given a web search query, retrieve relevant passages that answer the query";
-
-export class OpenAIError extends Error {
-  constructor(public readonly status: number, message: string) {
-    super(message);
-    this.name = "OpenAIError";
-  }
-}
 
 export class WorkersAiError extends Error {
   constructor(message: string) {
@@ -45,11 +29,7 @@ export class BadEmbeddingResponseError extends Error {
 
 export interface EmbeddingsDeps {
   model: EmbeddingModel;
-  /** Carries OpenAI requests; unused by a Workers AI model. */
-  fetch: typeof fetch;
-  /** Carries Workers AI calls; unused by an OpenAI model. */
   ai: AiRunner;
-  apiKey?: string;
   retry?: RetryDeps;
 }
 
@@ -73,54 +53,12 @@ export async function embed(
   }
   const embeddings: number[][] = [];
   let tokens: number | null = 0;
-  const size = INPUTS_PER_CALL[deps.model.provider];
-  for (let at = 0; at < inputs.length; at += size) {
-    const chunk = inputs.slice(at, at + size);
-    const result = deps.model.provider === "openai"
-      ? await embedWithOpenAI(chunk, deps)
-      : await embedWithWorkersAi(chunk, kind, deps);
+  for (let at = 0; at < inputs.length; at += INPUTS_PER_CALL) {
+    const result = await embedWithWorkersAi(inputs.slice(at, at + INPUTS_PER_CALL), kind, deps);
     embeddings.push(...result.embeddings);
     tokens = tokens === null || result.tokens === null ? null : tokens + result.tokens;
   }
   return { embeddings, tokens };
-}
-
-async function embedWithOpenAI(inputs: string[], deps: EmbeddingsDeps): Promise<EmbeddingResult> {
-  const init: RequestInit = {
-    method: "POST",
-    headers: {
-      ...(deps.apiKey ? { authorization: `Bearer ${deps.apiKey}` } : {}),
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ model: deps.model.id, input: inputs.length === 1 ? inputs[0] : inputs }),
-  };
-  const response = deps.retry
-    ? await fetchWithRetry(deps.fetch, OPENAI_EMBEDDINGS_URL, init, deps.retry)
-    : await deps.fetch(OPENAI_EMBEDDINGS_URL, init);
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new OpenAIError(
-      response.status,
-      providerErrorText(text, `OpenAI returned ${response.status}`),
-    );
-  }
-
-  const parsed = z.object({
-    data: z.array(z.object({ index: z.number().int().nonnegative().optional(), embedding: vectorSchema(deps.model) }))
-      .length(inputs.length),
-    usage: z.object({
-      prompt_tokens: z.number().int().nonnegative(),
-      total_tokens: z.number().int().nonnegative(),
-    }),
-  }).safeParse(await response.json());
-  if (!parsed.success) {
-    throw new BadEmbeddingResponseError(
-      `unexpected OpenAI embeddings response: ${parsed.error.message}`,
-    );
-  }
-  const ordered = [...parsed.data.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  return { embeddings: ordered.map((row) => row.embedding), tokens: parsed.data.usage.total_tokens };
 }
 
 // The binding has no HTTP status, so fetchWithRetry cannot serve it. The same

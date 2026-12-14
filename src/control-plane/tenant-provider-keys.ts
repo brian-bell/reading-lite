@@ -24,18 +24,17 @@ export function tenantProviderKeysEnabled(env: { TENANT_PROVIDER_KEYS?: string }
 }
 
 /**
- * The key a reader still has to connect before paid work, or null. OpenAI
- * embeddings need the OpenAI key whoever summarizes; with Workers AI
- * embeddings only the summarizing provider's key is needed.
+ * The key a reader still has to connect before paid work, or null. Embeddings
+ * run on Workers AI, so only the summarizing provider's key is needed.
  */
 export async function providerKeyNeeded(
-  env: { TENANT_PROVIDER_KEYS?: string; EMBEDDING_MODEL?: string },
+  env: { TENANT_PROVIDER_KEYS?: string },
   db: ControlPlaneDb,
   tenantId: string,
   providers?: readonly ProviderName[],
 ): Promise<ProviderName | null> {
   if (!tenantProviderKeysEnabled(env)) return null;
-  const needed = providers ?? await providersNeeded(env, db, tenantId);
+  const needed = providers ?? await providersNeeded(db, tenantId);
   for (const provider of needed) {
     const row = await readProviderCredential(db, tenantId, provider);
     if (row?.status !== "active") return provider;
@@ -43,14 +42,8 @@ export async function providerKeyNeeded(
   return null;
 }
 
-async function providersNeeded(
-  env: { EMBEDDING_MODEL?: string },
-  db: ControlPlaneDb,
-  tenantId: string,
-): Promise<ProviderName[]> {
-  const summarizing = (await readSummarizationSettings(db, tenantId))?.provider ?? PROVIDER_OPENAI;
-  if (summarizing === PROVIDER_OPENAI) return [PROVIDER_OPENAI];
-  return embeddingModelFor(env).provider === "openai" ? [PROVIDER_OPENAI, summarizing] : [summarizing];
+async function providersNeeded(db: ControlPlaneDb, tenantId: string): Promise<ProviderName[]> {
+  return [(await readSummarizationSettings(db, tenantId))?.provider ?? PROVIDER_OPENAI];
 }
 
 export class TenantProviderKeyError extends Error {

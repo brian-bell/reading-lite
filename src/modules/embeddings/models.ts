@@ -4,7 +4,7 @@
 //
 // Keep this module free of imports: app/vite.config.ts loads it at build time.
 
-export type EmbeddingProvider = "openai" | "workers_ai";
+export type EmbeddingProvider = "workers_ai";
 
 export interface EmbeddingModel {
   id: string;
@@ -22,30 +22,13 @@ export interface Embedding {
   vector: readonly number[];
 }
 
-export const OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
 export const WORKERS_AI_EMBEDDING_MODEL = "@cf/qwen/qwen3-embedding-0.6b";
 
-// The OpenAI floor was calibrated against the live corpus: 16 stored vectors
-// queried back by id, self excluded, gave median scores by neighbour rank of
-// 0.584, 0.538, 0.524, 0.515 and 0.510 (measured on the Vectorize index that
-// preceded pgvector). The flat 0.51-0.54 tail across ranks 2-5 is the
-// baseline similarity of same-domain prose, so a lower floor admits
-// everything. 0.55 cuts just above it, keeping 38% of neighbours and leaving
-// 5 of 16 readings able to come back novel; 0.60 left 9 of 16 with nothing.
-// The band edges are each one 0.05 step above the last, the granularity that
-// calibration measured at.
-//
-// Qwen3's values are those three carried over by percentile. Over the top-5
-// neighbour scores of 815 summaries, OpenAI's 0.55, 0.60 and 0.65 sit at the
-// 38.8th, 58.7th and 78.9th percentiles, and these are Qwen3's scores there.
+// Qwen3's floor and band edges are the percentiles of the first calibration
+// carried over: over the top-5 neighbour scores of 815 summaries, the old
+// model's 0.55, 0.60 and 0.65 sat at the 38.8th, 58.7th and 78.9th percentiles,
+// and these are Qwen3's scores at those percentiles. ADR 0006 has the method.
 const MODELS: readonly EmbeddingModel[] = [
-  {
-    id: OPENAI_EMBEDDING_MODEL,
-    provider: "openai",
-    dimensions: 1536,
-    floor: 0.55,
-    bandEdges: { near: 0.6, close: 0.65 },
-  },
   {
     id: WORKERS_AI_EMBEDDING_MODEL,
     provider: "workers_ai",

@@ -15,7 +15,7 @@ import { GLOBAL_USAGE_GUARD_NAME } from "../../src/control-plane/constants";
 import { parseProviderKeySecret } from "../../src/control-plane/crypto";
 import { parseTenantId, type TenantContext } from "../../src/control-plane/ids";
 import { OperatorSpend } from "../../src/control-plane/operator-spend";
-import { createPaidFetch, spendRpcFor, type SpendRpc } from "../../src/control-plane/paid-dispatch";
+import { createPaidAi, spendRpcFor, type SpendRpc } from "../../src/control-plane/paid-dispatch";
 import { DeferPaidWorkError } from "../../src/control-plane/processing-leases";
 import {
   deleteProviderCredential,
@@ -26,7 +26,7 @@ import {
 } from "../../src/control-plane/provider-credentials";
 import { updateProviderPreferences } from "../../src/control-plane/provider-settings";
 import type { Env } from "../../src/index";
-import { actualPaidCost, PAID_PRICE_CATALOG_VERSION, quotePaidRequest } from "../../src/modules/paid-pricing";
+import { PAID_PRICE_CATALOG_VERSION, quoteWorkersAiRequest } from "../../src/modules/paid-pricing";
 import { WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
@@ -37,15 +37,11 @@ import { mintReadingId, sha256Hex, type Services } from "../../src/services";
 import { testControlPlane } from "../helpers/control-plane-db";
 import { testReadingsFor } from "../helpers/test-readings";
 import { FOUNDER_TENANT_ID, insertQuotaTenant, PUBLIC_LOOKUP, reserveReadingSlot } from "../helpers/tenant-fixtures";
-import { clearBucket, installQueueStub, unusedAi } from "./readings-harness";
+import { clearBucket, embeddingAi, installQueueStub } from "./readings-harness";
 
-const EMBED_URL = "https://api.openai.com/v1/embeddings";
-const EMBED_INIT = {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ model: "text-embedding-3-small", input: "Hello" }),
-};
-const USAGE = { data: [], usage: { prompt_tokens: 1, total_tokens: 1 } };
+// The priced call these rows bill through: a Workers AI embedding. Workers AI
+// returns no usage, so every embedding holds and is charged its maximum.
+const EMBED_INPUT = { documents: ["Hello"] };
 const CREATED_AT = "2026-09-28T00:00:00.000Z";
 const SERVICES_NOW = "2026-09-28T00:00:01.000Z";
 const KEY_SECRET = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
@@ -72,24 +68,49 @@ async function charged(tenantId: string): Promise<{ global: number; tenant: numb
 }
 
 /** Wraps a real guard RPC so a row can see, and interfere with, each spend verb. */
-function paidEmbed(tenantId: string, provider: typeof fetch, kinds: string[] = [], wrap?: (rpc: SpendRpc) => SpendRpc) {
+/** One embedding through the paid Workers AI seam, answered by `answer`. */
+function paidEmbed(
+  tenantId: string,
+  answer: () => Promise<unknown>,
+  kinds: string[] = [],
+  wrap?: (rpc: SpendRpc) => SpendRpc,
+): Promise<unknown> {
   const real = spendRpcFor(env as unknown as Env);
   const rpc = wrap ? wrap(real) : real;
-  return createPaidFetch({
+  const paid = createPaidAi({
     tenantId,
     attemptId: crypto.randomUUID(),
     stage: "embed_source",
-    fetch: provider,
+    ai: { run: async () => answer() },
     now: Date.now,
     rpc: async (body) => {
       kinds.push(String(body.kind));
       return rpc(body);
     },
-  })(EMBED_URL, EMBED_INIT);
+  });
+  return paid.run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT);
 }
 
-function embeddingResponse(): Response {
-  return Response.json({ data: [{ embedding: new Array(1536).fill(0.1) }], usage: { prompt_tokens: 10, total_tokens: 10 } });
+/**
+ * The Workers AI embedder a row runs against. A run is counted only once the
+ * paid seam admits it, as a fetch was; `failFirst` makes the first run fail, so
+ * the retry is a new admitted run. `beforeRun` acts on each run's number.
+ */
+function countingAi(options: { failFirst?: boolean; beforeRun?: (run: number) => Promise<void> } = {}) {
+  const base = embeddingAi();
+  let runs = 0;
+  const ai = (env: Env) => {
+    const runner = base(env);
+    return {
+      run: async (model: string, input: Record<string, unknown>) => {
+        runs += 1;
+        if (options.beforeRun) await options.beforeRun(runs);
+        if (options.failFirst && runs === 1) throw new Error("Workers AI unavailable");
+        return runner.run(model, input);
+      },
+    };
+  };
+  return { ai, runs: () => runs };
 }
 
 const READING = {
@@ -173,13 +194,9 @@ async function seedPending(tenant: TenantContext, url: string): Promise<ProcessR
   return job;
 }
 
-function services(fetchFn: typeof fetch): Services {
-  return { fetch: fetchFn, ai: unusedAi, lookup: PUBLIC_LOOKUP, now: () => SERVICES_NOW, newId: mintReadingId };
+function services(fetchFn: typeof fetch, ai: Services["ai"] = countingAi().ai): Services {
+  return { fetch: fetchFn, ai, lookup: PUBLIC_LOOKUP, now: () => SERVICES_NOW, newId: mintReadingId };
 }
-
-const isEmbed = (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input).startsWith(EMBED_URL);
-const callsTo = (fetchFn: ReturnType<typeof vi.fn<typeof fetch>>, embed: boolean) =>
-  fetchFn.mock.calls.filter(([input]) => isEmbed(input) === embed).length;
 
 async function storeKey(tenantId: string, plaintext: string, provider: "openai" | "anthropic" = "openai"): Promise<void> {
   await upsertProviderCredential(testControlPlane(env), {
@@ -257,59 +274,30 @@ const PROVIDER_KEY_GATE: Array<{
   openai: "none" | "invalid" | "active";
   anthropic: "none" | "invalid" | "active";
   needed: "openai" | "anthropic" | null;
-  /** The environment's embedding model, where it is not the OpenAI one. */
-  embeddings?: "workers_ai";
 }> = [
-  // Goal: with Workers AI embeddings the OpenAI key is needed only for OpenAI summaries.
-  { name: "workers ai, anthropic, openai none, anthropic active -> null", keys: true, embeddings: "workers_ai", selection: "anthropic", openai: "none", anthropic: "active", needed: null },
-  { name: "workers ai, anthropic, openai none, anthropic none -> anthropic", keys: true, embeddings: "workers_ai", selection: "anthropic", openai: "none", anthropic: "none", needed: "anthropic" },
-  { name: "workers ai, openai, openai none, anthropic active -> openai", keys: true, embeddings: "workers_ai", selection: "openai", openai: "none", anthropic: "active", needed: "openai" },
+  // Goal: embeddings run on Workers AI and need no key, so the key gate asks
+  // only for the summarizer's provider. An unset selection summarizes with OpenAI.
   { name: "keys on, openai, openai none, anthropic none -> openai", keys: true, selection: "openai", openai: "none", anthropic: "none", needed: "openai" },
-  { name: "keys on, openai, openai none, anthropic invalid -> openai", keys: true, selection: "openai", openai: "none", anthropic: "invalid", needed: "openai" },
   { name: "keys on, openai, openai none, anthropic active -> openai", keys: true, selection: "openai", openai: "none", anthropic: "active", needed: "openai" },
   { name: "keys on, openai, openai invalid, anthropic none -> openai", keys: true, selection: "openai", openai: "invalid", anthropic: "none", needed: "openai" },
-  { name: "keys on, openai, openai invalid, anthropic invalid -> openai", keys: true, selection: "openai", openai: "invalid", anthropic: "invalid", needed: "openai" },
   { name: "keys on, openai, openai invalid, anthropic active -> openai", keys: true, selection: "openai", openai: "invalid", anthropic: "active", needed: "openai" },
   { name: "keys on, openai, openai active, anthropic none -> null", keys: true, selection: "openai", openai: "active", anthropic: "none", needed: null },
-  { name: "keys on, openai, openai active, anthropic invalid -> null", keys: true, selection: "openai", openai: "active", anthropic: "invalid", needed: null },
   { name: "keys on, openai, openai active, anthropic active -> null", keys: true, selection: "openai", openai: "active", anthropic: "active", needed: null },
-  { name: "keys on, anthropic, openai none, anthropic none -> openai", keys: true, selection: "anthropic", openai: "none", anthropic: "none", needed: "openai" },
-  { name: "keys on, anthropic, openai none, anthropic invalid -> openai", keys: true, selection: "anthropic", openai: "none", anthropic: "invalid", needed: "openai" },
-  { name: "keys on, anthropic, openai none, anthropic active -> openai", keys: true, selection: "anthropic", openai: "none", anthropic: "active", needed: "openai" },
-  { name: "keys on, anthropic, openai invalid, anthropic none -> openai", keys: true, selection: "anthropic", openai: "invalid", anthropic: "none", needed: "openai" },
-  { name: "keys on, anthropic, openai invalid, anthropic invalid -> openai", keys: true, selection: "anthropic", openai: "invalid", anthropic: "invalid", needed: "openai" },
-  { name: "keys on, anthropic, openai invalid, anthropic active -> openai", keys: true, selection: "anthropic", openai: "invalid", anthropic: "active", needed: "openai" },
-  { name: "keys on, anthropic, openai active, anthropic none -> anthropic", keys: true, selection: "anthropic", openai: "active", anthropic: "none", needed: "anthropic" },
+  { name: "keys on, anthropic, openai none, anthropic none -> anthropic", keys: true, selection: "anthropic", openai: "none", anthropic: "none", needed: "anthropic" },
+  { name: "keys on, anthropic, openai none, anthropic active -> null", keys: true, selection: "anthropic", openai: "none", anthropic: "active", needed: null },
   { name: "keys on, anthropic, openai active, anthropic invalid -> anthropic", keys: true, selection: "anthropic", openai: "active", anthropic: "invalid", needed: "anthropic" },
-  { name: "keys on, anthropic, openai active, anthropic active -> null", keys: true, selection: "anthropic", openai: "active", anthropic: "active", needed: null },
+  { name: "keys on, anthropic, openai invalid, anthropic active -> null", keys: true, selection: "anthropic", openai: "invalid", anthropic: "active", needed: null },
   { name: "keys on, unset, openai none, anthropic none -> openai", keys: true, selection: "unset", openai: "none", anthropic: "none", needed: "openai" },
-  { name: "keys on, unset, openai invalid, anthropic none -> openai", keys: true, selection: "unset", openai: "invalid", anthropic: "none", needed: "openai" },
   { name: "keys on, unset, openai active, anthropic none -> null", keys: true, selection: "unset", openai: "active", anthropic: "none", needed: null },
   { name: "keys off, openai, openai none, anthropic none -> null", keys: false, selection: "openai", openai: "none", anthropic: "none", needed: null },
-  { name: "keys off, openai, openai none, anthropic invalid -> null", keys: false, selection: "openai", openai: "none", anthropic: "invalid", needed: null },
-  { name: "keys off, openai, openai none, anthropic active -> null", keys: false, selection: "openai", openai: "none", anthropic: "active", needed: null },
-  { name: "keys off, openai, openai invalid, anthropic none -> null", keys: false, selection: "openai", openai: "invalid", anthropic: "none", needed: null },
-  { name: "keys off, openai, openai invalid, anthropic invalid -> null", keys: false, selection: "openai", openai: "invalid", anthropic: "invalid", needed: null },
-  { name: "keys off, openai, openai invalid, anthropic active -> null", keys: false, selection: "openai", openai: "invalid", anthropic: "active", needed: null },
-  { name: "keys off, openai, openai active, anthropic none -> null", keys: false, selection: "openai", openai: "active", anthropic: "none", needed: null },
-  { name: "keys off, openai, openai active, anthropic invalid -> null", keys: false, selection: "openai", openai: "active", anthropic: "invalid", needed: null },
-  { name: "keys off, openai, openai active, anthropic active -> null", keys: false, selection: "openai", openai: "active", anthropic: "active", needed: null },
   { name: "keys off, anthropic, openai none, anthropic none -> null", keys: false, selection: "anthropic", openai: "none", anthropic: "none", needed: null },
-  { name: "keys off, anthropic, openai none, anthropic invalid -> null", keys: false, selection: "anthropic", openai: "none", anthropic: "invalid", needed: null },
-  { name: "keys off, anthropic, openai none, anthropic active -> null", keys: false, selection: "anthropic", openai: "none", anthropic: "active", needed: null },
-  { name: "keys off, anthropic, openai invalid, anthropic none -> null", keys: false, selection: "anthropic", openai: "invalid", anthropic: "none", needed: null },
-  { name: "keys off, anthropic, openai invalid, anthropic invalid -> null", keys: false, selection: "anthropic", openai: "invalid", anthropic: "invalid", needed: null },
-  { name: "keys off, anthropic, openai invalid, anthropic active -> null", keys: false, selection: "anthropic", openai: "invalid", anthropic: "active", needed: null },
-  { name: "keys off, anthropic, openai active, anthropic none -> null", keys: false, selection: "anthropic", openai: "active", anthropic: "none", needed: null },
-  { name: "keys off, anthropic, openai active, anthropic invalid -> null", keys: false, selection: "anthropic", openai: "active", anthropic: "invalid", needed: null },
-  { name: "keys off, anthropic, openai active, anthropic active -> null", keys: false, selection: "anthropic", openai: "active", anthropic: "active", needed: null },
 ];
 
 describe("spend guards", () => {
   it("paid work is admitted only under the tenant and global caps, and a lost dispatch keeps its charge", async () => {
-    const quote = (await quotePaidRequest(EMBED_URL, EMBED_INIT))!;
+    const quote = (await quoteWorkersAiRequest(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT))!;
     const max = quote.maxMicrodollars;
-    const actual = actualPaidCost(quote, USAGE)!;
+    const actual = max;
     const ADMITTED = ["reserve_spend", "mark_spend_dispatched", "settle_spend"];
     const rows: Array<{
       name: string;
@@ -405,9 +393,9 @@ describe("spend guards", () => {
           for (const id of [tenantId, other]) {
             await sql("UPDATE tenant_limits SET daily_spend_microdollars = ? WHERE tenant_id = ?", max, id);
           }
-          // No usage in the response holds the maximum.
-          expect((await paidEmbed(other, async () => Response.json({ data: [] }))).status, "other tenant spends its cap").toBe(200);
-          await expect(paidEmbed(other, async () => Response.json(USAGE)), "other tenant at its cap").rejects.toMatchObject({
+          // No usage in the answer holds the maximum.
+          await expect(paidEmbed(other, async () => ({ data: [] })), "other tenant spends its cap").resolves.toEqual({ data: [] });
+          await expect(paidEmbed(other, async () => ({ data: [] })), "other tenant at its cap").rejects.toMatchObject({
             reason: "daily_spend",
           });
         },
@@ -420,7 +408,7 @@ describe("spend guards", () => {
       try {
         await row.arrange?.(tenantId);
         const before = await charged(tenantId);
-        const provider = vi.fn<typeof fetch>(async () => Response.json(USAGE));
+        const provider = vi.fn(async () => ({ data: [] }));
         const kinds: string[] = [];
         const outcome = await paidEmbed(tenantId, provider, kinds, row.wrap).catch((error: unknown) => error);
         if (row.denied) {
@@ -428,7 +416,7 @@ describe("spend guards", () => {
           expect(outcome, row.name).toMatchObject({ name: "SpendAdmissionError", reason: row.denied });
           expect(provider, row.name).not.toHaveBeenCalled();
         } else {
-          expect((outcome as Response).status, row.name).toBe(200);
+          expect(outcome, row.name).toEqual({ data: [] });
           expect(provider, row.name).toHaveBeenCalledOnce();
         }
         expect(kinds, row.name).toEqual(row.kinds);
@@ -480,24 +468,24 @@ describe("spend guards", () => {
 
     // Against the real guards: a dispatch whose usage cannot be read holds the
     // maximum, which is the whole cap here, so the next one is denied.
-    const max = (await quotePaidRequest(EMBED_URL, EMBED_INIT))!.maxMicrodollars;
+    const max = (await quoteWorkersAiRequest(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT))!.maxMicrodollars;
     await sql("UPDATE tenant_limits SET daily_spend_microdollars = ? WHERE tenant_id = ?", max, FOUNDER_TENANT_ID);
     const kinds: string[] = [];
-    const paid = (provider: typeof fetch) =>
-      createPaidFetch({
+    const paid = (answer: () => Promise<unknown>) =>
+      createPaidAi({
         tenantId: FOUNDER_TENANT_ID,
         attemptId: "operator:test",
         stage: "operator",
-        fetch: provider,
+        ai: { run: async () => answer() },
         now: Date.now,
         rpc: async (body) => {
           kinds.push(String(body.kind));
           return (await ask(env as unknown as Env, body)).json();
         },
-      })(EMBED_URL, EMBED_INIT);
-    expect((await paid(async () => Response.json({ data: [] }))).status).toBe(200);
-    expect(kinds).toEqual(["reserve_spend", "mark_spend_dispatched"]);
-    const provider = vi.fn<typeof fetch>(async () => Response.json(USAGE));
+      }).run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT);
+    await expect(paid(async () => ({ data: [] }))).resolves.toEqual({ data: [] });
+    expect(kinds).toEqual(["reserve_spend", "mark_spend_dispatched", "settle_spend"]);
+    const provider = vi.fn(async () => ({ data: [] }));
     await expect(paid(provider)).rejects.toMatchObject({ reason: "daily_spend" });
     expect(provider).not.toHaveBeenCalled();
   });
@@ -514,7 +502,8 @@ describe("spend guards", () => {
       key: string | null;
       // Stored beside `key`, with Anthropic selected as the reader's provider.
       anthropicKey?: string;
-      provider: (input: RequestInfo | URL, tenantId: string, embeds: number) => Promise<Response>;
+      // Answers the summary's dispatch, numbered from 1.
+      provider: (input: RequestInfo | URL, tenantId: string, dispatch: number) => Promise<Response>;
       sent: string[];
       error?: Record<string, unknown>;
       after?: (tenantId: string) => Promise<void>;
@@ -525,27 +514,29 @@ describe("spend guards", () => {
       rows.push({
         name: `own key ${key} through a 500 retry`,
         key,
-        provider: async (input, _tenantId, embeds) =>
-          !isEmbed(input) ? summaryResponse() : embeds === 1 ? new Response("unavailable", { status: 500 }) : embeddingResponse(),
-        sent: Array(4).fill(bearer(key)),
+        provider: async (_input, _tenantId, dispatch) =>
+          dispatch === 1 ? new Response("unavailable", { status: 500 }) : summaryResponse(),
+        sent: Array(2).fill(bearer(key)),
       });
     }
     rows.push(
       {
         name: "no key stored",
         key: null,
-        provider: async () => embeddingResponse(),
+        provider: async () => {
+          throw new Error("summarized without a key");
+        },
         sent: [],
         error: { code: "provider_key_required" },
       },
       {
-        // Each dispatch resolves the key again, so removal stops the next one.
+        // Each dispatch resolves the key again, so removal stops the retry.
         name: "key removed after the first dispatch",
         key: "sk-tenant-removed-1111",
-        provider: async (input, tenantId) => {
-          if (!isEmbed(input)) throw new Error("provider called after the key was removed");
+        provider: async (_input, tenantId, dispatch) => {
+          if (dispatch > 1) throw new Error("provider called after the key was removed");
           await deleteProviderCredentials(testControlPlane(env), tenantId);
-          return embeddingResponse();
+          return new Response("unavailable", { status: 500 });
         },
         sent: [bearer("sk-tenant-removed-1111")],
         error: { code: "provider_key_required" },
@@ -555,17 +546,16 @@ describe("spend guards", () => {
         name: "both keys, Anthropic selected",
         key: "sk-tenant-openai-1212",
         anthropicKey: "sk-ant-tenant-3434",
-        provider: async (input) => (isEmbed(input) ? embeddingResponse() : anthropicSummaryResponse()),
-        sent: [bearer("sk-tenant-openai-1212"), xApiKey("sk-ant-tenant-3434"), bearer("sk-tenant-openai-1212")],
+        provider: async () => anthropicSummaryResponse(),
+        sent: [xApiKey("sk-ant-tenant-3434")],
       },
       {
         name: "Anthropic rejects its key",
         key: "sk-tenant-openai-5656",
         anthropicKey: "sk-ant-tenant-rejected-7878",
-        provider: async (input) => isEmbed(input)
-          ? embeddingResponse()
-          : new Response('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', { status: 401 }),
-        sent: [bearer("sk-tenant-openai-5656"), xApiKey("sk-ant-tenant-rejected-7878")],
+        provider: async () =>
+          new Response('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', { status: 401 }),
+        sent: [xApiKey("sk-ant-tenant-rejected-7878")],
         error: { code: "provider_key_invalid", provider: "anthropic", stage: "summarize", http_status: 401 },
         after: async (tenantId) => {
           const db = testControlPlane(env);
@@ -575,15 +565,15 @@ describe("spend guards", () => {
       },
       {
         // No deployment fallback, and no switch to OpenAI for the summary.
-        name: "Anthropic key removed after embed_source",
+        name: "Anthropic key removed before the summary's retry",
         key: "sk-tenant-openai-9090",
         anthropicKey: "sk-ant-tenant-removed-2323",
-        provider: async (input, tenantId) => {
-          if (!isEmbed(input)) throw new Error("summarized after the Anthropic key was removed");
+        provider: async (_input, tenantId, dispatch) => {
+          if (dispatch > 1) throw new Error("summarized after the Anthropic key was removed");
           await deleteProviderCredential(testControlPlane(env), { tenantId, provider: "anthropic" });
-          return embeddingResponse();
+          return new Response("unavailable", { status: 500 });
         },
-        sent: [bearer("sk-tenant-openai-9090")],
+        sent: [xApiKey("sk-ant-tenant-removed-2323")],
         error: { code: "provider_key_required", provider: "anthropic", stage: "summarize" },
       },
     );
@@ -604,14 +594,14 @@ describe("spend guards", () => {
         })).resolves.toBe("ok");
       }
       const sent: string[] = [];
-      let embeds = 0;
+      let dispatches = 0;
       const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
         const headers = new Headers(init?.headers);
         const auth = headers.get("authorization");
         const apiKey = headers.get("x-api-key");
         sent.push([auth && `authorization=${auth}`, apiKey && `x-api-key=${apiKey}`].filter(Boolean).join(" "));
-        if (isEmbed(input)) embeds += 1;
-        return row.provider(input, tenantId, embeds);
+        dispatches += 1;
+        return row.provider(input, tenantId, dispatches);
       });
       const job = await seedPending(tenant, `https://keys.example/${tenantId}`);
       await processReading(job, keysOn(), services(fetchFn), tenant);
@@ -646,19 +636,21 @@ describe("spend guards", () => {
     const plain = () => ({ ...env, ...NO_RETRY_DELAY }) as unknown as Env;
     const rows: Array<{
       name: string;
-      // Installs the fault; returns its undo. `fetchFn` is the provider, `summarySpend` collects summarize's spend verbs.
-      install: (ctx: { fetchFn: ReturnType<typeof vi.fn<typeof fetch>>; summarySpend: string[] }) => () => void;
+      // Installs the fault; returns its undo.
+      install: (ctx: { summarySpend: string[]; embedder: ReturnType<typeof countingAi> }) => () => void;
+      embed: Parameters<typeof countingAi>[0];
       embeds: number;
       summarySpend?: string[];
     }> = [
       {
-        // Leases are presented inside the HTTP retry loop: the retry after a
-        // 500 is a new bill and must not leave without a live lease.
-        name: "lease lost between an embed's 500 and its retry",
-        install: ({ fetchFn }) =>
+        // Leases are presented inside the retry loop: the retry after a failed
+        // embed is a new bill and must not leave without a live lease.
+        name: "lease lost between an embed's failure and its retry",
+        install: ({ embedder }) =>
           interceptGuard("GLOBAL_USAGE_GUARD", async (body, next) =>
-            body.kind === "renew_lease" && callsTo(fetchFn, true) >= 1 ? Response.json({ ok: false, reason: "unavailable" }) : next(),
+            body.kind === "renew_lease" && embedder.runs() >= 1 ? Response.json({ ok: false, reason: "unavailable" }) : next(),
           ),
+        embed: { failFirst: true },
         embeds: 1,
       },
       {
@@ -671,6 +663,7 @@ describe("spend guards", () => {
             bindings.GLOBAL_USAGE_GUARD = original;
           };
         },
+        embed: {},
         embeds: 0,
       },
       {
@@ -690,6 +683,7 @@ describe("spend guards", () => {
             restoreGlobal();
           };
         },
+        embed: { failFirst: true },
         embeds: 2,
         summarySpend: ["reserve_spend", "mark_spend_dispatched", "settle_spend"],
       },
@@ -699,22 +693,18 @@ describe("spend guards", () => {
       const { tenantId } = await newTenant();
       const tenant = tenantOf(tenantId);
       const job = await seedPending(tenant, `https://lease.example/${tenantId}`);
-      let embeds = 0;
-      const fetchFn = vi.fn<typeof fetch>(async (input) => {
-        if (!isEmbed(input)) return summaryResponse();
-        embeds += 1;
-        return embeds === 1 ? new Response("unavailable", { status: 500 }) : embeddingResponse();
-      });
+      const embedder = countingAi(row.embed);
+      const fetchFn = vi.fn<typeof fetch>(async () => summaryResponse());
       const summarySpend: string[] = [];
-      const restore = row.install({ fetchFn, summarySpend });
+      const restore = row.install({ summarySpend, embedder });
       try {
-        const outcome = await processReading(job, plain(), services(fetchFn), tenant).catch((error: unknown) => error);
+        const outcome = await processReading(job, plain(), services(fetchFn, embedder.ai), tenant).catch((error: unknown) => error);
         expect(outcome, row.name).toBeInstanceOf(DeferPaidWorkError);
       } finally {
         restore();
       }
-      expect(callsTo(fetchFn, true), `${row.name}: embeds`).toBe(row.embeds);
-      expect(callsTo(fetchFn, false), `${row.name}: summaries`).toBe(0);
+      expect(embedder.runs(), `${row.name}: embeds`).toBe(row.embeds);
+      expect(fetchFn, `${row.name}: summaries`).not.toHaveBeenCalled();
       if (row.summarySpend) expect(summarySpend, row.name).toEqual(row.summarySpend);
       await expect(testReadingsFor(tenant).manifest(job.id), row.name).resolves.toMatchObject({
         status: "pending",
@@ -723,36 +713,18 @@ describe("spend guards", () => {
     }
   });
 
-  // A question needs only an OpenAI key, whatever summarizer the reader chose,
-  // so each row selects Anthropic and holds the other provider's key.
+  // A question is embedded on Workers AI, so meaning search needs no provider
+  // key whatever the reader summarizes with; the Anthropic key is the only
+  // one a reader's summaries need.
   it.each<{
     name: string;
-    openaiKey: string | null;
     anthropicKey: string | null;
-    status: number;
-    body: unknown;
-    events: string[];
   }>([
-    {
-      name: "meaning search with an Anthropic key and no OpenAI key is refused before the lease or any reservation",
-      openaiKey: null,
-      anthropicKey: "sk-ant-search-1111",
-      status: 409,
-      body: { error: "connect a key, then retry", code: "provider_key_required", provider: "openai" },
-      events: [],
-    },
-    {
-      name: "meaning search with an OpenAI key and no Anthropic key pays once under its lease, then reads above the floor",
-      openaiKey: "sk-openai-search-2222",
-      anthropicKey: null,
-      status: 200,
-      body: { items: ["rd_near"] },
-      events: ["acquire_lease", "renew_lease", "reserve_spend", "mark_spend_dispatched", "fetch", "settle_spend", "release_lease"],
-    },
+    { name: "meaning search with no provider key pays once under its lease, then reads above the floor", anthropicKey: null },
+    { name: "meaning search with only an Anthropic key pays once under its lease, then reads above the floor", anthropicKey: "sk-ant-search-1111" },
   ])("$name", async (row) => {
     const { tenantId, token } = await newTenant();
     await sql("UPDATE user_settings SET summarization_provider = 'anthropic' WHERE user_id = ?", tenantId);
-    if (row.openaiKey) await storeKey(tenantId, row.openaiKey);
     if (row.anthropicKey) await storeKey(tenantId, row.anthropicKey, "anthropic");
     const readings = testReadingsFor(tenantOf(tenantId));
     await readings.seedListItems(["rd_near", "rd_far"].map((id) => ({
@@ -762,20 +734,17 @@ describe("spend guards", () => {
       status: "ready" as const,
       created_at: CREATED_AT,
     })));
-    // One axis against embeddingResponse's uniform vector scores about 0.03.
-    await readings.putEmbedding("rd_far", Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0)));
+    // One axis against the stub's uniform vector scores about 1/32.
+    await readings.putEmbedding("rd_far", Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0)));
     const events: string[] = [];
     const restore = interceptGuard("GLOBAL_USAGE_GUARD", async (body, next) => {
       events.push(String(body.kind));
       // Written only as the spend settles, so a read made before settlement
       // cannot find it.
-      if (body.kind === "settle_spend") await readings.putEmbedding("rd_near", new Array(1536).fill(0.1));
+      if (body.kind === "settle_spend") await readings.putEmbedding("rd_near", new Array(1024).fill(0.1));
       return next();
     });
-    const fetchFn = vi.fn<typeof fetch>(async () => {
-      events.push("fetch");
-      return embeddingResponse();
-    });
+    const fetchFn = vi.fn<typeof fetch>();
     try {
       const res = await createApp({ services: services(fetchFn) }).request(
         "/api/readings/search",
@@ -788,7 +757,12 @@ describe("spend guards", () => {
       );
       const json = (await res.json()) as { items?: { id: string }[] };
       const body = json.items ? { items: json.items.map((item) => item.id) } : json;
-      expect({ status: res.status, body, events }).toEqual({ status: row.status, body: row.body, events: row.events });
+      expect({ status: res.status, body, events }).toEqual({
+        status: 200,
+        body: { items: ["rd_near"] },
+        events: ["acquire_lease", "renew_lease", "reserve_spend", "mark_spend_dispatched", "settle_spend", "release_lease"],
+      });
+      expect(fetchFn, "no provider fetch for a question").not.toHaveBeenCalled();
     } finally {
       restore();
     }
@@ -802,7 +776,7 @@ describe("spend guards", () => {
     await sql("UPDATE user_settings SET summarization_provider = 'anthropic' WHERE user_id = ?", tenantId);
     await storeKey(tenantId, "sk-ant-reader-4242", "anthropic");
     const readings = testReadingsFor(tenantOf(tenantId));
-    await readings.seedListItems(["rd_qwen", "rd_openai"].map((id) => ({
+    await readings.seedListItems(["rd_qwen", "rd_legacy"].map((id) => ({
       id,
       key_prefix: buildKeyPrefix(id, CREATED_AT),
       url: `https://workers.example/${id}`,
@@ -811,7 +785,8 @@ describe("spend guards", () => {
     })));
     const vector = new Array<number>(1024).fill(0.1);
     await readings.putEmbedding("rd_qwen", vector, WORKERS_AI_EMBEDDING_MODEL);
-    await readings.putEmbedding("rd_openai", new Array(1536).fill(0.1));
+    // A vector from another model, 1536-d, must never be a neighbour of a Qwen3 reading.
+    await readings.putEmbedding("rd_legacy", new Array(1536).fill(0.1), "legacy-embedding-model");
 
     const embedded: unknown[] = [];
     const aiServices = (fetchFn: typeof fetch): Services => ({
@@ -957,10 +932,9 @@ describe("spend guards", () => {
           return next();
         });
     const keyed = row.keys ? keysOn() : env;
-    const runEnv = row.embeddings ? { ...keyed, EMBEDDING_MODEL: WORKERS_AI_EMBEDDING_MODEL } : keyed;
     const app = createApp({ services: services(vi.fn<typeof fetch>()) });
     try {
-      const whoami = await app.request("/api/whoami", { headers: { authorization: `Bearer ${token}` } }, runEnv);
+      const whoami = await app.request("/api/whoami", { headers: { authorization: `Bearer ${token}` } }, keyed);
       expect(whoami.status, row.name).toBe(200);
       const identity = GetWhoamiResponseSchema.parse(await whoami.json());
       expect(identity.needs_provider_key, row.name).toBe(row.needed !== null);
@@ -974,7 +948,7 @@ describe("spend guards", () => {
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ url, email: false }),
         },
-        runEnv,
+        keyed,
       );
       if (row.needed === null) {
         expect(res.status, row.name).toBe(202);

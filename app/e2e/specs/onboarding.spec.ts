@@ -68,7 +68,7 @@ test("goes from the front door through the samples and a key to the first save",
   const provider = await serveProviderInBrowser(page);
   await serveInboxInBrowser(page, []);
   await page.goto("/library");
-  await expect(page.getByText("No readings yet. Connect your OpenAI key, then save your first reading.")).toBeVisible();
+  await expect(page.getByText("No readings yet. Connect an OpenAI, Anthropic, or Gemini key, then save your first reading.")).toBeVisible();
 
   await page.goto("/");
   const steps = page.getByRole("region", { name: "Three steps to your first reading" });

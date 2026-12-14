@@ -165,8 +165,8 @@ before the payer was recorded show none until retention discards them.
 The payer labels spend; it does not split budgets. Both payers charge the
 same tenant and global daily counters, and admission is the same for both.
 The provider does not split budgets either. A reader who summarizes with
-Anthropic or Gemini pays for summaries and judgements on that key and for
-embeddings on their OpenAI key (while the environment embeds with OpenAI). Every charge from both keys counts against the
+Anthropic or Gemini pays for summaries and judgements on that key. Embeddings
+run on Workers AI and are the operator's cost. Every charge counts against the
 one tenant cap below and appears in the one usage total. There is no
 per-provider cap.
 
@@ -192,10 +192,9 @@ with no figure.
 
 ## Embeddings
 
-The environment's `EMBEDDING_MODEL` decides who embeds
-([ADR 0006](decisions/0006-workers-ai-embeddings.md)). An OpenAI model is an
-HTTP request through `createPaidFetch`. A Workers AI model is a binding call
-through `createPaidAi`. Both go through the same `dispatchPaid` step: lease,
+Embeddings are a Workers AI binding call through `createPaidAi`
+([ADR 0006](decisions/0006-workers-ai-embeddings.md)); summaries and judges are
+HTTP requests through `createPaidFetch`. Both go through the same `dispatchPaid` step: lease,
 reserve, mark, run, settle. The Workers AI quote bounds input at one token per
 byte of the serialized input, at 2 catalog units per million (the list price is
 1.2). The model reports no usage, so every call settles at that maximum, about
@@ -214,12 +213,8 @@ stored vectors and pays nothing.
 The handler decides in this order, and reserves nothing until the first two
 steps pass:
 
-1. The key check, only with an OpenAI embedding model. With
-   `TENANT_PROVIDER_KEYS=1` the tenant needs an active OpenAI credential,
-   whatever summarizer the reader chose, because a search embeds and never
-   summarizes. Without one the answer is 409 `provider_key_required` with
-   `provider: openai`. With tenant keys off, the deployment key pays. A Workers
-   AI model needs no key and the operator pays.
+1. The key check. Meaning search needs no provider key: its embedding runs on
+   Workers AI, and the operator pays.
 2. The processing lease. The search acquires the tenant and global leases
    under the attempt id `search:<uuid>`, so it shares the concurrent-work limit
    with reading processing. Contention answers 429 `DeferPaidWorkError`. A
@@ -330,7 +325,7 @@ reaches none of these providers.
 | Path | Provider request | Operation | Billing tenant and authority |
 | --- | --- | --- | --- |
 | `corpus refresh-connections`, `corpus refresh-tensions` | Synchronous OpenAI Responses or Anthropic Messages judgements | Per attempt | `--billing-tenant`, default a real `--tenant`; authority from `--bucket` |
-| `corpus ingest`, `corpus recover --batch` | OpenAI Batch or Anthropic Message Batches summaries, plus synchronous OpenAI embeddings | One per provider batch; embeddings per attempt | As above; a resume pays with the tenant its sidecar recorded |
+| `corpus ingest`, `corpus recover --batch` | OpenAI Batch or Anthropic Message Batches summaries, plus synchronous Workers AI embeddings | One per provider batch; embeddings per attempt | As above; a resume pays with the tenant its sidecar recorded |
 | `eval summarizer`, compare-summary-effort script | Synchronous OpenAI or Anthropic summaries | Per attempt | `--billing-tenant` required; authority from `--env` |
 | `corpus recover` without `--batch`, `reading submit`, `import …`, `staging smoke`, `extract agent` | None from the operator: the hosted consumer calls the provider | Hosted, per attempt | The bearer token's tenant; `--billing-tenant` does not apply |
 

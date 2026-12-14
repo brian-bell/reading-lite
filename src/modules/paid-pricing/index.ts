@@ -16,7 +16,6 @@ import { anthropicMessagesControls } from "../summarizer/anthropic-models";
 // behind. Adding a model changes no rate and keeps the version.
 export const PAID_PRICE_CATALOG_VERSION = 2;
 
-const OPENAI_EMBEDDINGS_URL = "https://api.openai.com/v1/embeddings";
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -119,10 +118,6 @@ const GEMINI_INTERACTION_RATES: Record<string, GeminiRates> = {
   "gemini-4-hydrogen": { input: 150, cached: 8, output: 750 },
 };
 
-const OPENAI_EMBEDDING_RATES: Record<string, Rate> = {
-  "text-embedding-3-small": 2,
-};
-
 // Workers AI bills the operator's Cloudflare account. The list price is $0.012
 // per million input tokens (1.2 here), rounded up to keep money integral:
 // https://developers.cloudflare.com/workers-ai/platform/pricing/
@@ -170,9 +165,7 @@ export async function quotePaidRequest(
   if (!isSafeNonnegativeInteger(inputTokenCeiling)) return null;
 
   let quote: Omit<PaidQuote, "fingerprint"> | null = null;
-  if (url === OPENAI_EMBEDDINGS_URL) {
-    quote = quoteEmbedding(body, inputTokenCeiling);
-  } else if (url === OPENAI_RESPONSES_URL) {
+  if (url === OPENAI_RESPONSES_URL) {
     quote = quoteOpenAIResponse(body, inputTokenCeiling);
   } else if (url === ANTHROPIC_MESSAGES_URL) {
     quote = quoteAnthropicMessage(body, inputTokenCeiling);
@@ -225,7 +218,8 @@ export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
   let cost: number | null;
   switch (quote.kind) {
     case "embedding":
-      cost = actualEmbeddingCost(quote, json);
+      // Workers AI returns no usage, so an embedding keeps its reservation at the maximum.
+      cost = null;
       break;
     case "responses":
       cost = actualOpenAIResponseCost(quote, json);
@@ -238,16 +232,6 @@ export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
       break;
   }
   return cost !== null && cost <= quote.maxMicrodollars ? cost : null;
-}
-
-function quoteEmbedding(body: Record<string, unknown>, inputTokens: number): Omit<PaidQuote, "fingerprint"> | null {
-  const model = stringValue(body.model);
-  const rate = model ? OPENAI_EMBEDDING_RATES[model] : undefined;
-  if (!model || !rate || !hasExactKeys(body, ["model", "input"]) || !isEmbeddingInput(body.input)) return null;
-  const maxMicrodollars = microdollars([{ tokens: inputTokens, rate }]);
-  return maxMicrodollars === null
-    ? null
-    : { catalogVersion: PAID_PRICE_CATALOG_VERSION, provider: "openai", kind: "embedding", model, maxMicrodollars };
 }
 
 function quoteOpenAIResponse(body: Record<string, unknown>, inputTokens: number): Omit<PaidQuote, "fingerprint"> | null {
@@ -319,15 +303,6 @@ function actualGeminiInteractionCost(quote: PaidQuote, json: Record<string, unkn
     { tokens: cached, rate: rates.cached },
     { tokens: output + thought, rate: rates.output },
   ]);
-}
-
-function actualEmbeddingCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
-  if (quote.provider !== "openai" || !responseModelMatches(quote, json)) return null;
-  const rate = OPENAI_EMBEDDING_RATES[quote.model];
-  const usage = recordValue(json.usage);
-  const tokens = usage ? nonnegativeSafeInteger(usage.prompt_tokens) : null;
-  const total = usage ? nonnegativeSafeInteger(usage.total_tokens) : null;
-  return rate && tokens !== null && total === tokens ? microdollars([{ tokens, rate }]) : null;
 }
 
 function actualOpenAIResponseCost(quote: PaidQuote, json: Record<string, unknown>): number | null {

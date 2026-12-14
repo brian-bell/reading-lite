@@ -8,7 +8,6 @@ import {
   keyGateOf,
   keyInputError,
   keyStateOf,
-  providerIdOf,
   PROVIDERS,
   type KeyConnectOutcome,
   type KeyState,
@@ -22,7 +21,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PendingLabel } from "./PendingLabel";
 import { InlineNotice } from "./ReadingStates";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 export const KEY_CONNECTED_SENTENCE = "Your key is connected. You can save readings now.";
 
@@ -66,12 +64,11 @@ function writer(settings: ProviderSettings): string {
 }
 
 /**
- * With Workers AI embeddings, saving needs only a connected summarizing key, so
- * a reader without an OpenAI key can also choose an optional provider other
- * than `except` whose key is connected. The clause naming it, or nothing.
+ * Saving needs only a connected summarizing key, so a reader can also choose an
+ * optional provider other than `except` whose key is connected. The clause
+ * naming it, or nothing.
  */
 function orChoose(settings: ProviderSettings, except: ProviderId): string {
-  if (!WORKERS_AI_EMBEDDINGS) return "";
   const keys = { anthropic: settings.anthropic_credential, gemini: settings.gemini_credential } as const;
   const other = (["anthropic", "gemini"] as const).find((id) => id !== except && keys[id]?.status === "active");
   return other ? ` or choose ${PROVIDERS[other].name}` : "";
@@ -79,7 +76,7 @@ function orChoose(settings: ProviderSettings, except: ProviderId): string {
 
 /**
  * The cards for a provider that is optional beside OpenAI (Anthropic and
- * Gemini). With Workers AI embeddings, connecting the key alone chooses it.
+ * Gemini). Connecting the key alone chooses it.
  */
 function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string): KeyCopy {
   const { name, model } = PROVIDERS[provider];
@@ -88,14 +85,12 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
       {
         term: "Summaries",
         detail:
-          summarizes || (WORKERS_AI_EMBEDDINGS && settings.summarization_provider === "openai" && settings.credential?.status !== "active")
+          summarizes || (settings.summarization_provider === "openai" && settings.credential?.status !== "active")
             ? "Main ideas and comparisons"
             : `Not chosen; ${writer(settings)} writes them`,
       },
     ],
-    missing: WORKERS_AI_EMBEDDINGS
-      ? `Summarize with ${model} using your own ${name} key.`
-      : `Optional. Summarize with ${model} using your own ${name} key. Embeddings still use your OpenAI key.`,
+    missing: `Summarize with ${model} using your own ${name} key.`,
     modelAccess,
     invalid: (summarizes) =>
       summarizes
@@ -105,7 +100,7 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
       if (settings.summarization_provider !== provider) {
         return `Summaries already use ${writer(settings)}, so nothing else changes. Your readings and their summaries stay as they are.`;
       }
-      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+      return settings.credential?.status !== "active"
         ? `Summaries go back to OpenAI, so saving waits until you connect an OpenAI key${orChoose(settings, provider)}. Your readings and their summaries stay as they are.`
         : "New summaries go back to OpenAI, using your OpenAI key. Your readings and their summaries stay as they are.";
     },
@@ -115,7 +110,7 @@ function optionalKeyCopy(provider: "anthropic" | "gemini", modelAccess: string):
       if (settings.summarization_provider !== "openai") {
         return `Your ${name} key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`;
       }
-      return WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active"
+      return settings.credential?.status !== "active"
         ? `Your ${name} key was removed. Connect an OpenAI key${orChoose(settings, provider)} to keep saving. Your readings and their summaries stay as they are.`
         : `Your ${name} key was removed. Summaries use OpenAI. Your readings and their summaries stay as they are.`;
     },
@@ -129,23 +124,20 @@ const KEY_COPY: Record<ProviderId, KeyCopy> = {
         term: "Summaries",
         detail: summarizes ? "Main ideas and comparisons" : `${writer(settings)} writes them instead`,
       },
-      ...(WORKERS_AI_EMBEDDINGS ? [] : [{ term: "Embeddings", detail: "Find related readings" }]),
     ],
-    missing: WORKERS_AI_EMBEDDINGS
-      ? `Summarize with ${PROVIDERS.openai.model} using your own OpenAI key.`
-      : "Connect your OpenAI API key to prepare summaries, assess novelty, and find connections for the readings you save.",
+    missing: `Summarize with ${PROVIDERS.openai.model} using your own OpenAI key.`,
     modelAccess:
       "This key can't use the models Reading Lite needs. Allow them for the key's project in OpenAI, then try again.",
     invalid: (summarizes) =>
-      WORKERS_AI_EMBEDDINGS && !summarizes
+      !summarizes
         ? "Replace it to summarize with OpenAI again."
         : "Replace your key to resume summaries and connections.",
     removing: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.summarization_provider !== "openai"
+      settings.summarization_provider !== "openai"
         ? `Summaries already use ${writer(settings)}, so nothing else changes. Your readings and their summaries stay as they are.`
         : `New summaries, novelty checks, and connections stop until you connect an OpenAI key again${orChoose(settings, "openai")}. Your readings, their sources, and search stay as they are.`,
     removed: (settings) =>
-      WORKERS_AI_EMBEDDINGS && settings.summarization_provider !== "openai"
+      settings.summarization_provider !== "openai"
         ? `Your key was removed. Summaries use ${writer(settings)}. Your readings and their summaries stay as they are.`
         : `Your key was removed. Your readings, their sources, and search stay as they are. New summaries, novelty checks, and connections wait until you connect a key${orChoose(settings, "openai")}.`,
   },
@@ -230,10 +222,9 @@ export function ProviderKeySection({
       if (outcome.kind !== "saved") return;
       setApiKey("");
       const cached = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
-      // Only the key the gate named can clear it, or with Workers AI embeddings
-      // either one; the connected settings say whether a key is still missing.
-      const gated = WORKERS_AI_EMBEDDINGS || providerIdOf(cached?.provider_key_provider) === provider;
-      if (needsProviderKey(cached) && gated) {
+      // Either provider's key can clear the gate; the connected settings say
+      // whether a key is still missing.
+      if (needsProviderKey(cached)) {
         const waitingOn = keyGateOf(outcome.settings);
         if (waitingOn === null) setFirstKey(true);
         // An in-flight whoami can land after this write and put the flag back.

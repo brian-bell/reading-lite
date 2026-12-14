@@ -7,7 +7,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchIdentity } from "../src/api/client";
@@ -54,6 +54,14 @@ function installDialog() {
     this.dispatchEvent(new Event("close"));
   };
 }
+
+// Each provider's key section is labelled by its heading; the gate shows all three.
+function sectionOf(provider: "openai" | "anthropic" | "gemini"): HTMLElement {
+  const section = document.getElementById(`provider-key-heading-${provider}`)?.closest("section");
+  if (!section) throw new Error(`no ${provider} key section`);
+  return section;
+}
+const keyFieldOf = (provider: "openai" | "anthropic" | "gemini") => within(sectionOf(provider)).getByLabelText("API key");
 
 async function renderCard(identity: Identity = reader(true)) {
   installDialog();
@@ -136,8 +144,8 @@ describe("new reader card", () => {
     );
 
     const { queryClient } = await renderCard();
-    await user.type(screen.getByLabelText("API key"), "sk-testkey");
-    await user.click(screen.getByRole("button", { name: "Connect key" }));
+    await user.type(keyFieldOf("openai"), "sk-testkey");
+    await user.click(within(sectionOf("openai")).getByRole("button", { name: "Connect key" }));
     await screen.findByRole("link", { name: "Save a reading" });
 
     await user.click(screen.getByRole("button", { name: "Remove key…" }));
@@ -149,7 +157,7 @@ describe("new reader card", () => {
     });
     expect(screen.queryByRole("link", { name: "Save a reading" })).not.toBeInTheDocument();
     expect(screen.queryByText("Your key is connected. You can save readings now.")).not.toBeInTheDocument();
-    expect(screen.getByText("Connect your OpenAI key").closest("li")).not.toHaveClass("onboarding-done");
+    expect(screen.getByText("Connect an OpenAI, Anthropic, or Gemini key").closest("li")).not.toHaveClass("onboarding-done");
     expect(queryClient.getQueryData<Identity>(whoamiQueryKey)?.needs_provider_key).toBe(false);
     expect(queryClient.getQueryData<Identity>(whoamiQueryKey)?.provider_key_provider).toBe(null);
   });
@@ -162,16 +170,16 @@ describe("new reader card", () => {
         const request = input instanceof Request ? input : new Request(input);
         const path = new URL(request.url).pathname;
         if (request.method === "POST" && path === "/api/auth/provider") {
-          return Response.json(CONNECTED);
+          return Response.json({ ...CONNECTED, summarization_provider: "anthropic" });
         }
         return new Response("unexpected", { status: 500 });
       }),
     );
 
     const { queryClient } = await renderCard({ ...reader(true), provider_key_provider: "anthropic" });
-    await user.type(screen.getByLabelText("API key"), "sk-testkey");
-    await user.click(screen.getByRole("button", { name: "Connect key" }));
-    await screen.findByRole("button", { name: "Replace key" });
+    await user.type(keyFieldOf("openai"), "sk-testkey");
+    await user.click(within(sectionOf("openai")).getByRole("button", { name: "Connect key" }));
+    await within(sectionOf("openai")).findByRole("button", { name: "Replace key" });
 
     const cached = queryClient.getQueryData<Identity>(whoamiQueryKey);
     expect(cached?.needs_provider_key).toBe(true);
@@ -203,9 +211,9 @@ describe("new reader card", () => {
     );
 
     const { queryClient } = await renderCard({ ...reader(true), provider_key_provider: "openai" });
-    await user.type(screen.getByLabelText("API key"), "sk-testkey");
-    await user.click(screen.getByRole("button", { name: "Connect key" }));
-    await screen.findByRole("button", { name: "Replace key" });
+    await user.type(keyFieldOf("openai"), "sk-testkey");
+    await user.click(within(sectionOf("openai")).getByRole("button", { name: "Connect key" }));
+    await within(sectionOf("openai")).findByRole("button", { name: "Replace key" });
 
     const cached = queryClient.getQueryData<Identity>(whoamiQueryKey);
     expect({
@@ -215,6 +223,6 @@ describe("new reader card", () => {
     expect(screen.getByRole("button", { name: "Save a reading" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("link", { name: "Save a reading" })).not.toBeInTheDocument();
     expect(screen.queryByText("Your key is connected. You can save readings now.")).not.toBeInTheDocument();
-    expect(screen.getByText("Connect your OpenAI key").closest("li")).not.toHaveClass("onboarding-done");
+    expect(screen.getByText("Connect an OpenAI, Anthropic, or Gemini key").closest("li")).not.toHaveClass("onboarding-done");
   });
 });

@@ -329,7 +329,7 @@ function defaultDeps(io: CommandIo): CorpusIngestDeps {
       const fetchFn = globalThis.fetch;
       const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
       return withOperatorEmbedder(
-        { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-ingest", paid: opts.paid, apiKey: cfg.openaiApiKey },
+        { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-ingest", paid: opts.paid },
         (embeddings) => withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), embeddings.model, (corpus) => runFreshMarkdownBatch(eligible, {
         ...(opts.limit === undefined ? {} : { limit: opts.limit }),
         r2: withKeyRoot(makeR2Client(cfg.r2, fetchFn), cfg.keyRoot),

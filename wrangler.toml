@@ -100,7 +100,7 @@ class_name = "GlobalUsageGuard"
 #                          PROVIDER_KEY_PREVIOUS_SECRET is the previous root
 #                          during a rotation window. PROVIDER_KEY_VERSION and
 #                          PROVIDER_KEY_PREVIOUS_VERSION default to 1.
-#   OPENAI_API_KEY       — deployment key: embeddings + default summarizer.
+#   OPENAI_API_KEY       — deployment key: default summarizer.
 #                          Required where TENANT_PROVIDER_KEYS is off. Staging
 #                          and production run with it on and do not hold it.
 #   X_API_BEARER_TOKEN    — required only for X/Twitter status URL imports
@@ -125,11 +125,10 @@ PENDING_TTL_SECONDS = "900"
 FETCH_TIMEOUT_MS = "20000"
 FETCH_MAX_BYTES = "10485760"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
-# The model that embeds readings and meaning-search questions (ADR 0006). Its
-# provider decides whether embedding needs an OpenAI key. Vectors are stored
-# per model: a change here needs `npm run ops -- corpus reembed` for readings
-# already published.
-EMBEDDING_MODEL = "text-embedding-3-small"
+# The model that embeds readings and meaning-search questions (ADR 0006). Vectors
+# are stored per model: a change here needs `npm run ops -- corpus reembed` for
+# readings already published.
+EMBEDDING_MODEL = "@cf/qwen/qwen3-embedding-0.6b"
 SUMMARIZER_PROVIDER = "openai"
 OPENAI_SUMMARIZATION_MODEL = "gpt-5.6-terra"
 OPENAI_SUMMARIZATION_REASONING_EFFORT = "low"

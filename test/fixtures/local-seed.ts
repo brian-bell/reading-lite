@@ -26,7 +26,7 @@
 // The plan also carries the tenant's inbox: staged Markdown with no reading,
 // which the seeder writes as inbox_items rows.
 
-import { OPENAI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { createHash } from "node:crypto";
 import {
   failedManifest,
@@ -502,7 +502,7 @@ function assembleReady(spec: ReadySpec): AssembledFixture {
       },
       usage: {
         summarization: spec.usage.summarization,
-        embedding: { model: OPENAI_EMBEDDING_MODEL, tokens: spec.usage.openai_embedding_tokens },
+        embedding: { model: WORKERS_AI_EMBEDDING_MODEL, tokens: spec.usage.openai_embedding_tokens },
       },
       neighbourhoodIds: spec.neighbourhoodIds,
       attempt: attemptSummary(attempt),

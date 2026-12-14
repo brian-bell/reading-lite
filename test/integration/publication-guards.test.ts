@@ -28,7 +28,7 @@ import {
   type NewAttempt,
   type PgReadingWriter,
 } from "../../src/modules/stores/postgres/reading-writer";
-import { embeddingModel, OPENAI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { pgSimilarityStoreFor } from "../../src/modules/stores/postgres/similarity-store";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
 import { createApp } from "../../src/router";
@@ -85,7 +85,7 @@ async function readyFrom(pending: Manifest, overrides: Partial<Manifest> = {}): 
 // Publish `pending` as `attemptId`: an embedding and one connection, so every
 // write in the transaction runs. The target need not exist; the relationship
 // foreign key covers the source only.
-const OPENAI = embeddingModel(OPENAI_EMBEDDING_MODEL);
+const OPENAI = embeddingModel(WORKERS_AI_EMBEDDING_MODEL);
 
 async function publishAs(writer: PgReadingWriter, pending: Manifest, attemptId: string, embedding = axisVector(1)) {
   const keyPrefix = buildKeyPrefix(pending.id, CREATED_AT);

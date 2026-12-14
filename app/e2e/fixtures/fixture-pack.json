@@ -400,7 +400,7 @@
           "cache_write_tokens": 850
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1167
         }
       },
@@ -690,7 +690,7 @@
           "cache_write_tokens": 2114
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 2349
         }
       },
@@ -766,7 +766,7 @@
           "cache_write_tokens": 4211
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1710
         }
       },
@@ -882,7 +882,7 @@
           "cache_write_tokens": 920
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1180
         }
       },
@@ -973,7 +973,7 @@
           "cache_write_tokens": 2108
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1976
         }
       },
@@ -1108,7 +1108,7 @@
           "cache_write_tokens": 1533
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1892
         }
       },
@@ -1217,7 +1217,7 @@
           "cache_write_tokens": 1429
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1786
         }
       },
@@ -1328,7 +1328,7 @@
           "cache_write_tokens": 3987
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1698
         }
       },
@@ -1406,7 +1406,7 @@
           "cache_write_tokens": 1160
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1744
         }
       },
@@ -1488,7 +1488,7 @@
           "cache_write_tokens": 860
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1138
         }
       },
@@ -1579,7 +1579,7 @@
           "cache_write_tokens": 1040
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1415
         }
       },
@@ -1659,7 +1659,7 @@
           "cache_write_tokens": 1422
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1803
         }
       },
@@ -1750,7 +1750,7 @@
           "cache_write_tokens": 1270
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1622
         }
       },
@@ -1879,7 +1879,7 @@
           "cache_write_tokens": 2810
         },
         "embedding": {
-          "model": "text-embedding-3-small",
+          "model": "@cf/qwen/qwen3-embedding-0.6b",
           "tokens": 1104
         }
       },
@@ -2632,7 +2632,7 @@
             "cache_write_tokens": 850
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1167
           }
         }
@@ -3832,7 +3832,7 @@
             "cache_write_tokens": 2114
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 2349
           }
         }
@@ -4112,7 +4112,7 @@
             "cache_write_tokens": 4211
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1710
           }
         }
@@ -4578,7 +4578,7 @@
             "cache_write_tokens": 920
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1180
           }
         }
@@ -4937,7 +4937,7 @@
             "cache_write_tokens": 2108
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1976
           }
         }
@@ -5352,7 +5352,7 @@
             "cache_write_tokens": 1533
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1892
           }
         }
@@ -5813,7 +5813,7 @@
             "cache_write_tokens": 1429
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1786
           }
         }
@@ -6286,7 +6286,7 @@
             "cache_write_tokens": 3987
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1698
           }
         }
@@ -6551,7 +6551,7 @@
             "cache_write_tokens": 1160
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1744
           }
         }
@@ -6825,7 +6825,7 @@
             "cache_write_tokens": 860
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1138
           }
         }
@@ -7124,7 +7124,7 @@
             "cache_write_tokens": 1040
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1415
           }
         }
@@ -7412,7 +7412,7 @@
             "cache_write_tokens": 1422
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1803
           }
         }
@@ -7725,7 +7725,7 @@
             "cache_write_tokens": 1270
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1622
           }
         }
@@ -8264,7 +8264,7 @@
             "cache_write_tokens": 2810
           },
           "embedding": {
-            "model": "text-embedding-3-small",
+            "model": "@cf/qwen/qwen3-embedding-0.6b",
             "tokens": 1104
           }
         }

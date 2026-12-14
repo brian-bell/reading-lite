@@ -156,7 +156,6 @@ async function runAttempt(
     const model = embeddingModelFor(env);
     validateProcessingCredentials({
       tenantProviderKeys: tenantKeys,
-      embeddingProvider: model.provider,
       provider: env.SUMMARIZER_PROVIDER,
       openaiApiKey: env.OPENAI_API_KEY,
       anthropicApiKey: env.ANTHROPIC_API_KEY,
@@ -231,9 +230,7 @@ async function runAttempt(
       createPaidFetch({ ...paidDispatch(stage), fetch: services.fetch, authorization });
     const embedder = (stage: "embed_source" | "embed_summary"): EmbeddingsDeps => ({
       model,
-      fetch: paidFetch(stage),
       ai: createPaidAi({ ...paidDispatch(stage), ai: services.ai(env) }),
-      ...(tenantKeys ? {} : { apiKey: env.OPENAI_API_KEY }),
       retry,
     });
     // Record the configuration on the attempt and drop any stage it no longer

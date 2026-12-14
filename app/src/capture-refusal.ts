@@ -2,7 +2,6 @@ import { z } from "zod";
 import { providerIdOf, PROVIDERS, type ProviderId } from "./provider";
 import { messageOf } from "./reading";
 import { dateTimeOn } from "./reading-presentation";
-import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
 
 // The refusals every capture write can meet — a save (save.ts) and a
 // reprocess (reprocess.ts) — and their words, so the reading page renders a
@@ -141,7 +140,5 @@ export function keyRequiredSentence(provider: ProviderId): string {
     const { name } = PROVIDERS[provider];
     return `Replace your ${name} key first, or switch summaries to OpenAI. Summaries use ${name}, which no longer accepts your key.`;
   }
-  return WORKERS_AI_EMBEDDINGS
-    ? "Connect an OpenAI, Anthropic, or Gemini key first. Reading Lite summarizes each reading with your own provider key."
-    : "Connect your OpenAI key first. Reading Lite processes each reading with your own provider key.";
+  return "Connect an OpenAI, Anthropic, or Gemini key first. Reading Lite summarizes each reading with your own provider key.";
 }

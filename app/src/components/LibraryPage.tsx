@@ -42,7 +42,6 @@ import { PageHeading, PageStateFocus } from "./PageHeading";
 import { PAGE_LINK_ACTIVE, Pager } from "./Pager";
 import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, ServerError } from "./ReadingStates";
 import { useStatusWatch } from "./use-status-watch";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 // The library (#413, first slice of #404). The page the URL names is read
 // during the server render through the backend entrypoint, dehydrated into the
@@ -485,9 +484,7 @@ function noReadingsNoKey(provider: ProviderId): string {
   if (provider !== "openai") {
     return `No readings yet. Replace your ${PROVIDERS[provider].name} key, or switch summaries to OpenAI, then save your first reading.`;
   }
-  return WORKERS_AI_EMBEDDINGS
-    ? "No readings yet. Connect an OpenAI, Anthropic, or Gemini key, then save your first reading."
-    : "No readings yet. Connect your OpenAI key, then save your first reading.";
+  return "No readings yet. Connect an OpenAI, Anthropic, or Gemini key, then save your first reading.";
 }
 
 /** A tag as the backend compares it (src/modules/stores/list-index.ts): trimmed, case-insensitive. */

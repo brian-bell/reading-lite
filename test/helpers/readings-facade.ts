@@ -13,7 +13,7 @@ import { buildKeyPrefix, r2KeyLayout } from "../../src/modules/stores/layout";
 import { manifestToRows, writeReadingRows } from "../../src/modules/stores/postgres/manifest-rows";
 import { pgReadingStoreFor, type PgReadingStore } from "../../src/modules/stores/postgres/reading-store";
 import { pgReadingWriterFor, type PgReadingWriter } from "../../src/modules/stores/postgres/reading-writer";
-import { embeddingModel, OPENAI_EMBEDDING_MODEL, type Embedding } from "../../src/modules/embeddings/models";
+import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL, type Embedding } from "../../src/modules/embeddings/models";
 import { pgSimilarityStoreFor, type PgSimilarityStore } from "../../src/modules/stores/postgres/similarity-store";
 import type { ListIndexItem } from "../../src/schemas/api";
 import { ManifestSchema, type Manifest } from "../../src/schemas/manifest";
@@ -53,7 +53,7 @@ export class TestReadings {
     this.sql = sql;
     this.store = pgReadingStoreFor(this.sql, tenant);
     this.writer = pgReadingWriterFor(this.sql, tenant);
-    this.similarity = pgSimilarityStoreFor(this.sql, tenant, embeddingModel(OPENAI_EMBEDDING_MODEL));
+    this.similarity = pgSimilarityStoreFor(this.sql, tenant, embeddingModel(WORKERS_AI_EMBEDDING_MODEL));
     this.content = contentStoreFor(env.READINGS_BUCKET, tenant, env);
   }
 
@@ -144,7 +144,7 @@ export class TestReadings {
 
   // An embedding row written directly, for a test that needs a vector to exist
   // beside a reading whatever its status (seed only embeds ready readings).
-  async putEmbedding(id: string, embedding: readonly number[], model = OPENAI_EMBEDDING_MODEL): Promise<void> {
+  async putEmbedding(id: string, embedding: readonly number[], model = WORKERS_AI_EMBEDDING_MODEL): Promise<void> {
     await this.sql.query(
       `INSERT INTO reading_embeddings (tenant_id, reading_id, embedding, model) VALUES ($1, $2, $3::vector, $4)
        ON CONFLICT (tenant_id, reading_id, model) DO UPDATE SET embedding = EXCLUDED.embedding`,

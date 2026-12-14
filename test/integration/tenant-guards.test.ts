@@ -51,7 +51,7 @@ import {
   queuedEnvelopes,
   queuedJobs,
   TOKEN,
-  unusedAi,
+  embeddingAi,
 } from "./readings-harness";
 
 const workerEnv = env as unknown as Env;
@@ -122,7 +122,7 @@ async function call(path: string, init: CallInit = {}) {
   const app = createApp({
     services: {
       fetch: init.fetch ?? globalThis.fetch,
-      ai: unusedAi,
+      ai: embeddingAi(),
       lookup: PUBLIC_LOOKUP,
       now: () => new Date().toISOString(),
       newId: mintReadingId,
@@ -552,7 +552,7 @@ describe("tenant guards", () => {
 
     const providerEnv = { ...workerEnv, PROVIDER_KEY_SECRET: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" };
     const catalog: typeof fetch = async () =>
-      Response.json({ data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }, { id: "text-embedding-3-small" }] });
+      Response.json({ data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }] });
     const connected = await call("/api/auth/provider", {
       method: "POST",
       cookie: founder.cookie,
@@ -703,7 +703,7 @@ describe("tenant guards", () => {
     const fetchImpl: typeof fetch = async (input, init) => {
       if (new Headers(init?.headers).get("authorization")?.includes("refused")) return new Response("", { status: 401 });
       return String(input) === "https://api.openai.com/v1/models"
-        ? Response.json({ data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }, { id: "text-embedding-3-small" }] })
+        ? Response.json({ data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }] })
         : Response.json({ type: "model", id: workerEnv.ANTHROPIC_MODEL });
     };
     const signedInAgo = (minutes: number) =>
@@ -867,12 +867,9 @@ describe("tenant guards", () => {
     ).toEqual([]);
   });
 
-  // Goal: an Anthropic-only reader selects Anthropic. With OpenAI embeddings
-  // that reader still needs an OpenAI key, so their selection is left alone.
-  it.each([
-    ["@cf/qwen/qwen3-embedding-0.6b", "anthropic"],
-    ["text-embedding-3-small", "openai"],
-  ])("connecting only an Anthropic key under %s leaves %s selected", async (model, selected) => {
+  // Goal: an Anthropic-only reader selects Anthropic, since embeddings run on
+  // Workers AI and need no OpenAI key.
+  it("connecting only an Anthropic key selects Anthropic", async () => {
     const session = await signIn(FOUNDER_EMAIL, "clm_guards_anthropic_select");
     const { res } = await call("/api/auth/provider/anthropic", {
       method: "POST",
@@ -880,7 +877,7 @@ describe("tenant guards", () => {
       csrf: session.csrf,
       body: { api_key: "sk-ant-guards-only-5555" },
       fetch: async () => Response.json({ type: "model", id: workerEnv.ANTHROPIC_MODEL }),
-      env: { ...workerEnv, PROVIDER_KEY_SECRET: PROVIDER_SECRET, EMBEDDING_MODEL: model },
+      env: { ...workerEnv, PROVIDER_KEY_SECRET: PROVIDER_SECRET },
     });
     expect(res.status).toBe(200);
     expect(
@@ -888,7 +885,7 @@ describe("tenant guards", () => {
         "SELECT summarization_provider FROM user_settings WHERE user_id = ?",
         FOUNDER_TENANT_ID,
       ),
-    ).toEqual({ summarization_provider: selected });
+    ).toEqual({ summarization_provider: "anthropic" });
   });
 
   it("stores only the Anthropic key's mask, versions that key alone, and hides it from another tenant", async () => {
@@ -926,7 +923,7 @@ describe("tenant guards", () => {
       const url = String(input);
       if (url === "https://api.openai.com/v1/models") {
         return Response.json({
-          data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }, { id: "text-embedding-3-small" }],
+          data: [{ id: workerEnv.OPENAI_SUMMARIZATION_MODEL }],
         });
       }
       if (url !== ANTHROPIC_URL) throw new Error(`unexpected provider url ${url}`);

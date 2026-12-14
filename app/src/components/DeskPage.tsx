@@ -61,7 +61,6 @@ import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, 
 import { LandingPage } from "./LandingPage";
 import { Onboarding } from "./Onboarding";
 import { useStatusWatch } from "./use-status-watch";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 const HEADING = "Desk";
 
@@ -558,7 +557,7 @@ type TileKey =
 function tileKeyOf(settings: ProviderSettings): TileKey {
   const rejected = rejectedKeyOf(settings);
   if (rejected !== null) return { kind: "rejected", provider: rejected };
-  const provider = WORKERS_AI_EMBEDDINGS ? settings.summarization_provider : "openai";
+  const provider = settings.summarization_provider;
   const state = keyStateOf(settings, provider, false);
   return state.kind === "connected" ? { kind: "connected", provider, lastFour: state.lastFour } : { kind: "missing" };
 }
@@ -625,9 +624,7 @@ function ProviderTile({
         </p>
       ) : (
         <p className="desk-tile-meta">
-          {WORKERS_AI_EMBEDDINGS
-            ? "Summaries run with your own OpenAI, Anthropic, or Gemini key."
-            : "Summaries and embeddings run with your own OpenAI key."}
+          Summaries run with your own OpenAI, Anthropic, or Gemini key.
         </p>
       )}
       <div className="desk-tile-actions">

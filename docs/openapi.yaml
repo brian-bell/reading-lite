@@ -854,9 +854,8 @@ paths:
         Session cookie and `X-CSRF-Token`. Recent-auth is not required; a
         stored key sends a security notification (no key material). Bearer 403.
         Validates the key with OpenAI's free model-list endpoint and stores
-        it only when the fixed summarization model, and `text-embedding-3-small`
-        where OpenAI makes the embeddings, are listed. A failed check stores nothing. The write locks the user
-        row and stores nothing when the user is missing or not `active`,
+        it only when the fixed summarization model is listed. A failed check stores
+        nothing. The write locks the user row and stores nothing when the user is missing or not `active`,
         answering 403. The response is the masked settings view. The key is
         never returned.
       parameters:

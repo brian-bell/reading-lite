@@ -57,7 +57,6 @@ export interface OperatorEmbeddingOptions {
   command: string;
   /** The spend-admitted fetch, and the route Workers AI calls are admitted through. */
   paid: { fetch: typeof fetch; spend: { tenantId: string; rpc: SpendRpc } };
-  apiKey?: string;
   now?: () => number;
   openAi?: () => Promise<WorkersAiSession>;
 }
@@ -67,27 +66,18 @@ export async function withOperatorEmbedder<T>(
   run: (deps: EmbeddingsDeps) => Promise<T>,
 ): Promise<T> {
   const { model, paid } = options;
-  const session = model.provider === "workers_ai"
-    ? await (options.openAi ?? openWorkersAi)()
-    : null;
-  const ai: AiRunner = session
-    ? createPaidAi({
-      tenantId: paid.spend.tenantId,
-      attemptId: `operator:${options.command}`,
-      stage: "operator",
-      rpc: paid.spend.rpc,
-      now: options.now ?? (() => Date.now()),
-      ai: session.ai,
-    })
-    : { run: async () => { throw new Error("this embedding model is not served by Workers AI"); } };
+  const session = await (options.openAi ?? openWorkersAi)();
+  const ai: AiRunner = createPaidAi({
+    tenantId: paid.spend.tenantId,
+    attemptId: `operator:${options.command}`,
+    stage: "operator",
+    rpc: paid.spend.rpc,
+    now: options.now ?? (() => Date.now()),
+    ai: session.ai,
+  });
   try {
-    return await run({
-      model,
-      fetch: paid.fetch,
-      ai,
-      ...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
-    });
+    return await run({ model, ai });
   } finally {
-    await session?.dispose();
+    await session.dispose();
   }
 }
