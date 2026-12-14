@@ -98,8 +98,8 @@ export function defaultServices(): Services {
   };
 }
 
-// Local dev and tests declare no AI binding and run an OpenAI model, so a
-// missing binding is reported at the first call rather than at boot.
+// Tests declare no AI binding, so a missing binding is reported at the first
+// call rather than at boot.
 function bindingAi(env: Env): AiRunner {
   return {
     run: (model, input) => {

@@ -116,6 +116,12 @@ class_name = "GlobalUsageGuard"
 # `npm run ops -- deploy worker --execute` refuses when the target Worker lacks
 # a secret its TENANT_PROVIDER_KEYS setting requires.
 
+# Workers AI, which serves the @cf embedding model locally too. Under
+# `wrangler dev` it runs remotely: it needs a Cloudflare login and each call is
+# metered on that account. Tests use wrangler.test.toml and need neither.
+[ai]
+binding = "AI"
+
 [vars]
 # Comma-separated list of origins allowed by CORS. Empty disables CORS preflight.
 APP_ENV = "local"
