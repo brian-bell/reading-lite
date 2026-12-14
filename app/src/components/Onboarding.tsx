@@ -9,7 +9,6 @@ import { providerQueryOptions } from "../provider-query";
 import { Icon } from "./Icon";
 import { KEY_CONNECTED_SENTENCE, KeyTerms, ProviderKeySection } from "./ProviderKey";
 import { InlineNotice, LoadingRegion } from "./ReadingStates";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: Identity }) {
   const queryClient = useQueryClient();
@@ -33,12 +32,10 @@ export function Onboarding({ keyStep, identity }: { keyStep: KeyStep; identity: 
         <Step
           mark={2}
           done={connected}
-          title={WORKERS_AI_EMBEDDINGS ? "Connect an OpenAI, Anthropic, or Gemini key" : "Connect your OpenAI key"}
+          title="Connect an OpenAI, Anthropic, or Gemini key"
         >
           <p id={keyHintId} className="form-hint">
-            {WORKERS_AI_EMBEDDINGS
-              ? "Summaries run with it; you pay the provider directly."
-              : "Summaries and embeddings run with it; you pay OpenAI directly."}{" "}
+            Summaries run with it; you pay the provider directly.{" "}
             Saving is off until a key is connected.
           </p>
           <KeyStepForm view={view} onRetry={() => void provider.refetch()} />
@@ -85,7 +82,7 @@ function keyPresenceOf(view: AccountView<ProviderSettings>): KeyPresence {
   const settings = settingsOf(view);
   if (settings === undefined) return "unknown";
   const anyKey = settings.credential ??
-    (WORKERS_AI_EMBEDDINGS ? settings.anthropic_credential ?? settings.gemini_credential : null);
+    settings.anthropic_credential ?? settings.gemini_credential;
   return anyKey === null ? "absent" : "present";
 }
 
@@ -96,12 +93,8 @@ function KeyStepForm({ view, onRetry }: { view: AccountView<ProviderSettings>; o
     return (
       <>
         <ProviderKeySection provider="openai" settings={settings} next={null} />
-        {WORKERS_AI_EMBEDDINGS ? (
-          <>
-            <ProviderKeySection provider="anthropic" settings={settings} next={null} />
-            <ProviderKeySection provider="gemini" settings={settings} next={null} />
-          </>
-        ) : null}
+        <ProviderKeySection provider="anthropic" settings={settings} next={null} />
+        <ProviderKeySection provider="gemini" settings={settings} next={null} />
         <KeyTerms />
       </>
     );

@@ -20,7 +20,6 @@ import { embed, WorkersAiError } from "../../src/modules/embeddings";
 import {
   closenessOf,
   embeddingModel,
-  OPENAI_EMBEDDING_MODEL,
   WORKERS_AI_EMBEDDING_MODEL,
 } from "../../src/modules/embeddings/models";
 import { isBlockedHost } from "../../src/modules/extractor";
@@ -377,7 +376,6 @@ describe("Workers AI embedding failures", () => {
 
     await expect(embed(["a summary"], "document", {
       model: embeddingModel(WORKERS_AI_EMBEDDING_MODEL),
-      fetch: vi.fn<typeof fetch>(),
       ai: { run },
       retry: retryDeps([]),
     })).rejects.toBeInstanceOf(errorClass);
@@ -388,15 +386,15 @@ describe("Workers AI embedding failures", () => {
 // reading-lite-pa4e: closeness bands belong to the embedding model, and the
 // backend names them.
 describe("closenessOf", () => {
+  const { near, close } = embeddingModel(WORKERS_AI_EMBEDDING_MODEL).bandEdges;
   it.each([
-    [0.55, "faint"],
-    [0.5999, "faint"],
-    [0.6, "near"],
-    [0.6499, "near"],
-    [0.65, "close"],
+    [near - 0.001, "faint"],
+    [near, "near"],
+    [close - 0.001, "near"],
+    [close, "close"],
     [1, "close"],
-  ])("bands an OpenAI score of %s as %s", (score, closeness) => {
-    expect(closenessOf(score, embeddingModel(OPENAI_EMBEDDING_MODEL))).toBe(closeness);
+  ])("bands a score of %s as %s", (score, closeness) => {
+    expect(closenessOf(score, embeddingModel(WORKERS_AI_EMBEDDING_MODEL))).toBe(closeness);
   });
 });
 

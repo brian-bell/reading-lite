@@ -12,7 +12,7 @@ import type { PersistedSidecar } from "../../scripts/corpus-lib/batch/types";
 import { corpusReembedCommand, type CorpusReembedDeps } from "../../scripts/ops-lib/commands/corpus-reembed";
 import { manifestToRows, writeReadingRows } from "../../scripts/pg-lib/manifest-rows";
 import { readMigrations } from "../../scripts/pg-lib/migrate";
-import { embeddingModel, OPENAI_EMBEDDING_MODEL, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { ManifestSchema } from "../../src/schemas/manifest";
 import { vectorLiteral } from "../../src/modules/db/sql";
 import { sha256Hex } from "../../src/services";
@@ -1257,7 +1257,7 @@ describe("corpus reembed", () => {
   }
 
   it("plans without paying, adds only the missing vectors, and a rerun embeds nothing", async () => {
-    await seed("rd_old", { vectors: [OPENAI_EMBEDDING_MODEL] });
+    await seed("rd_old", {});
     await seed("rd_done", { vectors: [WORKERS_AI_EMBEDDING_MODEL] });
     await seed("rd_duplicate", { ownsUrl: false });
     await seed("rd_failed", { status: "failed" });
@@ -1301,7 +1301,6 @@ describe("corpus reembed", () => {
     )).toEqual([
       { reading_id: "rd_done", model: WORKERS_AI_EMBEDDING_MODEL },
       { reading_id: "rd_old", model: WORKERS_AI_EMBEDDING_MODEL },
-      { reading_id: "rd_old", model: OPENAI_EMBEDDING_MODEL },
     ]);
 
     expect(await run("--execute")).toMatchObject({ missing: 0, embedded: 0 });

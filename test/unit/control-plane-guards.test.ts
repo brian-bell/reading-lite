@@ -229,11 +229,11 @@ describe("tearDownAccount", () => {
 });
 
 describe("paid dispatch", () => {
-  const url = "https://api.openai.com/v1/embeddings";
+  const url = "https://api.openai.com/v1/responses";
   const init = {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "text-embedding-3-small", input: "hello" }),
+    body: JSON.stringify(buildOpenAIBody({ url: "https://example.com", extractedText: "article", similarReadings: [] }, "gpt-5.6-sol", "low")),
   };
 
   function fixture(overrides: Partial<Parameters<typeof createPaidFetch>[0]> = {}) {

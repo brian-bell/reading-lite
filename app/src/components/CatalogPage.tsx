@@ -18,7 +18,6 @@ import {
 } from "../catalog";
 import { catalogIndexQueryOptions } from "../catalog-query";
 import { captureRefusalSentence } from "../capture-refusal";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 import { whoamiQueryKey, type Identity } from "../identity";
 import { whoamiQueryOptions } from "../identity-query";
 import type { LibraryResult } from "../library";
@@ -492,9 +491,7 @@ function CatalogFind({ search, question }: { search: CatalogSearch; question?: M
       </div>
       {meaning ? (
         <p className="form-hint">
-          {WORKERS_AI_EMBEDDINGS
-            ? "Compares your question with your readings. It needs no provider key."
-            : "Embeds your question with your key (a fraction of a cent) and compares it with your readings."}
+          Compares your question with your readings. It needs no provider key.
         </p>
       ) : null}
       {!meaning && (q || facet) ? (

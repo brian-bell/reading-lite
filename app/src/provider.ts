@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { AccountRead, AccountRefusal } from "./account-state";
 import { ApiError } from "./api/errors";
-import { WORKERS_AI_EMBEDDINGS } from "./embedding-provider";
 import { actingTenantOf, messageOf } from "./reading";
 
 // Provider settings from /api/auth/provider (reading-lite-gh341.8; ADR 0004):
@@ -243,13 +242,11 @@ export function keyStateOf(settings: ProviderSettings, provider: ProviderId, rem
 
 /**
  * The key a save waits for, by the backend's rule (providerKeyNeeded in
- * src/control-plane/tenant-provider-keys.ts): the OpenAI key first while
- * OpenAI makes the embeddings, then the summarizing provider's key. Null when
- * nothing is missing. It applies only while the backend requires reader keys,
- * which whoami's `needs_provider_key` says.
+ * src/control-plane/tenant-provider-keys.ts): the summarizing provider's key.
+ * Null when nothing is missing. It applies only while the backend requires
+ * reader keys, which whoami's `needs_provider_key` says.
  */
 export function keyGateOf(settings: ProviderSettings): ProviderId | null {
-  if (!WORKERS_AI_EMBEDDINGS && settings.credential?.status !== "active") return "openai";
   const summarizer = settings.summarization_provider;
   return credentialOf(settings, summarizer)?.status === "active" ? null : summarizer;
 }
@@ -260,7 +257,7 @@ export function keyGateOf(settings: ProviderSettings): ProviderId | null {
  * work pauses nothing.
  */
 export function rejectedKeyOf(settings: ProviderSettings): ProviderId | null {
-  const openAiWorks = !WORKERS_AI_EMBEDDINGS || settings.summarization_provider === "openai";
+  const openAiWorks = settings.summarization_provider === "openai";
   if (openAiWorks && settings.credential?.status === "invalid") return "openai";
   const summarizer = settings.summarization_provider;
   return summarizer !== "openai" && credentialOf(settings, summarizer)?.status === "invalid" ? summarizer : null;

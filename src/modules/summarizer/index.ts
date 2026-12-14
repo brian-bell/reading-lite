@@ -1,5 +1,4 @@
 import type { ReadingSummary } from "../../schemas/reading-summary";
-import type { EmbeddingProvider } from "../embeddings/models";
 import type { SummarizationUsage } from "../../schemas/manifest";
 import { summarizeReading as summarizeWithAnthropic } from "../anthropic";
 import { GEMINI_MODEL, summarizeReading as summarizeWithGemini } from "../gemini";
@@ -75,8 +74,6 @@ export interface SummarizeReadingResult {
 
 export function validateProcessingCredentials(config: {
   tenantProviderKeys?: boolean;
-  /** Who embeds; with Workers AI only OpenAI summaries need the OpenAI key. */
-  embeddingProvider: EmbeddingProvider;
   provider?: string;
   openaiApiKey?: string;
   anthropicApiKey?: string;
@@ -88,10 +85,8 @@ export function validateProcessingCredentials(config: {
   // the attempt's ProcessingConfig, and the paid fetch supplies each key.
   if (config.tenantProviderKeys) return;
   const provider = parseSummarizerProvider(config.provider);
-  if (!config.openaiApiKey && (config.embeddingProvider === "openai" || provider === "openai")) {
-    throw new SummarizerConfigError(
-      "missing OPENAI_API_KEY; it is required for OpenAI embeddings and OpenAI summaries",
-    );
+  if (!config.openaiApiKey && provider === "openai") {
+    throw new SummarizerConfigError("missing OPENAI_API_KEY for SUMMARIZER_PROVIDER=openai");
   }
   if (provider === "anthropic" && !config.anthropicApiKey) {
     throw new SummarizerConfigError(

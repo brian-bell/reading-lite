@@ -569,7 +569,7 @@ function defaultDeps(io: CommandIo): CorpusRecoverDeps {
         const lookup = (hostname: string) => dnsLookup(hostname, { all: true });
         const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
         return withOperatorEmbedder(
-          { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-recover", paid: paid, apiKey: cfg.openaiApiKey },
+          { model: embeddingModelForBucket(cfg.r2.bucket), command: "corpus-recover", paid: paid },
           (embeddings) => withBatchCorpus(cfg.databaseUrl, requireTenantRows(cfg.tenant), embeddings.model, (corpus) => runBatch(rows, {
           r2: withKeyRoot(makeR2Client(cfg.r2, fetchFn), cfg.keyRoot),
           corpus,

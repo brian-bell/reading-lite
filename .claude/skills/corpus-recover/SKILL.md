@@ -7,7 +7,7 @@ description: Act on a corpus-audit index.json to fix non-ready readings — repr
 
 Consumes the `index.json` produced by **`corpus-audit`** and applies the right
 recovery per failure reason. It **writes to the corpus and triggers paid work**
-(Claude summaries + OpenAI embeddings), so it is **dry-run by default** and only
+(Claude summaries + Workers AI embeddings), so it is **dry-run by default** and only
 acts with `--execute`.
 
 ## Workflow (always)

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { embeddingModel, OPENAI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { stubBatchCorpus } from "./batch-corpus";
 import { type BatchRunDeps } from "../../scripts/corpus-lib/batch/run";
 import { EMIT_READING_TOOL_NAME } from "../../src/modules/anthropic";
@@ -109,7 +109,7 @@ export function harness(seedManifests: Record<string, Manifest>) {
     spend: authority.spend,
     batch: batch as any,
     embed: {
-      model: embeddingModel(OPENAI_EMBEDDING_MODEL),
+      model: embeddingModel(WORKERS_AI_EMBEDDING_MODEL),
       embedMany: vi.fn(async (inputs: string[]) => ({
         embeddings: inputs.map(() => Array.from({ length: 1536 }, () => 0.1)),
         tokensByInput: inputs.map(() => 4),

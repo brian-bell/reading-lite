@@ -1,7 +1,8 @@
 # ADR 0006: Embeddings on Workers AI, chosen per environment
 
-- **Status:** Accepted. Staging embeds with Workers AI. Production and local
-  stay on OpenAI until production is re-embedded.
+- **Status:** Accepted. Staging and production embed with Workers AI. Production
+  switched on 2026-12-11 (REL-24), and its OpenAI vectors and the OpenAI
+  embedding path were removed on 2026-12-14 (REL-25).
 - **Date:** 2026-12-11
 - **Decision owners:** Brian Bell
 - **Amends:** [ADR 0004](0004-tenant-provider-credentials.md), which made the

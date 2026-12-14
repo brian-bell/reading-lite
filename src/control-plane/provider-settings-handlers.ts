@@ -1,5 +1,4 @@
 import type { Context } from "hono";
-import { embeddingModelFor } from "../modules/embeddings/models";
 import { GEMINI_MODEL } from "../modules/gemini";
 import { DEFAULT_OPENAI_SUMMARIZATION_MODEL } from "../modules/summarizer";
 import {
@@ -56,17 +55,16 @@ function keyRejection(code: ProviderKeyRejection): Response {
   return jsonAuth(body, rejection.status);
 }
 
-// With Workers AI embeddings a reader needs no OpenAI key, so one who connects
-// a key for another provider and has none for OpenAI means that provider to
-// write their summaries. A choice already backed by an active key stays.
+// A reader needs no OpenAI key to embed, so one who connects a key for another
+// provider and has none for OpenAI means that provider to write their
+// summaries. A choice already backed by an active key stays.
 async function selectProviderWithoutOpenAI(
-  env: AppBindings["Bindings"],
   db: ControlPlaneDb,
   userId: string,
   nowMs: number,
   provider: ProviderName,
 ): Promise<void> {
-  if (provider === PROVIDER_OPENAI || embeddingModelFor(env).provider === "openai") return;
+  if (provider === PROVIDER_OPENAI) return;
   if ((await readProviderCredential(db, userId, PROVIDER_OPENAI))?.status === "active") return;
   const current = (await readSummarizationSettings(db, userId))?.provider;
   if (current !== undefined && current !== PROVIDER_OPENAI && current !== provider
@@ -93,7 +91,7 @@ async function storeValidatedProviderKey(
     provider,
   });
   if (stored.kind === "inactive") return jsonAuth({ error: "forbidden" }, 403);
-  await selectProviderWithoutOpenAI(c.env, db, userId, nowMs, provider);
+  await selectProviderWithoutOpenAI(db, userId, nowMs, provider);
   const user = await db.first<{ email_canonical: string; email_display: string }>(
     "SELECT email_canonical, email_display FROM users WHERE id = ?",
     userId,
@@ -159,12 +157,10 @@ export async function handleConnectProviderKey(
     return jsonAuth({ error: "auth misconfigured" }, 500);
   }
 
-  const model = embeddingModelFor(c.env);
   const check = await checkOpenAIProviderKey({
     fetch: fetchImpl,
     apiKey: parsed.data.api_key,
     summarizationModel: summarizationModel(c.env),
-    ...(model.provider === "openai" ? { embeddingModel: model.id } : {}),
   });
   if (!check.ok) return keyRejection(check.code);
 

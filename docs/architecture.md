@@ -301,8 +301,8 @@ cannot distinguish some single-family failures from absent records,
 connects to vetted IPs directly. Tests cover the implemented checks and these
 limits; they do not prove DNS rebinding impossible.
 
-`embeddings` uses the model `EMBEDDING_MODEL` names, OpenAI over HTTP or Qwen3
-on the Workers AI binding ([ADR 0006](decisions/0006-workers-ai-embeddings.md)).
+`embeddings` uses the model `EMBEDDING_MODEL` names, Qwen3 on the Workers AI
+binding ([ADR 0006](decisions/0006-workers-ai-embeddings.md)).
 The Worker pipeline, meaning search, and the operator tools share it.
 `summarizer`
 selects and normalizes provider results; `openai-summarizer` uses Responses with

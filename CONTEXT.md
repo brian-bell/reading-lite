@@ -275,10 +275,10 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
 
 - **Tenant provider key** — one `tenant_provider_credentials` row per
   `(tenant_id, provider)`, sealed under `PROVIDER_KEY_SECRET`, status `active`
-  or `invalid`. While `EMBEDDING_MODEL` is an OpenAI model the OpenAI key is
-  required, because embeddings use it, and the Anthropic and Gemini keys are optional. With a
-  Workers AI model only the summarization provider's key is required. The paid fetch resolves the key for the
-  provider each quote names at every dispatch, and a rejected key (a 401, or
+  or `invalid`. Embeddings run on Workers AI, so only the summarization
+  provider's key is required; the Anthropic and Gemini keys are optional. The
+  paid fetch resolves the key for the provider each quote names at every
+  dispatch, and a rejected key (a 401, or
   for Gemini a 400 `API_KEY_INVALID`) marks only that provider's row invalid.
 - **Summarization provider** — `user_settings.summarization_provider`,
   `openai` (the default), `anthropic` or `gemini`. It picks which provider

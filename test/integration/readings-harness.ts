@@ -7,6 +7,7 @@ import {
 import { type Env } from "../../src/index";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
 import { mintReadingId, type Services } from "../../src/services";
+import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
 import { FOUNDER_TENANT_ID, PUBLIC_LOOKUP } from "../helpers/tenant-fixtures";
 import { testControlPlane } from "../helpers/control-plane-db";
 
@@ -68,7 +69,6 @@ export const HTML = `<!doctype html><html><head><title>Test Article</title></hea
 
 export function makeStubFetch(opts: {
   source?: { status?: number; body?: string; contentType?: string };
-  embedding?: number[];
   toolInput?: Record<string, unknown>;
   // Derive the summarizer's structured output from the request it was sent,
   // instead of returning the canned `toolInput`. Lets a test make connections
@@ -87,7 +87,6 @@ export function makeStubFetch(opts: {
     body: HTML,
     contentType: "text/html; charset=utf-8",
   };
-  const embedding = opts.embedding ?? new Array(1536).fill(0.1);
   const toolInput = opts.toolInput ?? {
     title: "Test Article",
     tldr: "A short summary.",
@@ -109,15 +108,6 @@ export function makeStubFetch(opts: {
           : "";
     const summaryToolInput = async () =>
       opts.toolInputFromRequest ? opts.toolInputFromRequest(await requestBody()) : toolInput;
-    if (url.startsWith("https://api.openai.com/v1/embeddings")) {
-      return new Response(
-        JSON.stringify({
-          data: [{ embedding }],
-          usage: { prompt_tokens: 10, total_tokens: 10 },
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
-    }
     if (url.startsWith("https://api.openai.com/v1/responses") && opts.openaiResponses) {
       return new Response(JSON.stringify(opts.openaiResponses.body), {
         status: opts.openaiResponses.status,
@@ -199,19 +189,26 @@ export function resendCalls(fetchFn: ReturnType<typeof makeStubFetch>) {
   });
 }
 
-// Test environments name the OpenAI model, so nothing should reach the
-// binding; a test of a Workers AI environment passes its own stub.
-export const unusedAi: Services["ai"] = () => ({
-  run: async () => {
-    throw new Error("this test makes no Workers AI call");
-  },
-});
+// The Workers AI embedding model answers each document or query with one fixed
+// vector of its size, so every reading and question scores alike. `calls`
+// records each embedding run; another model is refused, so a test that means
+// one must stub the binding itself.
+export function embeddingAi(calls: Array<Record<string, unknown>> = []): Services["ai"] {
+  return () => ({
+    run: async (model, input) => {
+      if (model !== WORKERS_AI_EMBEDDING_MODEL) throw new Error(`this test makes no Workers AI call to ${model}`);
+      calls.push(input);
+      const texts = (input.documents ?? input.queries) as string[];
+      return { data: texts.map(() => new Array(embeddingModel(model).dimensions).fill(0.1)) };
+    },
+  });
+}
 
 export function makeServices(fetchFn: typeof fetch, idCounter = { n: 0 }, baseTime = "2026-04-26T20:00:00.000Z"): Services {
   const start = Date.parse(baseTime);
   return {
     fetch: fetchFn,
-    ai: unusedAi,
+    ai: embeddingAi(),
     lookup: PUBLIC_LOOKUP,
     now: () => new Date(start + idCounter.n * 1000).toISOString(),
     newId: () => {

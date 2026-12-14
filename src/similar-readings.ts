@@ -12,10 +12,9 @@
 import type { Context } from "hono";
 import type { AppBindings } from "./middleware";
 import type { Services } from "./services";
-import { fromSql } from "./control-plane/db";
+import type { ProviderName } from "./control-plane/provider-credentials";
 import {
   createPaidAi,
-  createPaidFetch,
   ProviderAccountError,
   SpendAdmissionError,
   spendRpcFor,
@@ -28,14 +27,8 @@ import {
   releaseProcessingLeases,
   StaleProcessingLeaseError,
 } from "./control-plane/processing-leases";
-import { PROVIDER_OPENAI, type ProviderName } from "./control-plane/provider-credentials";
-import {
-  paidAuthorizationFor,
-  providerKeyNeeded,
-  tenantProviderKeysEnabled,
-  TenantProviderKeyError,
-} from "./control-plane/tenant-provider-keys";
-import { BadEmbeddingResponseError, embed, OpenAIError, WorkersAiError } from "./modules/embeddings";
+import { TenantProviderKeyError } from "./control-plane/tenant-provider-keys";
+import { BadEmbeddingResponseError, embed, WorkersAiError } from "./modules/embeddings";
 import { closenessOf, embeddingModelFor } from "./modules/embeddings/models";
 import { RateLimitedError, retryDepsFromEnv } from "./modules/http-retry";
 import { relationshipTargetIds } from "./modules/relationship-targets";
@@ -78,13 +71,7 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
   const principal = c.get("principal");
   const tenantId = String(principal.tenantId);
   const sql = c.get("sql");
-  const db = fromSql(sql);
   const model = embeddingModelFor(env);
-  // Embedding on Workers AI needs no key of the reader's.
-  const needed = model.provider === "openai"
-    ? await providerKeyNeeded(env, db, tenantId, [PROVIDER_OPENAI])
-    : null;
-  if (needed) return respond(c, { kind: "key_required", provider: needed });
 
   const clock = () => nowMs(services);
   // Not services.newId, which mints reading ids: the lease and every
@@ -107,9 +94,7 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
   try {
     const { embeddings } = await embed([parsed.data.query], "query", {
       model,
-      fetch: createPaidFetch({ ...dispatch, fetch: services.fetch, authorization: paidAuthorizationFor(env, db, tenantId) }),
       ai: createPaidAi({ ...dispatch, ai: services.ai(env) }),
-      ...(tenantProviderKeysEnabled(env) ? {} : { apiKey: env.OPENAI_API_KEY }),
       retry: retryDepsFromEnv(env),
     });
     embedding = embeddings[0]!;
@@ -164,7 +149,6 @@ function refusalOf(error: unknown): Refusal | null {
   // fetch rejects with a TypeError when the request got no response at all.
   if (
     error instanceof RateLimitedError ||
-    error instanceof OpenAIError ||
     error instanceof BadEmbeddingResponseError ||
     error instanceof WorkersAiError ||
     error instanceof TypeError

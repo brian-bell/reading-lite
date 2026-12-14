@@ -509,8 +509,8 @@ return path is per origin.
   organization to its term.
 - **Find by meaning and More like this.** (reading-lite-kl7y.5) Find's
   Meaning mode sends the question to `POST /api/readings/search`, which embeds
-  it once, a paid call: on the reader's OpenAI key under an OpenAI
-  `EMBEDDING_MODEL`, on Workers AI otherwise (see Embedding provider below).
+  it once on Workers AI, a paid call that needs no provider key (see
+  Embeddings below).
   The question never enters the URL: it travels in the history entry that
   asked it, so Back shows the answer again from the cache and a reload drops
   both rather than spend again. Each result shows a closeness band, Close,
@@ -549,8 +549,8 @@ return path is per origin.
   sample library, linked card by card and as a whole at `/samples`. Signed in,
   a reader whose `whoami` says `needs_provider_key: true` and whose library's
   first unfiltered page has no readings opens `/desk` on three steps: open
-  the samples, connect a key (the provider page's OpenAI key section, embedded,
-  with the Anthropic and Gemini sections beside it under Workers AI embeddings),
+  the samples, connect a key (the provider page's OpenAI key section, with the
+  Anthropic and Gemini sections beside it),
   and save. The save step is an `aria-disabled` button until the key connects,
   then a link to `/save` in the same document. The `/` route reads that page
   only for a keyless reader. A visit that opened on the steps keeps them while
@@ -567,11 +567,9 @@ return path is per origin.
   and no Try again. Connecting a key clears the flag in the cached identity.
   A removal reads identity again, since only the backend knows whether a key
   is required.
-- **Embedding provider.** `vite.config.ts` reads `EMBEDDING_MODEL` from the
-  root `wrangler.toml` for the environment being built (`CLOUDFLARE_ENV`). With
-  a Workers AI model the key gate, account copy, and legal pages stop asking for
-  an OpenAI key for embeddings. A build without the root file, such as the
-  docker compose frontend, reads as OpenAI.
+- **Embeddings.** Every environment embeds on Workers AI, through the Worker.
+  The key gate, account copy, and legal pages ask for an OpenAI key only when
+  the reader's summaries use OpenAI; the frontend does not choose an embedder.
 - **Theme.** A `theme` cookie (`system`, `light`, `dark`; no identity) is read
   during the server render and sets `<html data-theme>`. System leaves the
   attribute off and follows `prefers-color-scheme`. Tokens in

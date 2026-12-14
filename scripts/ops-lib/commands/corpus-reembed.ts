@@ -79,10 +79,6 @@ async function runReembed(argv: string[], deps: CorpusReembedDeps): Promise<numb
   const env = { ...loadDotVars(".dev.vars"), ...deps.env };
   const bucket = values.bucket ?? env.READING_LITE_BUCKET ?? "reading-lite";
   const billingTenant = resolveBillingTenant(values["billing-tenant"], { tenant, execute });
-  const apiKey = env.OPENAI_API_KEY;
-  if (execute && model.provider === "openai" && !apiKey) {
-    throw new UsageError("--execute with an OpenAI model requires OPENAI_API_KEY");
-  }
 
   return withOperatorCorpus(
     {
@@ -94,7 +90,7 @@ async function runReembed(argv: string[], deps: CorpusReembedDeps): Promise<numb
     deps.openSql,
     async ({ sql, tenantId }) => {
       const missing = await readingsWithoutEmbedding(sql, tenantId, model.id);
-      const size = INPUTS_PER_CALL[model.provider];
+      const size = INPUTS_PER_CALL;
       const summary = {
         executed: execute,
         model: model.id,
@@ -113,7 +109,6 @@ async function runReembed(argv: string[], deps: CorpusReembedDeps): Promise<numb
               model,
               command: "corpus-reembed",
               paid: { fetch: paidFetch, spend },
-              ...(apiKey === undefined ? {} : { apiKey }),
               now: deps.now,
               openAi: deps.openAi,
             },

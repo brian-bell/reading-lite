@@ -398,7 +398,7 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 | `AUTH_PREVIOUS_ROOT_SECRET` | optional, previous root during a bounded rotation window |
 | `PROVIDER_KEY_SECRET` | 256-bit hex HKDF root for tenant provider keys (AES-256-GCM). Required where `TENANT_PROVIDER_KEYS=1` (staging and production); set it before turning the switch on in any other environment. Separate from `AUTH_ROOT_SECRET` |
 | `PROVIDER_KEY_PREVIOUS_SECRET` | optional, previous provider-key root during a bounded rotation window |
-| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): embeddings, and the default OpenAI summarizer. Staging and production do not hold it; put it back before switching off |
+| `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): the default OpenAI summarizer. Staging and production do not hold it; put it back before switching off |
 | `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
 | `X_API_BEARER_TOKEN` | only for `x.com` / `twitter.com` status URL imports |
 | `RESEND_API_KEY` | required on staging/production, magic-link auth mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
@@ -410,8 +410,8 @@ production, `"0"` locally.
 With `TENANT_PROVIDER_KEYS=1` the Worker uses neither deployment key. Each
 paid call carries one of the reader's own keys from
 `tenant_provider_credentials` ([ADR 0004](decisions/0004-tenant-provider-credentials.md)).
-With an OpenAI embedding model the OpenAI key pays for embeddings; with a
-Workers AI model the operator does and no reader key is used for them.
+Embeddings always run on Workers AI, paid by the operator; no reader key is
+used for them.
 Summaries and both judges use the key of
 the reader's summarization provider: the OpenAI key by default, or the
 Anthropic or Gemini key when the reader chose that provider on
@@ -2816,15 +2816,17 @@ meaning search until they do.
    `--model` defaults to the Workers AI model. Workers AI is reached through
    Wrangler's platform proxy, so the shell needs a Wrangler login for the
    account. Spend is admitted through `OperatorSpend`, as for other operator
-   tools. Set `OPENAI_API_KEY` only for an OpenAI model.
+   tools.
 3. Set `EMBEDDING_MODEL` for the environment and deploy.
 4. Run `reembed` again for readings published between steps 2 and 3, then
    `corpus refresh-neighbours --full` so stored similarity snapshots use the new
    model's scores.
 
-The old model's vectors stay, so switching back is a variable change and a
-deploy. Publication drops a reading's vectors of other models, so run `reembed`
-for the old model afterwards to cover readings published in between.
+Vectors are kept per model, but only Qwen3 vectors exist now: the OpenAI
+vectors were deleted once production had switched (REL-25). A future model
+needs its own `reembed` before its switch, and publication drops a reading's
+vectors of other models, so run `reembed` for the new model afterwards to cover
+readings published in between.
 
 ## Local Postgres
 

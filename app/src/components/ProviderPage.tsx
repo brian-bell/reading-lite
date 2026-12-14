@@ -33,7 +33,6 @@ import {
   OfflineNotice,
   ServerError,
 } from "./ReadingStates";
-import { WORKERS_AI_EMBEDDINGS } from "../embedding-provider";
 
 // The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
 // optional Anthropic and Gemini keys and which of the three summarizes
@@ -211,10 +210,7 @@ function SummariesSection({ settings }: { settings: ProviderSettings }) {
       </h2>
       <p className="provider-text">
         The provider you choose writes each summary and decides how readings connect and where they disagree.{" "}
-        {WORKERS_AI_EMBEDDINGS
-          ? "Search and related readings need no provider key. "
-          : "Embeddings always use your OpenAI key. "}
-        A change applies to readings processed after it.
+        Search and related readings need no provider key. A change applies to readings processed after it.
       </p>
       <ProviderChoice settings={settings} />
       <EffortChoice settings={settings} />
@@ -233,11 +229,9 @@ function withArticle(provider: ProviderId): string {
  * What an option says after its model: why it can't be chosen yet, or, when
  * it is the choice and its key can't be used, the two ways on. Only an option
  * that isn't the choice is disabled: a checked, disabled radio reads as if
- * nothing were chosen. The OpenAI option says nothing while OpenAI makes the
- * embeddings, since its key is then needed whichever is chosen.
+ * nothing were chosen.
  */
 function providerNoteOf(settings: ProviderSettings, provider: ProviderId): { text: string; disabled: boolean } | null {
-  if (provider === "openai" && !WORKERS_AI_EMBEDDINGS) return null;
   const status = credentialOf(settings, provider)?.status;
   if (status === "active") return null;
   const { name } = PROVIDERS[provider];
