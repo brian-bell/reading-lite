@@ -200,7 +200,7 @@ export async function serveLibraryInBrowser(
  * Serves `GET /api/desk` in the browser from the pack's first-visit desk, the
  * body the stub entrypoint gives the server render. The desk page reads it
  * on the server, so only its status refresh and a client-side navigation to
- * it ask here, as do the desk toggles and the session bar on other pages.
+ * it ask here.
  * `requests` records each request's path and query.
  */
 export async function serveDeskInBrowser(page: Page, requests: string[] = []): Promise<void> {

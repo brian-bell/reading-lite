@@ -153,34 +153,16 @@ members and name come from one snapshot.
 
 ## Desk routes
 
-The desk holds at most three readings the reader means to read next
-(reading-lite-kl7y.6). It lives in `reading_desk`, a side table cascading from
-`readings`, so a purge or wipe frees the slot. Writes require `readings:write`
-and answer 200 `{ desk: [id, …] }` in position order.
-
-| Method and path | Behavior |
-|---|---|
-| `POST /api/desk` | `{ id }`; appends the reading. A reading already on the desk returns 200 unchanged, whatever its status. 404 for an unknown id; 409 `not_ready` unless the reading is ready; 409 `desk_full` `{ limit: 3 }` for a fourth |
-| `DELETE /api/desk/:id` | Removes the reading; a reading not on the desk is a no-op. 404 for an unknown id |
-| `DELETE /api/desk` | Clears the desk |
-
-Each write takes the tenant's desk lock and the reading row `FOR SHARE`, then
-renumbers the desk 1..n, closing a gap a purge left. A write never updates the
-reading row, so it changes neither its `updated_at` nor the version a
-concurrent reprocess compares. List rows and `GET /api/readings/:id` carry
-`desk_position` (1–3) only for a reading on the desk; it is response state, not
-part of the stored manifest, and the [archive](archive-export.md) carries it.
-
 `GET /api/desk?since=<ISO>` (`readings:read`, reading-lite-kl7y.7) is the desk
 page's one read: a READ ONLY snapshot whose rows are list items after read-time
 staleness, grouped by the status staleness leaves them with.
 
 | Group | Rows | Order and bound |
 |---|---|---|
-| `on_desk` | The desk, any status | Position; at most 3 |
+| `on_desk` | Always empty. Kept for one release because the previous frontend, live while the Worker deploys, requires the field | none |
 | `needs_you` | Failed, or ready with a failed reprocess as `last_attempt` and no attempt running. A ready reading leaves when that reprocess `finished_at` is more than 7 days before the request | Newest first; 20, plus `needs_you_total` |
 | `processing` | Pending | Newest first; 20, plus `processing_total` |
-| `ready_since` | Ready, `created_at` after `since`, not on the desk | Newest first; 10, plus `ready_since_total` |
+| `ready_since` | Ready, `created_at` after `since` | Newest first; 10, plus `ready_since_total` |
 
 Without `since`, `ready_since` is empty and its total 0; a `since` that is not
 an ISO date-time is 400. A ready reading leaves `needs_you` when its failed

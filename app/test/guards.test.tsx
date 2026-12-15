@@ -1,18 +1,17 @@
 // The frontend's guards no other layer catches: the API client's same-origin
 // and CSRF rules, the return-path allowlist, a 401 as the only sign-out, the
-// save and reprocess refusals the pages render as states, the desk toggle's
-// write, and untrusted Markdown kept off the page. The smoke suite owns the built Worker's routes
+// save and reprocess refusals the pages render as states, and untrusted
+// Markdown kept off the page. The smoke suite owns the built Worker's routes
 // and tenant isolation; the browser suite owns a real sign-in and save.
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CSRF_HEADER, apiFetch } from "../src/api/client";
 import { ApiError } from "../src/api/errors";
 import { LOGIN_NEXT_STORAGE_KEY, consumeReturnPath, rememberReturnPath, safeReturnPath } from "../src/auth/return-path";
 import { catalogEmptyCopy, catalogSearchOf, catalogViewOf } from "../src/catalog";
 import { createQueryClient, sessionEndedQueryKey } from "../src/auth/session";
-import { DeskToggle } from "../src/components/DeskToggle";
 import { ReadingSummary } from "../src/components/ReadingSummary";
 import { SourceMarkdown } from "../src/components/ReadingSource";
 import { whoamiQueryKey, type Identity } from "../src/identity";
@@ -214,83 +213,6 @@ describe("frontend guards", () => {
       expect(() => submitFromResponse(status, { error: "nope" }), `save ${status}`).toThrow(ApiError);
       expect(() => reprocessFromResponse(status, { error: "nope" }), `reprocess ${status}`).toThrow(ApiError);
     }
-  });
-
-  // Acceptance matrix, Desk writes: the toggle knows the cap from the desk
-  // read, before any write; a 404 frees the gone reading's slot; a 409 is
-  // said inline; a write refreshes the desk, the library and the reading.
-  it("writes the desk, refreshes what it changed, and says why a toggle cannot add", async () => {
-    let onDesk = ["rd_b", "rd_c", "rd_d"];
-    const writes: [answer: Response, after: string[]][] = [
-      [new Response(JSON.stringify({ error: "not found" }), { status: 404 }), ["rd_c", "rd_d"]],
-      [new Response(JSON.stringify({ error: "nope", code: "not_ready" }), { status: 409 }), ["rd_c", "rd_d"]],
-      [new Response(JSON.stringify({ desk: ["rd_c", "rd_d", "rd_a"] })), ["rd_c", "rd_d", "rd_a"]],
-    ];
-    const calls: Request[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (request: Request) => {
-        if (request.method === "GET" && new URL(request.url).pathname === "/api/desk") {
-          const rows = onDesk.map((id) => ({ id, url: `https://example.com/${id}`, status: "ready", title: id }));
-          return new Response(
-            JSON.stringify({
-              on_desk: rows,
-              needs_you: [],
-              needs_you_total: 0,
-              processing: [],
-              processing_total: 0,
-              ready_since: [],
-              ready_since_total: 0,
-            }),
-          );
-        }
-        calls.push(request);
-        const [answer, after] = writes.shift()!;
-        onDesk = after;
-        return answer;
-      }),
-    );
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(whoamiQueryKey, identity("csrf-a"));
-    for (const key of [["library", { offset: 0 }], ["reading", "rd_a"], ["reading", "rd_x"]]) {
-      queryClient.setQueryData(key, {});
-    }
-    const toggles = render(
-      <QueryClientProvider client={queryClient}>
-        <DeskToggle reading={{ id: "rd_a" }} />
-        <DeskToggle reading={{ id: "rd_b", desk_position: 1 }} />
-        <DeskToggle reading={{ id: "rd_x" }} />
-      </QueryClientProvider>,
-    );
-    const put = screen.getAllByRole("button", { name: "Put on desk" });
-    expect(screen.getByRole("button", { name: "Take off desk" }), "on the desk").toHaveAttribute("aria-pressed", "true");
-    expect(put[0], "off the desk").toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(put[0], "a full desk is known from the read").toBeDisabled());
-    expect(put[1]).toBeDisabled();
-    expect(toggles.getAllByText("Three readings at a time"), "with the reason in text").toHaveLength(2);
-
-    fireEvent.click(screen.getByRole("button", { name: "Take off desk" }));
-    await waitFor(() => expect(put[1], "a reading purged elsewhere frees its slot").toBeEnabled());
-    fireEvent.click(put[1]!);
-    expect(await toggles.findByText("Only ready readings can go on the desk")).toBeVisible();
-
-    for (const key of [["library", { offset: 0 }], ["reading", "rd_a"], ["reading", "rd_x"]]) {
-      queryClient.setQueryData(key, {});
-    }
-    fireEvent.click(put[0]!);
-    await waitFor(() => expect(put[1], "a fourth is held back").toBeDisabled());
-    const post = calls[2]!;
-    expect(post.method).toBe("POST");
-    expect(new URL(post.url).pathname).toBe("/api/desk");
-    expect(await post.json()).toEqual({ id: "rd_a" });
-    expect(post.headers.get("x-expected-tenant"), "pinned to the rendered account").toBe("usr_a");
-    const invalidated = (key: unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
-    await waitFor(() =>
-      expect(
-        [invalidated(["library", { offset: 0 }]), invalidated(["reading", "rd_a"]), invalidated(["reading", "rd_x"])],
-        "the library and this reading, not another",
-      ).toEqual([true, true, false]),
-    );
   });
 
   // The captured page is untrusted and the summary is written from it.

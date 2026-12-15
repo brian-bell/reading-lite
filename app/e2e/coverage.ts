@@ -69,7 +69,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
   },
   // Signed in, the pack's first-visit desk, rendered on the server
   // (reading-lite-kl7y.7): failures and a failed reprocess under Needs you,
-  // the pending rows, two readings on the desk, and what arrived this week.
+  // the pending rows, the inbox, and what arrived this week.
   {
     name: "desk-signed-in",
     path: "/desk",
@@ -97,11 +97,8 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(inbox.getByRole("link", { name: "Notes from the margins workshop", exact: true })).toBeVisible();
       await expect(inbox.getByRole("link", { name: "Show all 6", exact: true })).toBeVisible();
       await expect(inbox.getByText("What the archive forgot")).toHaveCount(0);
-      const onDesk = page.getByRole("region", { name: "On your desk" });
-      await expect(onDesk.getByRole("link", { name: "Start" })).toBeVisible();
-      await expect(onDesk.getByRole("button", { name: "Take off desk" })).toHaveCount(2);
-      const readySince = page.getByRole("region", { name: /^Ready since / });
-      await expect(readySince.getByRole("button", { name: "Put on desk" }).first()).toBeEnabled();
+      await expect(page.getByRole("region", { name: /^Ready since / }).getByRole("link").first()).toBeVisible();
+      await expect(page.getByRole("region", { name: "On your desk" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Provider" }).getByText("OpenAI key ending c0de")).toBeVisible();
       const digest = page.getByRole("region", { name: "Next digest" });
       await expect(digest.getByText(`${E2E_DIGEST_PREVIEW.scheduled.items.length} readings so far`)).toBeVisible();
@@ -116,11 +113,9 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     state: "signed-in",
     heading: "Library",
     // The pending row makes the page check itself every 15 s in the browser
-    // (#409), and the frontend Worker answers /api/* with 404 by design. The
-    // desk toggles read what is on the desk.
+    // (#409), and the frontend Worker answers /api/* with 404 by design.
     stub: async (page) => {
       await serveLibraryInBrowser(page);
-      await serveDeskInBrowser(page);
     },
     prepare: async (page) => {
       const list = page.getByRole("list", { name: "Readings" });
@@ -139,7 +134,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     stub: async (page) => {
       await serveReadingsInBrowser(page);
       await serveLibraryInBrowser(page);
-      await serveDeskInBrowser(page);
     },
     prepare: async (page) => {
       await expect(page.getByRole("status").filter({ hasText: /^1 of \d+$/ })).toBeVisible();
@@ -154,7 +148,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     stub: async (page) => {
       await serveReadingsInBrowser(page);
       await serveLibraryInBrowser(page);
-      await serveDeskInBrowser(page);
     },
     prepare: async (page) => {
       const searches: string[] = [];
@@ -309,7 +302,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     stub: async (page) => {
       await serveDigestPreviewInBrowser(page);
       await serveReadingsInBrowser(page);
-      await serveDeskInBrowser(page);
     },
     prepare: async (page) => {
       await expect(page.getByText("Goes out Monday 14 September at 08:00, Europe/London.")).toBeVisible();

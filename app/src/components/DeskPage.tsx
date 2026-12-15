@@ -1,32 +1,26 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { accountViewOf, type AccountView } from "../account-state";
-import { clearDesk } from "../api/desk";
 import { deskInboxFold, deskQuietOf, type DeskInboxFold } from "../inbox";
 import { inboxQueryOptions } from "../inbox-query";
-import { NetworkError, isUnauthorized } from "../api/errors";
+import { NetworkError } from "../api/errors";
 import {
-  DESK_CAP,
-  DESK_QUERY_ROOT,
   agoLabel,
   needsYouLine,
-  onDeskQueryKey,
   serializeVisitCookie,
   stageLabel,
   type DeskRead,
   type DeskResult,
-  type OnDeskEntry,
   type Visit,
   type VisitAt,
 } from "../desk";
 import { deskQueryOptions } from "../desk-query";
 import { digestPreviewQueryKey } from "../digest-preview";
-import { needsProviderKey, whoamiQueryKey, type Identity } from "../identity";
+import { needsProviderKey, type Identity } from "../identity";
 import { whoamiQueryOptions } from "../identity-query";
 import type { LibraryRow } from "../library";
 import { libraryQueryOptions } from "../library-query";
-import { libraryBadge } from "../library-card";
 import { useNeedsYou } from "../needs-you-dismissals";
 import {
   FIRST_LIBRARY_PAGE,
@@ -46,7 +40,6 @@ import {
   type ProviderUsage,
 } from "../provider";
 import { providerQueryOptions, providerUsageQueryOptions } from "../provider-query";
-import { expectedLayoutOf } from "../reading";
 import { dateOn, hostnameOf } from "../reading-presentation";
 import { catalogIndexQueryKey } from "../catalog";
 import { THREADS_QUERY_ROOT } from "../threads";
@@ -54,7 +47,6 @@ import { librarySchedule } from "../status-refresh";
 import { ConnectKeyLink } from "./ConnectKey";
 import { DeskInboxSection } from "./DeskInbox";
 import { NextDigestTile } from "./DigestPage";
-import { DeskToggle } from "./DeskToggle";
 import { Icon } from "./Icon";
 import { PageHeading, PageStateFocus, focusPageHeading } from "./PageHeading";
 import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, ServerError } from "./ReadingStates";
@@ -210,7 +202,6 @@ function DeskSections({ desk, visit, identity }: { desk: DeskRead; visit: VisitA
     {
       needsYou: needsYouCount,
       processing: desk.processing_total,
-      onDesk: desk.on_desk.length,
       readySince: desk.ready_since_total,
     },
     inbox.fold,
@@ -259,7 +250,6 @@ function DeskSections({ desk, visit, identity }: { desk: DeskRead; visit: VisitA
         </DeskSection>
       ) : null}
       {quiet === "empty" ? <DeskEmpty identity={identity} /> : null}
-      {quiet === "occupied" ? <OnYourDesk rows={desk.on_desk} /> : null}
       {desk.ready_since.length > 0 ? (
         <DeskSection
           title={`Ready since ${dateOn(new Date(visit.since).toISOString())}`}
@@ -267,9 +257,7 @@ function DeskSections({ desk, visit, identity }: { desk: DeskRead; visit: VisitA
           note="Processed since your last visit."
         >
           {desk.ready_since.map((row) => (
-            <DeskRow key={row.id} title={titleOf(row)} note={row.tldr ?? hostnameOf(row.url)} to={row.id}>
-              <DeskToggle reading={deskReadingOf(row)} />
-            </DeskRow>
+            <DeskRow key={row.id} title={titleOf(row)} note={row.tldr ?? hostnameOf(row.url)} to={row.id} />
           ))}
           {desk.ready_since_total > desk.ready_since.length ? (
             <li className="desk-row desk-row-more">
@@ -304,14 +292,6 @@ function processingLine(row: LibraryRow, now: number): string {
   return ago ? `${stage} · saved ${ago}` : stage;
 }
 
-function deskReadingOf(row: LibraryRow) {
-  return {
-    id: row.id,
-    ...(row.title === undefined ? {} : { title: row.title }),
-    ...(row.desk_position === undefined ? {} : { desk_position: row.desk_position }),
-  };
-}
-
 function MoreRow({ shown, total }: { shown: number; total: number }) {
   if (total <= shown) return null;
   return (
@@ -342,118 +322,19 @@ function DeskEmpty({ identity }: { identity: Identity }) {
   );
 }
 
-/**
- * The readings on the desk, in position order: Start on the first, and each
- * one's own Take off desk. A reading that went pending or failed after it was
- * put there stays, with its badge. Clear the desk takes them all off.
- */
-function OnYourDesk({ rows }: { rows: readonly LibraryRow[] }) {
-  return (
-    <DeskSection
-      title="On your desk"
-      tone="focus"
-      aside={<DeskSlots filled={rows.length} />}
-      note={rows.length ? `${rows.length} of ${DESK_CAP}. Open the first to start a session.` : undefined}
-      footer={rows.length ? <ClearDesk /> : undefined}
-    >
-      {rows.length === 0 ? (
-        <li className="desk-row desk-row-empty">
-          <p className="desk-row-note">Nothing yet. Put a reading here from the library, or from what arrived below.</p>
-        </li>
-      ) : (
-        rows.map((row, index) => {
-          const badge = libraryBadge(row);
-          return (
-            <DeskRow
-              key={row.id}
-              title={titleOf(row)}
-              note={row.tldr ?? hostnameOf(row.url)}
-              to={row.id}
-              index={index + 1}
-              badge={badge ? <span className={`status-badge status-badge-${badge.kind}`}>{badge.label}</span> : undefined}
-            >
-              {index === 0 ? (
-                <Link to="/readings/$id" params={{ id: row.id }} className="button button-primary">
-                  Start
-                </Link>
-              ) : null}
-              <DeskToggle reading={deskReadingOf(row)} compact />
-            </DeskRow>
-          );
-        })
-      )}
-    </DeskSection>
-  );
-}
-
-function ClearDesk() {
-  const queryClient = useQueryClient();
-  const [failed, setFailed] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () =>
-      clearDesk(queryClient, expectedLayoutOf(queryClient.getQueryData<Identity | null>(whoamiQueryKey))),
-    retry: 0,
-    onSuccess: (outcome) => {
-      if (outcome.kind === "desk") queryClient.setQueryData<OnDeskEntry[]>(onDeskQueryKey, []);
-    },
-    onSettled: (_outcome, error) => {
-      if (error instanceof NetworkError && error.offline) return;
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: DESK_QUERY_ROOT }),
-        queryClient.invalidateQueries({ queryKey: ["library"] }),
-        queryClient.invalidateQueries({ queryKey: ["reading"] }),
-      ]);
-    },
-  });
-  function clear() {
-    if (mutation.isPending) return;
-    setFailed(null);
-    mutation.mutateAsync().then(
-      (outcome) => {
-        if (outcome.kind === "forbidden") setFailed("You don't have permission to change the desk.");
-        else if (outcome.kind === "account-changed") {
-          setFailed("This tab is signed in to a different account than the page expects.");
-        }
-      },
-      (error: unknown) => {
-        if (!isUnauthorized(error)) setFailed("Couldn't clear the desk. Try again.");
-      },
-    );
-  }
-  return (
-    <div className="desk-section-footer">
-      <button
-        type="button"
-        className="button button-quiet"
-        aria-disabled={mutation.isPending || undefined}
-        onClick={clear}
-      >
-        Clear the desk
-      </button>
-      <p className="desk-toggle-note" role="status">
-        {failed}
-      </p>
-    </div>
-  );
-}
-
 function DeskSection({
   title,
   count,
   note,
   tone,
-  aside,
-  footer,
   children,
 }: {
   title: string;
   /** Shown beside the title; the list itself carries the count for assistive technology. */
   count?: number;
   note?: string;
-  /** `danger` rules the section's left edge; `focus` lifts it as the page's centre. */
-  tone?: "danger" | "focus";
-  aside?: ReactNode;
-  footer?: ReactNode;
+  /** `danger` rules the section's left edge. */
+  tone?: "danger";
   children: ReactNode;
 }) {
   const className = tone ? `desk-section desk-section-${tone}` : "desk-section";
@@ -466,11 +347,9 @@ function DeskSection({
             {count}
           </span>
         ) : null}
-        {aside ? <div className="desk-section-aside">{aside}</div> : null}
         {note ? <p className="form-hint desk-section-note">{note}</p> : null}
       </div>
       <ul className="desk-rows">{children}</ul>
-      {footer}
     </section>
   );
 }
@@ -483,34 +362,22 @@ function DeskRow({
   title,
   note,
   to,
-  index,
   live,
-  badge,
   children,
 }: {
   title: string;
   note: string;
   to?: string;
-  /** The reading's place on the desk. */
-  index?: number;
   /** A running attempt: a live mark before the title. */
   live?: boolean;
-  badge?: ReactNode;
   children?: ReactNode;
 }) {
-  const marked = index !== undefined || live;
+  const marked = live;
   const className = ["desk-row", to ? "desk-row-linked" : "", marked ? "desk-row-marked" : ""].filter(Boolean).join(" ");
   return (
     <li className={className}>
-      {index !== undefined ? (
-        <span className="desk-row-index" aria-hidden="true">
-          {index}
-        </span>
-      ) : live ? (
-        <span className="desk-row-live" aria-hidden="true" />
-      ) : null}
+      {live ? <span className="desk-row-live" aria-hidden="true" /> : null}
       <div className="desk-row-text">
-        {badge ? <p className="desk-row-badge">{badge}</p> : null}
         <p className="desk-row-title">
           {to ? (
             <Link to="/readings/$id" params={{ id: to }}>
@@ -530,17 +397,6 @@ function DeskRow({
         </span>
       ) : null}
     </li>
-  );
-}
-
-/** The desk's three slots, filled left to right. */
-function DeskSlots({ filled }: { filled: number }) {
-  return (
-    <span className="desk-slots" aria-hidden="true">
-      {Array.from({ length: DESK_CAP }, (_, i) => (
-        <span key={i} className={i < filled ? "desk-slot desk-slot-filled" : "desk-slot"} />
-      ))}
-    </span>
   );
 }
 

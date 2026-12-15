@@ -176,16 +176,14 @@ return path is per origin.
   the failure's headline, `needsYouLine`), Inbox (the five newest staged
   items, read in the browser, then Show all when more are staged; a blocked
   inbox read stays in that section), Processing (stage and saved time,
-  refreshed on the library's bounded schedule while any row is pending), On
-  your desk (slots, Start on the first, a take-off control on each, Clear the
-  desk), Ready since the visit's start (a Put on desk toggle on each), and
-  the Next digest and provider tiles, each read in the browser and each
+  refreshed on the library's bounded schedule while any row is pending),
+  Ready since the visit's start, and the Next digest and provider tiles, each read in the browser and each
   failing on its own. "Nothing needs you." with Save a
   reading (Connect a key for a reader with none) and Library shows only when
   the reading groups are empty and the inbox is empty. A keyless reader whose
   library is empty sees the three steps instead. While that read is
   still pending and the reading groups are empty, the desk withholds that
-  sentence and On your desk. "Ready since" comes from the
+  sentence. "Ready since" comes from the
   `rl_visit` cookie (`src/desk.ts`, `visitAt`): a first-party
   `previous.latest` pair with no identity, like the theme, read on the
   server, a new visit after two hours away, seven days on a first visit and
@@ -194,17 +192,6 @@ return path is per origin.
   hydration name the same date and the same "saved … ago". Signed out, `/`
   is the landing. The library's old address,
   `/?q=&tag=&offset=`, redirects to `/library` with the same parameters.
-- **Desk toggles and the session bar.** Put on desk / Take off desk sit on
-  library cards and above a ready reading's title (reading-lite-kl7y.6). What
-  is on the desk is its own query (`src/on-desk-query.ts`): read from
-  `GET /api/desk` wherever a toggle or the session bar shows, set by the desk
-  page's read, and replaced by each write's answer. So a toggle is disabled
-  with "Three readings at a time" as soon as the desk is full, not only after
-  a 409. On a reading that is on the desk the session bar takes the toggle's
-  place: "On your desk · n of m", the next reading's title, Done and next (or
-  Done, clear the desk on the last), and Pause back to the desk. The reading
-  route reads what is on the desk during the server render, so the bar
-  renders whole.
 - **Library.** Signed in, `/library` reads the page `?offset=` names from `GET /api/readings`
   during the server render through `BACKEND.list` (`src/library-query.ts`), so
   it is dehydrated and hydration makes no list request; a client-side visit
@@ -481,7 +468,13 @@ return path is per origin.
   or a promote the server did not retain leaves the cached list. A row that
   stays, including a refused promote and one the server retained, reads its
   item again. Both writes invalidate the exact inbox list and the desk. The
-  open item query stays mounted. A promote never sends `email`.
+  open item query stays mounted. A promote never sends `email`. On the Desk's
+  Inbox section the same promote does not navigate: the item leaves the
+  section, the reading shows under Processing, and one status line names it
+  ("Added … to your library.", "… is already in your library.", or "… is
+  already saved and still processing.") with an Open link. The line stays
+  until the next add or discard and keeps the section drawn when the inbox
+  empties; focus moves to the next item's Add to library, else to Open.
 - **Threads.** `/threads` and `/threads/:id` (reading-lite-kl7y.3) group the
   library by the connections and tensions between its readings. Both are under
   `src/routes/_authed`, and their loaders read during the server render

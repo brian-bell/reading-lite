@@ -1,13 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { deskFromResponse, deskWriteFromResponse, type DeskResult, type DeskWriteOutcome } from "../desk";
-import { apiFetch, forbiddenOrSwitched } from "./client";
+import { deskFromResponse, type DeskResult } from "../desk";
+import { apiFetch } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
 // Browser path for the desk: same-origin /api/desk with the session cookie
-// and CSRF token (ADR 0003), pinned to the account the page was rendered
-// for. A write's 403 is read twice, as a capture's is (api/capture.ts): the
-// CSRF check runs before the pin, so a tab another account signed in to gets
-// 403, and only whoever is signed in now tells the two apart.
+// (ADR 0003), pinned to the account the page was rendered for.
 
 function pinOf(expectedTenant: string | undefined): Record<string, string> {
   return expectedTenant === undefined ? {} : { [EXPECTED_TENANT_HEADER]: expectedTenant };
@@ -34,29 +31,4 @@ export async function fetchDesk(
     ...(signal === undefined ? {} : { signal }),
   });
   return deskFromResponse(response.status, await bodyOf(response));
-}
-
-export async function writeDesk(
-  queryClient: QueryClient,
-  id: string,
-  put: boolean,
-  expectedTenant: string | undefined,
-): Promise<DeskWriteOutcome> {
-  const pin = pinOf(expectedTenant);
-  const response = await apiFetch(
-    queryClient,
-    put ? "/api/desk" : `/api/desk/${encodeURIComponent(id)}`,
-    put
-      ? { method: "POST", headers: { "content-type": "application/json", ...pin }, body: JSON.stringify({ id }) }
-      : { method: "DELETE", headers: pin },
-  );
-  const outcome = deskWriteFromResponse(response.status, await bodyOf(response));
-  return outcome.kind === "forbidden" ? forbiddenOrSwitched(queryClient) : outcome;
-}
-
-/** DELETE /api/desk: every reading off the desk. */
-export async function clearDesk(queryClient: QueryClient, expectedTenant: string | undefined): Promise<DeskWriteOutcome> {
-  const response = await apiFetch(queryClient, "/api/desk", { method: "DELETE", headers: pinOf(expectedTenant) });
-  const outcome = deskWriteFromResponse(response.status, await bodyOf(response));
-  return outcome.kind === "forbidden" ? forbiddenOrSwitched(queryClient) : outcome;
 }

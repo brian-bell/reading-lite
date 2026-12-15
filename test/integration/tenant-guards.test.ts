@@ -194,8 +194,6 @@ describe("tenant guards", () => {
     await drainQueue(services);
     const founder = testReadingsFor(founderTenant());
     expect(await founder.hasEmbedding(id)).toBe(true);
-    const onDesk = await bearer(app, TOKEN, "/api/desk", { method: "POST", json: { id } });
-    expect(await onDesk.json(), "owner's desk").toEqual({ desk: [id] });
     const before = await bucketSnapshot();
 
     // Reads first, so a mutation that wrongly lands cannot empty a later read row.
@@ -229,8 +227,6 @@ describe("tenant guards", () => {
         unknownJson: { title: "Foreign title" },
       },
       { label: "DELETE", method: "DELETE", path: `/api/readings/${id}`, unknown: `/api/readings/${UNKNOWN_ID}` },
-      { label: "POST desk", method: "POST", path: "/api/desk", json: { id }, unknown: "/api/desk", unknownJson: { id: UNKNOWN_ID } },
-      { label: "DELETE desk entry", method: "DELETE", path: `/api/desk/${id}`, unknown: `/api/desk/${UNKNOWN_ID}` },
     ];
     for (const row of http) {
       if (!row.method) {
@@ -243,8 +239,6 @@ describe("tenant guards", () => {
       expect(unknown.status, `${row.label} unknown`).toBe(404);
       expect([foreign.status, await foreign.text()], row.label).toEqual([unknown.status, await unknown.text()]);
     }
-    const strangerClear = await bearer(app, OTHER_TOKEN_SECRET, "/api/desk", { method: "DELETE" });
-    expect(await strangerClear.json(), "another tenant clears only its own desk").toEqual({ desk: [] });
 
     for (const path of ["/api/readings", "/api/readings?q=Test%20Article"]) {
       const ids = async (token: string) =>
@@ -268,7 +262,7 @@ describe("tenant guards", () => {
     expect(unknownThread.status, "GET thread unknown").toBe(404);
     expect([foreignThread.status, await foreignThread.text()], "GET thread").toEqual([unknownThread.status, await unknownThread.text()]);
     const deskRead = async (token: string) => (await bearer(app, token, DESK_SINCE_EPOCH)).json();
-    expect(((await deskRead(TOKEN)) as { on_desk: { id: string }[] }).on_desk.map((r) => r.id), "desk read as owner").toEqual([id]);
+    expect(((await deskRead(TOKEN)) as { ready_since: { id: string }[] }).ready_since.map((r) => r.id).sort(), "desk read as owner").toEqual([id, "rd_guardpeer"].sort());
     expect(await deskRead(OTHER_TOKEN_SECRET), "desk read").toEqual(EMPTY_DESK);
 
     const tools = [
@@ -351,7 +345,7 @@ describe("tenant guards", () => {
     const since = "1970-01-01T00:00:00.000Z";
     const ownDesk = await reads.desk({ cookie: founderSession.cookie, host, since });
     expect(ownDesk.status, "FrontendReads desk as owner").toBe(200);
-    expect((ownDesk.body as { on_desk: { id: string }[] }).on_desk.map((r) => r.id)).toEqual([id]);
+    expect((ownDesk.body as { ready_since: { id: string }[] }).ready_since.map((r) => r.id)).toEqual([id]);
     expect((await reads.desk({ cookie: otherSession.cookie, host, since })).body, "FrontendReads desk").toEqual(EMPTY_DESK);
 
     expect(await bucketSnapshot(), "R2 objects").toEqual(before);
@@ -359,8 +353,7 @@ describe("tenant guards", () => {
     expect((await founder.manifest(id))?.status, "owner's reading").toBe("ready");
     expect(await founder.hasEmbedding(id), "owner's embedding").toBe(true);
     expect(await founder.urlOwnerId(url), "owner's URL claim").toBe(id);
-    const detail = (await (await bearer(app, TOKEN, `/api/readings/${id}`)).json()) as { desk_position?: number; title?: string };
-    expect(detail.desk_position, "owner's desk position").toBe(1);
+    const detail = (await (await bearer(app, TOKEN, `/api/readings/${id}`)).json()) as { title?: string };
     expect(detail.title, "a foreign rename does not land").toBe("Test Article");
   });
 

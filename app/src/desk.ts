@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AccountRead, AccountRefusal } from "./account-state";
+import type { AccountRead } from "./account-state";
 import { ApiError } from "./api/errors";
 import { LibraryRowSchema, type LibraryRow } from "./library";
 import { actingTenantOf, messageOf } from "./reading";
@@ -8,51 +8,15 @@ import { dateOn } from "./reading-presentation";
 import { failureOf, reprocessFailed } from "./reading-state";
 import { forwardedFrom, type BackendReads } from "./server/backend-reads";
 
-// The desk (reading-lite-kl7y.6, kl7y.7): at most three readings the reader
-// means to read next, and the home page that shows them beside what needs the
-// reader, what is processing, and what arrived since the last visit. The
-// writes are POST /api/desk, DELETE /api/desk/:id and DELETE /api/desk
-// (docs/api.md, Desk routes); each answers the whole desk as ids in position
-// order. The read is GET /api/desk?since=, grouped and bounded by the
+// The desk (reading-lite-kl7y.7): the home page, with what needs the reader,
+// what is processing, and what arrived since the last visit. The read is
+// GET /api/desk?since= (docs/api.md, Desk routes), grouped and bounded by the
 // backend after staleness. Pure, so every mapping is tested without a DOM;
-// api/desk.ts does the requests, desk-query.ts the queries, and DeskPage.tsx
-// and DeskToggle.tsx render what comes out.
-//
-// A reading's own place on the desk is its `desk_position`, on the list row
-// and the reading detail. Whether the desk is full, and what comes next in a
-// session, is what is on the desk under `onDeskQueryKey` (on-desk-query.ts):
-// read from GET /api/desk wherever a toggle or the session bar is shown, and
-// replaced by each write's answer.
+// api/desk.ts does the request, desk-query.ts the query, and DeskPage.tsx
+// renders what comes out.
 
-export const DESK_CAP = 3;
-export const DESK_FULL_COPY = "Three readings at a time";
-export const DESK_NOT_READY_COPY = "Only ready readings can go on the desk";
-
-/**
- * Everything the desk writes refresh; what is on the desk, the home page's
- * read and the digest preview (digest-preview.ts) sit under it.
- */
+/** Everything that refreshes the desk: the home page's read and the digest preview (digest-preview.ts) sit under it. */
 export const DESK_QUERY_ROOT = ["desk"] as const;
-export const onDeskQueryKey = ["desk", "on"] as const;
-
-/** A reading on the desk, in position order. The title names the next reading in a session. */
-export interface OnDeskEntry {
-  id: string;
-  title?: string;
-}
-
-/**
- * The desk a write answered with, as ids in position order, named from what
- * this page already knew and the reading the write was for. The refetch the
- * write starts fills in anything else.
- */
-export function onDeskAfterWrite(
-  known: readonly OnDeskEntry[] | undefined,
-  ids: readonly string[],
-  written?: OnDeskEntry,
-): OnDeskEntry[] {
-  return ids.map((id) => known?.find((entry) => entry.id === id) ?? (written?.id === id ? written : { id }));
-}
 
 /** The home page's read for one visit; `visit` is the visit's `previous`, stable while it lasts. */
 export function deskHomeQueryKey(visit: number): readonly unknown[] {
@@ -60,7 +24,6 @@ export function deskHomeQueryKey(visit: number): readonly unknown[] {
 }
 
 export const DeskReadSchema = z.looseObject({
-  on_desk: z.array(LibraryRowSchema),
   needs_you: z.array(LibraryRowSchema),
   needs_you_total: z.number(),
   processing: z.array(LibraryRowSchema),
@@ -69,7 +32,6 @@ export const DeskReadSchema = z.looseObject({
   ready_since_total: z.number(),
 });
 export interface DeskRead {
-  on_desk: LibraryRow[];
   needs_you: LibraryRow[];
   needs_you_total: number;
   processing: LibraryRow[];
@@ -208,49 +170,4 @@ const STAGE_LABELS: ReadonlyMap<string, "Fetching" | "Analyzing" | "Publishing">
 /** A processing row's stage in the reader's words; a stage added later is just "Processing". */
 export function stageLabel(stage: string | undefined): "Fetching" | "Analyzing" | "Publishing" | "Processing" {
   return (stage === undefined ? undefined : STAGE_LABELS.get(stage)) ?? "Processing";
-}
-
-const DeskWriteSchema = z.looseObject({ desk: z.array(z.string()).max(DESK_CAP) });
-
-export type DeskWriteOutcome =
-  | { kind: "desk"; desk: string[] }
-  | { kind: "full" }
-  | { kind: "not-ready" }
-  | { kind: "not-found" }
-  | AccountRefusal;
-
-export function deskWriteFromResponse(status: number, body: unknown): DeskWriteOutcome {
-  if (status === 200) {
-    const parsed = DeskWriteSchema.safeParse(body);
-    if (!parsed.success) throw new ApiError(status, "desk returned an unexpected body");
-    return { kind: "desk", desk: parsed.data.desk };
-  }
-  if (status === 404) return { kind: "not-found" };
-  if (status === 409) {
-    const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
-    if (code === "desk_full") return { kind: "full" };
-    if (code === "not_ready") return { kind: "not-ready" };
-  }
-  if (status === 403) return { kind: "forbidden" };
-  if (status === 412) return { kind: "account-changed", actingTenant: actingTenantOf(body) };
-  throw new ApiError(status, messageOf(body) ?? `desk returned ${status}`);
-}
-
-/** Whether a reading not already on the desk can be put there, by the last desk this page saw. */
-export function deskIsFullFor(id: string, knownDesk: readonly OnDeskEntry[] | undefined): boolean {
-  return knownDesk !== undefined && !knownDesk.some((entry) => entry.id === id) && knownDesk.length >= DESK_CAP;
-}
-
-/** Where a reading sits in a session, from what is on the desk: n of m, and the reading after it. */
-export interface SessionPlace {
-  position: number;
-  count: number;
-  next?: OnDeskEntry;
-}
-
-export function sessionPlaceOf(id: string, onDesk: readonly OnDeskEntry[]): SessionPlace | undefined {
-  const index = onDesk.findIndex((entry) => entry.id === id);
-  if (index === -1) return undefined;
-  const next = onDesk[index + 1];
-  return { position: index + 1, count: onDesk.length, ...(next ? { next } : {}) };
 }

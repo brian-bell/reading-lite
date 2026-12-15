@@ -1,15 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { accountViewOf } from "../account-state";
 import { NetworkError, isUnauthorized } from "../api/errors";
 import { ALREADY_PROCESSING_SENTENCE, captureRefusalSentence } from "../capture-refusal";
 import { whoamiQueryKey, type Identity } from "../identity";
-import { inboxItemName, inboxItemSize, type DeskInboxBlock, type DeskInboxFold, type InboxItemMeta } from "../inbox";
+import {
+  inboxItemName,
+  inboxItemSize,
+  type DeskInboxBlock,
+  type DeskInboxFold,
+  type InboxItemMeta,
+  type PromoteOutcome,
+} from "../inbox";
 import { inboxItemQueryOptions } from "../inbox-query";
 import { useInboxWrites, type InboxWrites } from "../inbox-writes";
 import { dateTimeOn, hostnameOf } from "../reading-presentation";
-import { saveNoticeState } from "../save-notice";
 import { CaptureRefusalNotice } from "./CaptureNotice";
 import { InlineNotice, LoadingRegion, OfflineNotice } from "./ReadingStates";
 import { SourceMarkdown, type LoadedImages } from "./ReadingSource";
@@ -19,6 +25,32 @@ const UNAVAILABLE = "Adding to your library is unavailable right now.";
 const TOO_LARGE =
   "This Markdown is too large to add to your library once it takes the failed reading's title. Discard it, or have the agent stage it again with a title.";
 
+/** What the last Add to library did, for the line the Inbox section keeps. */
+interface AddedLine {
+  id: string;
+  sentence: string;
+}
+
+type Promoted = Extract<PromoteOutcome, { kind: "accepted" | "existing" }>;
+
+function addedLine(item: InboxItemMeta, outcome: Promoted): AddedLine {
+  const name = inboxItemName(item);
+  const notice = outcome.kind === "existing" ? outcome.notice : undefined;
+  const sentence =
+    notice === "already-saved"
+      ? `${name} is already in your library.`
+      : notice === "still-processing"
+        ? `${name} is already saved and still processing.`
+        : `Added ${name} to your library.`;
+  return { id: outcome.id, sentence };
+}
+
+/**
+ * The Desk's Inbox. Add to library leaves the reader here: the item goes, the
+ * reading shows under Processing, and one line names what happened with a
+ * link to the reading. The line outlives the item, so it stays drawn when the
+ * inbox empties, until the next add or discard replaces or clears it.
+ */
 export function DeskInboxSection({
   fold,
   onRetry,
@@ -28,20 +60,60 @@ export function DeskInboxSection({
   onRetry: () => void;
   Section: (props: { title: string; count?: number; children: ReactNode }) => ReactNode;
 }) {
-  if (fold.kind === "pending" || fold.kind === "empty") return null;
-  if (fold.kind === "blocked") {
-    return (
-      <Section title="Inbox">
-        <DeskInboxBlocked block={fold.block} onRetry={onRetry} />
-      </Section>
+  const [added, setAdded] = useState<AddedLine | null>(null);
+  // Once an add takes its item out, focus goes to the item that took its
+  // place, else to the Open link; the button that had focus is gone.
+  const [focusAfter, setFocusAfter] = useState<{ id: string; index: number } | null>(null);
+  const addButtons = useRef(new Map<string, HTMLButtonElement>());
+  const openLink = useRef<HTMLAnchorElement>(null);
+  const shown = fold.kind === "staged" ? fold.shown : [];
+
+  useEffect(() => {
+    if (focusAfter === null) return;
+    // The add's write has not reached the list this render reads yet.
+    if (shown.some((item) => item.id === focusAfter.id)) return;
+    const next = shown[focusAfter.index];
+    (next ? addButtons.current.get(next.id) : openLink.current)?.focus();
+    setFocusAfter(null);
+  }, [focusAfter, shown]);
+
+  if ((fold.kind === "pending" || fold.kind === "empty") && added === null) return null;
+  const line =
+    added === null ? null : (
+      <li className="desk-row desk-inbox-added">
+        <div className="desk-row-text">
+          <p className="desk-row-note" role="status">
+            {added.sentence}
+          </p>
+        </div>
+        <div className="desk-row-actions">
+          <Link to="/readings/$id" params={{ id: added.id }} className="button" ref={openLink}>
+            Open
+          </Link>
+        </div>
+      </li>
     );
-  }
   return (
-    <Section title="Inbox" count={fold.total}>
-      {fold.shown.map((item) => (
-        <DeskInboxRow key={item.id} item={item} />
+    <Section title="Inbox" count={fold.kind === "staged" ? fold.total : undefined}>
+      {line}
+      {fold.kind === "blocked" ? <DeskInboxBlocked block={fold.block} onRetry={onRetry} /> : null}
+      {shown.map((item, index) => (
+        <DeskInboxRow
+          key={item.id}
+          item={item}
+          registerAdd={(button) => {
+            if (button) addButtons.current.set(item.id, button);
+            else addButtons.current.delete(item.id);
+          }}
+          onPromoted={(outcome) => {
+            setAdded(addedLine(item, outcome));
+            // A retained item keeps its row, and the focus on its button.
+            if (!outcome.retained) setFocusAfter({ id: item.id, index });
+          }}
+          onDiscarded={() => setAdded(null)}
+        />
       ))}
-      {fold.total > fold.shown.length ? (
+      {fold.kind === "staged" && fold.total > fold.shown.length ? (
         <li className="desk-row desk-row-more">
           <Link to="/inbox" className="button button-quiet">
             Show all {fold.total}
@@ -73,18 +145,18 @@ function DeskInboxBlocked({ block, onRetry }: { block: DeskInboxBlock; onRetry: 
   );
 }
 
-function DeskInboxRow({ item }: { item: InboxItemMeta }) {
-  const navigate = useNavigate();
-  const writes = useInboxWrites(item.id, {
-    onPromoted: async (outcome) => {
-      const notice = outcome.kind === "existing" ? outcome.notice : undefined;
-      await navigate({
-        to: "/readings/$id",
-        params: { id: outcome.id },
-        state: notice ? { saveNotice: saveNoticeState(notice) } : undefined,
-      });
-    },
-  });
+function DeskInboxRow({
+  item,
+  registerAdd,
+  onPromoted,
+  onDiscarded,
+}: {
+  item: InboxItemMeta;
+  registerAdd: (button: HTMLButtonElement | null) => void;
+  onPromoted: (outcome: Promoted) => void;
+  onDiscarded: () => void;
+}) {
+  const writes = useInboxWrites(item.id, { onPromoted, onDiscarded });
   const staged = dateTimeOn(item.updated_at);
   return (
     <li className="desk-row desk-inbox-row">
@@ -104,6 +176,7 @@ function DeskInboxRow({ item }: { item: InboxItemMeta }) {
         <button
           type="button"
           className="button button-primary"
+          ref={registerAdd}
           aria-disabled={writes.pending || undefined}
           onClick={writes.promote}
         >

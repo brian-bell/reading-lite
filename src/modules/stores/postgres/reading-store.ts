@@ -10,7 +10,6 @@ import { z } from "zod";
 import type { TenantContext } from "../../../control-plane/ids";
 import { parseTenantId } from "../../../control-plane/ids";
 import {
-  DeskPositionSchema,
   GetReadingTermsResponseSchema,
   ListIndexItemSchema,
   RelationshipRowSchema,
@@ -50,10 +49,6 @@ export interface ReadingSnapshot {
   // Opaque row version; equal to another read's only if nothing was written
   // to the row in between.
   version: string;
-  // Beside the manifest, not in it: callers hash the manifest as its version,
-  // and a desk toggle is not a change to the reading. The detail response and
-  // the archive put it back as `desk_position`.
-  deskPosition?: number;
 }
 
 export interface ContentKeys {
@@ -63,13 +58,9 @@ export interface ContentKeys {
   contentType: string;
 }
 
-// Every list query selects FROM readings unaliased, so the desk position is a
-// correlated read of the reading's one reading_desk row.
 export const LIST_COLUMNS = `id, key_prefix, url, title, tldr, tags, keywords, status, novelty_verdict,
   similarity, source_date, created_at, updated_at, error, active_attempt, last_attempt,
-  enrichment_degradation,
-  (SELECT k.position FROM reading_desk k WHERE k.tenant_id = readings.tenant_id AND k.reading_id = readings.id)
-    AS desk_position`;
+  enrichment_degradation`;
 
 // The library card's counts: the row's own relationship rows, counting only
 // targets that are still readings (a target has no foreign key, so it can
@@ -325,16 +316,15 @@ export class PgReadingStore {
               r.source_date, r.fetched_at, r.created_at, r.updated_at,
               v.summary_markdown, v.usage, v.connections_computed_at,
               v.connections_neighbourhood_ids, v.tensions_judged,
-              v.connections_present, v.tensions_present, k.position AS desk_position
+              v.connections_present, v.tensions_present
        FROM readings r
        LEFT JOIN reading_revisions v
          ON (v.tenant_id, v.reading_id, v.id) = (r.tenant_id, r.id, r.current_revision_id)
-       LEFT JOIN reading_desk k ON (k.tenant_id, k.reading_id) = (r.tenant_id, r.id)
        WHERE r.tenant_id = $1 AND r.id = $2`,
       [this.tenantId, id],
     );
     if (!row) return null;
-    const { version, key_prefix, connections_present, tensions_present, desk_position, ...fields } = row;
+    const { version, key_prefix, connections_present, tensions_present, ...fields } = row;
     const relationships =
       connections_present || tensions_present
         ? await this.sql.query<{ kind: string; target_id: string; tension_kind: string; reason: string; computed_at: string }>(
@@ -358,7 +348,6 @@ export class PgReadingStore {
       keyPrefix: key_prefix as string,
       manifest: ManifestSchema.parse(manifest),
       version: version as string,
-      ...(desk_position === null ? {} : { deskPosition: DeskPositionSchema.parse(desk_position) }),
     };
   }
 

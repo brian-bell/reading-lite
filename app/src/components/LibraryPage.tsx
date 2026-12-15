@@ -36,7 +36,6 @@ import { catalogIndexQueryKey } from "../catalog";
 import { librarySchedule } from "../status-refresh";
 import { relationshipCount, THREADS_QUERY_ROOT } from "../threads";
 import { ConnectKeyLink } from "./ConnectKey";
-import { DeskToggle } from "./DeskToggle";
 import { Icon } from "./Icon";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { PAGE_LINK_ACTIVE, Pager } from "./Pager";
@@ -508,8 +507,7 @@ function normalizeTag(tag: string): string {
  * the backend matches it, trimmed and case-insensitive, so `?tag=Design` and
  * `?tag=%20design%20` mark the same rows. They are inline
  * links rather than a list, so the card stays the one list item the page's
- * list counts. The desk toggle, on a ready card or one already on the desk,
- * is raised above the stretched link the same way.
+ * list counts.
  * A reading with no title yet (pending, failed) is named by its URL. Long
  * titles wrap and are never truncated.
  */
@@ -564,9 +562,6 @@ function LibraryCard({ row, search, origin }: { row: LibraryRow; search: Library
             ),
           )}
         </p>
-      ) : null}
-      {row.status === "ready" || row.desk_position !== undefined ? (
-        <DeskToggle reading={row} className="library-card-desk" />
       ) : null}
     </li>
   );

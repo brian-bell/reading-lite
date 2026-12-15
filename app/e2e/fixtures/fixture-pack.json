@@ -694,7 +694,6 @@
           "tokens": 2349
         }
       },
-      "desk_position": 1,
       "relationship_targets": {
         "rd_FXGARDEN01": {
           "url": "https://commonplace.example/libraries-are-gardens",
@@ -1754,7 +1753,6 @@
           "tokens": 1622
         }
       },
-      "desk_position": 2,
       "relationship_targets": {
         "rd_FXSECBRN01": {
           "url": "https://adjacent.example/the-second-brain-is-a-filing-cabinet",
@@ -3871,8 +3869,7 @@
           "stage": "send_email",
           "started_at": "2026-09-07T09:30:04.000Z",
           "finished_at": "2026-09-07T09:30:47.000Z"
-        },
-        "desk_position": 1
+        }
       },
       "pointers": {
         "by_id": {
@@ -7763,8 +7760,7 @@
           "stage": "send_email",
           "started_at": "2026-08-18T09:20:04.000Z",
           "finished_at": "2026-08-18T09:20:47.000Z"
-        },
-        "desk_position": 2
+        }
       },
       "pointers": {
         "by_id": {
@@ -8919,7 +8915,6 @@
           "started_at": "2026-09-07T09:30:04.000Z",
           "finished_at": "2026-09-07T09:30:47.000Z"
         },
-        "desk_position": 1,
         "connection_count": 1,
         "tension_count": 1
       },
@@ -9465,7 +9460,6 @@
           "started_at": "2026-08-18T09:20:04.000Z",
           "finished_at": "2026-08-18T09:20:47.000Z"
         },
-        "desk_position": 2,
         "connection_count": 1,
         "tension_count": 1
       },
@@ -9535,81 +9529,7 @@
     ]
   },
   "desk": {
-    "on_desk": [
-      {
-        "id": "rd_FXATTENT01",
-        "key_prefix": "readings/2026/09/07T093000Z-rd_FXATTENT01",
-        "url": "https://fieldnotes.example/2026/a-quieter-internet",
-        "status": "ready",
-        "created_at": "2026-09-07T09:30:00.000Z",
-        "updated_at": "2026-09-07T09:30:47.000Z",
-        "title": "A quieter internet is a choice we can make",
-        "tldr": "The best tools for thought give us somewhere to return, not another stream to keep up with. A personal library can turn the internet from a demand on our attention into a place for deliberate reading.",
-        "tags": [
-          "attention",
-          "design"
-        ],
-        "keywords": [
-          "attention",
-          "deliberate reading",
-          "personal library",
-          "return visit",
-          "tools for thought"
-        ],
-        "novelty_verdict": "familiar",
-        "similarity": {
-          "count": 2,
-          "max": 0.61,
-          "mean": 0.58,
-          "computed_at": "2026-09-07T09:30:24.000Z"
-        },
-        "last_attempt": {
-          "id": "at_FXATTENT01",
-          "trigger": "submit",
-          "status": "succeeded",
-          "stage": "send_email",
-          "started_at": "2026-09-07T09:30:04.000Z",
-          "finished_at": "2026-09-07T09:30:47.000Z"
-        },
-        "desk_position": 1
-      },
-      {
-        "id": "rd_FXCMMNBK01",
-        "key_prefix": "readings/2026/08/18T092000Z-rd_FXCMMNBK01",
-        "url": "https://commonplace.example/what-a-commonplace-book-is-for",
-        "status": "ready",
-        "created_at": "2026-08-18T09:20:00.000Z",
-        "updated_at": "2026-08-18T09:20:47.000Z",
-        "title": "What a commonplace book is for",
-        "tldr": "A commonplace book is not a filing system but a record of what moved you, kept so that rereading it changes what you notice next.",
-        "tags": [
-          "knowledge",
-          "notes"
-        ],
-        "keywords": [
-          "commonplace book",
-          "excerpts",
-          "rereading",
-          "memory"
-        ],
-        "novelty_verdict": "familiar",
-        "similarity": {
-          "count": 2,
-          "max": 0.63,
-          "mean": 0.59,
-          "computed_at": "2026-08-18T09:20:24.000Z"
-        },
-        "last_attempt": {
-          "id": "at_FXCMMNBK01",
-          "trigger": "submit",
-          "status": "succeeded",
-          "stage": "send_email",
-          "started_at": "2026-08-18T09:20:04.000Z",
-          "finished_at": "2026-08-18T09:20:47.000Z"
-        },
-        "desk_position": 2
-      }
-    ],
+    "on_desk": [],
     "needs_you": [
       {
         "id": "rd_FXSTPEND01",
@@ -10097,6 +10017,42 @@
         }
       },
       {
+        "id": "rd_FXATTENT01",
+        "key_prefix": "readings/2026/09/07T093000Z-rd_FXATTENT01",
+        "url": "https://fieldnotes.example/2026/a-quieter-internet",
+        "status": "ready",
+        "created_at": "2026-09-07T09:30:00.000Z",
+        "updated_at": "2026-09-07T09:30:47.000Z",
+        "title": "A quieter internet is a choice we can make",
+        "tldr": "The best tools for thought give us somewhere to return, not another stream to keep up with. A personal library can turn the internet from a demand on our attention into a place for deliberate reading.",
+        "tags": [
+          "attention",
+          "design"
+        ],
+        "keywords": [
+          "attention",
+          "deliberate reading",
+          "personal library",
+          "return visit",
+          "tools for thought"
+        ],
+        "novelty_verdict": "familiar",
+        "similarity": {
+          "count": 2,
+          "max": 0.61,
+          "mean": 0.58,
+          "computed_at": "2026-09-07T09:30:24.000Z"
+        },
+        "last_attempt": {
+          "id": "at_FXATTENT01",
+          "trigger": "submit",
+          "status": "succeeded",
+          "stage": "send_email",
+          "started_at": "2026-09-07T09:30:04.000Z",
+          "finished_at": "2026-09-07T09:30:47.000Z"
+        }
+      },
+      {
         "id": "rd_FXSPARSE01",
         "key_prefix": "readings/2026/09/06T182500Z-rd_FXSPARSE01",
         "url": "https://small-hours.example/against-the-endless-queue",
@@ -10171,7 +10127,7 @@
         }
       }
     ],
-    "ready_since_total": 3
+    "ready_since_total": 4
   },
   "catalog_index": {
     "people": [

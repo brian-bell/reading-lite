@@ -7,7 +7,6 @@ import type { QueryRefresh } from "./components/use-status-watch";
 import {
   VISIT_COOKIE,
   deskHomeQueryKey,
-  onDeskQueryKey,
   readDeskFromBackend,
   readVisitFromCookieHeader,
   visitAt,
@@ -17,21 +16,15 @@ import {
 import { needsProviderKey, type Identity } from "./identity";
 import { libraryQueryOptions } from "./library-query";
 import { FIRST_LIBRARY_PAGE, needsLibraryRead } from "./onboarding";
-import { onDeskOf, onDeskQueryOptions } from "./on-desk-query";
 import { expectedLayoutOf } from "./reading";
 
 // The desk's reads for the server render, isomorphic like library-query.ts:
 // on the server through the backend entrypoint with this request's cookie, in
 // the browser through same-origin /api/desk.
 //
-// - The desk page's read is the whole GET /api/desk for this visit,
-//   prefetched by the `/` loader, and it leaves what is on the desk for the
-//   toggles and the session bar (on-desk-query.ts).
-// - `prefetchOnDesk` is that on-desk query for the reading route, whose
-//   session bar is part of the reading's server render.
-//
-// Both sit under DESK_QUERY_ROOT, which every desk write, a settled attempt
-// and a started reprocess invalidate.
+// The desk page's read is the whole GET /api/desk for this visit, prefetched
+// by the `/` loader. It sits under DESK_QUERY_ROOT, which a settled attempt, a
+// started reprocess and an inbox write invalidate.
 
 const loadDesk = createIsomorphicFn()
   .server(
@@ -55,23 +48,16 @@ export function deskQueryOptions(
   return queryOptions({
     queryKey: deskHomeQueryKey(visit.next.previous),
     queryFn: async ({ signal }): Promise<DeskResult> => {
-      const result = await loadDesk(queryClient, since, expectedTenant, signal);
-      if (result.state === "ready") queryClient.setQueryData(onDeskQueryKey, onDeskOf(result.value.on_desk));
-      return result;
+      return loadDesk(queryClient, since, expectedTenant, signal);
     },
     enabled: identity != null,
-    // Dehydrated with the server render. Writes, a settled attempt and a
-    // reprocess invalidate it; while a reading on it is processing it is
+    // Dehydrated with the server render. An inbox write, a settled attempt and
+    // a reprocess invalidate it; while a reading on it is processing it is
     // refreshed on the library's bounded schedule, through `refresh`.
     staleTime: Infinity,
     retry: false,
     ...refresh,
   });
-}
-
-/** The reading route's loader, for a reading on the desk: what is on it, waited for on the server. */
-export function prefetchOnDesk(queryClient: QueryClient, identity: Identity | null | undefined): Promise<void> {
-  return queryClient.prefetchQuery(onDeskQueryOptions(queryClient, identity, loadDesk));
 }
 
 /** The `rl_visit` cookie as this request or document carries it. */
