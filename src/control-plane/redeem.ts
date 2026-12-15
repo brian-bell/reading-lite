@@ -277,6 +277,12 @@ async function completeEmailChange(
     sql: `UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
     params: [now, userId],
   };
+  // An approval given before the change must not mint a key after it, which
+  // would undo the credential reset above.
+  const voidOAuthCodes: SqlStatement = {
+    sql: `UPDATE oauth_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL`,
+    params: [now, userId],
+  };
   const consume: SqlStatement = {
     sql: `UPDATE auth_challenges
           SET state = 'consumed',
@@ -290,7 +296,7 @@ async function completeEmailChange(
   // Crash after swap but before consume: retry sees the new canonical, must not
   // notify that inbox. Skip swap+mail and only finish revoke/consume.
   if (alreadySwapped) {
-    await db.batch([revokeSessions, revokeTokens, consume]);
+    await db.batch([revokeSessions, revokeTokens, voidOAuthCodes, consume]);
     return {
       kind: "ok",
       userId,
@@ -310,6 +316,7 @@ async function completeEmailChange(
       },
       revokeSessions,
       revokeTokens,
+      voidOAuthCodes,
       consume,
     ]);
   } catch (err) {

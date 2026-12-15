@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { ACCOUNT_SECURITY_PATH, CONNECT_PATH } from "../auth/return-path";
 import { fetchConnectRequest, sendConsent } from "../api/oauth";
 import { isUnauthorized, NetworkError } from "../api/errors";
-import { whoamiQueryKey, type Identity } from "../identity";
+import { whoamiQueryOptions } from "../identity-query";
 import { connectRequestQueryKey, SCOPE_WORDS, type ConnectRequest, type ConsentOutcome } from "../oauth";
 import { expectedLayoutOf } from "../reading";
 import { PageHeading } from "./PageHeading";
@@ -12,7 +12,7 @@ import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, 
 import { StepUpNotice } from "./StepUpNotice";
 
 // The approve page of ReadingLite's OAuth server (ADR 0007). It names the app
-// and, in bold, the site the key goes to, lists the permissions the app asked
+// and, in bold, where the key goes (a website, or an app named by its scheme), lists the permissions the app asked
 // for, all ticked, and sends the person's choice to the backend, which answers
 // with where the app is waiting. A key is only minted later, when the app
 // exchanges the code, so approving here never shows a key.
@@ -28,7 +28,8 @@ function InvalidRequest() {
 
 export function ConnectPage({ request }: { request: string | undefined }) {
   const queryClient = useQueryClient();
-  const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
+  const whoami = useQuery(whoamiQueryOptions());
+  const identity = whoami.data;
   const expectedTenant = expectedLayoutOf(identity);
   const read = useQuery({
     queryKey: connectRequestQueryKey(identity?.user_id ?? "", request ?? ""),
@@ -39,6 +40,21 @@ export function ConnectPage({ request }: { request: string | undefined }) {
   });
 
   if (request === undefined) return <InvalidRequest />;
+  // Identity that could not be read is never a sign-out: keep the request and
+  // offer a retry, as the sign-in page does.
+  if (whoami.isError) {
+    return (
+      <div className="page auth-page">
+        <PageHeading>Connect an app</PageHeading>
+        <p className="auth-lede">We couldn’t check whether you’re signed in.</p>
+        <div className="form-actions">
+          <button type="button" className="button" onClick={() => void whoami.refetch()}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (read.isPending) {
     return (
       <div className="page auth-page">

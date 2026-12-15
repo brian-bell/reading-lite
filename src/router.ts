@@ -174,9 +174,15 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/.well-known/oauth-protected-resource", (c) => handleProtectedResourceMetadata(c));
   app.get("/.well-known/oauth-protected-resource/mcp", (c) => handleProtectedResourceMetadata(c));
   app.get("/.well-known/oauth-authorization-server", (c) => handleAuthorizationServerMetadata(c));
-  app.post("/register", (c) => handleRegister(c));
+  // The public OAuth bodies are small by construction (the largest is a signed
+  // request near 8 KiB); anything bigger is refused before it is parsed.
+  const oauthBodyLimit = bodyLimit({
+    maxSize: 16 * 1024,
+    onError: (c) => c.json({ error: "invalid_request", error_description: "The body is too large." }, 413),
+  });
+  app.post("/register", oauthBodyLimit, (c) => handleRegister(c));
   app.get("/authorize", (c) => handleAuthorize(c, authNowMs()));
-  app.post("/token", (c) => handleToken(c, authNowMs(), authRuntime));
+  app.post("/token", oauthBodyLimit, (c) => handleToken(c, authNowMs(), authRuntime));
 
   for (const path of [
     "/.well-known/oauth-authorization-server",
@@ -245,7 +251,7 @@ export function createApp(opts: AppOptions = {}) {
   // handler, because declining needs none.
   app.use("/api/oauth/*", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
   app.get("/api/oauth/request", (c) => handleOAuthRequestPreview(c, authNowMs()));
-  app.post("/api/oauth/consent", (c) => handleOAuthConsent(c, authNowMs(), authRuntime));
+  app.post("/api/oauth/consent", oauthBodyLimit, (c) => handleOAuthConsent(c, authNowMs(), authRuntime));
 
   // Account deletion suppress (195a). Session cookie + CSRF (via requirePrincipal)
   // + requireSession + optional x-expected-tenant pin + requireRecentAuth + body

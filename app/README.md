@@ -50,7 +50,7 @@ return path is per origin.
   routes own them; the frontend never proxies.
 - **Caching and policy.** Authenticated HTML is `Cache-Control: private,
   no-store` and every rendered page carries
-  `Content-Security-Policy: img-src 'self' https: data:`
+  `Content-Security-Policy: img-src 'self' https: data:; frame-ancestors 'none'`
   (`src/server/request-policy.ts`): the page's own images, the remote `https:`
   images a reader loads in the Source view, and the `data:` grain in
   `tokens.css`, nothing broader. Public pages (`src/public-paths.ts`: the

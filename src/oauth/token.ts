@@ -17,11 +17,10 @@ import { createApiToken } from "../control-plane/tokens";
 import { sanitizeUserAgent } from "../control-plane/user-agent";
 import type { AppBindings } from "../middleware";
 import { readClientId } from "./client";
-import { redirectLabel } from "./policy";
+import { hasRepeated, redirectLabel, resourceOf, resourcesAccepted, servesIssuer, issuerOf } from "./policy";
 import { oauthError } from "./responses";
 import { b64urlEncode } from "./signed";
 
-const FORM_BODY_MAX = 8192;
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 
 interface CodeRow {
@@ -33,6 +32,7 @@ interface CodeRow {
   code_challenge: string;
   scopes: string[];
   resource: string;
+  issuer: string;
   expires_at: string;
   used_at: string | null;
   token_id: string | null;
@@ -60,13 +60,18 @@ type Exchange =
   | { kind: "server" };
 
 export async function handleToken(c: Context<AppBindings>, nowMs: number, runtime: AuthRuntime): Promise<Response> {
+  const issuer = issuerOf(c.req.url);
+  if (!issuer) return jsonAuth({ error: "not found" }, 404);
   if (!c.env.AUTH_ROOT_SECRET) return jsonAuth({ error: "auth misconfigured" }, 500);
   if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")) {
     return oauthError("invalid_request", "The body must be application/x-www-form-urlencoded.");
   }
   const text = await c.req.text();
-  if (text.length > FORM_BODY_MAX) return oauthError("invalid_request", "The body is too large.");
   const form = new URLSearchParams(text);
+  if (hasRepeated(form, ["grant_type", "code", "code_verifier", "redirect_uri", "client_id"])) {
+    return oauthError("invalid_request", "A field is repeated.");
+  }
+  if (!resourcesAccepted(form, resourceOf(issuer))) return oauthError("invalid_target", `resource must be ${resourceOf(issuer)}`);
 
   if (form.get("grant_type") !== "authorization_code") {
     return oauthError("unsupported_grant_type", "Only authorization_code is supported.");
@@ -86,7 +91,6 @@ export async function handleToken(c: Context<AppBindings>, nowMs: number, runtim
   const hmacs = [roots.authRoot, roots.previousAuthRoot].flatMap((root) => (root ? [root] : []));
   const codeHmacs = await Promise.all(hmacs.map(async (root) => hmacHex(await deriveHmacKey(root, "oauth_code"), code)));
   const challenge = await pkceChallengeOf(verifier);
-  const resource = form.get("resource");
   const db = fromSql(c.get("sql"));
 
   const exchange = await db.transaction(async (tx): Promise<Exchange> => {
@@ -113,7 +117,8 @@ export async function handleToken(c: Context<AppBindings>, nowMs: number, runtim
     if (!timingSafeEqualHex(challenge, row.code_challenge)) {
       return burn("The code_verifier does not match the code_challenge.");
     }
-    if (resource !== null && resource !== row.resource) return burn("resource does not match the authorization request.");
+    if (!servesIssuer(c.req.url, row.issuer)) return burn("The code was issued by another host.");
+    if (!resourcesAccepted(form, row.resource)) return burn("resource does not match the authorization request.");
 
     const userId = parseUserId(row.user_id);
     const user = userId

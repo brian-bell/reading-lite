@@ -154,6 +154,7 @@ residue flags to the audit record.
    the delete, and once
    the users row is gone cron stops enumerating the tenant and those rows can
    never be found again. Only then delete child rows before parents: token
+   OAuth codes, token
    scopes/tokens, sessions, challenges, digest deliveries, relationship refresh
    checkpoints, settings, limits, the `corpus_refresh_state` marker, eligible
    invites, wipe progress, then users.
@@ -1274,9 +1275,10 @@ curl -sS https://reading-lite-staging.bellbm.workers.dev/mcp \
 ReadingLite is its own OAuth server for `/mcp`
 ([ADR 0007](decisions/0007-oauth-for-mcp.md)). Nothing is configured beyond
 `AUTH_ROOT_SECRET`, which keys the signed client ids and requests, and there is
-no new route, secret or binding: `/register`, `/authorize`, `/token`, the two
-`.well-known` documents and `/api/oauth/*` already reach the Worker on every
-public host. The approve page, `/connect`, is served by the frontend.
+no new secret or binding. `/register`, `/token`, the two `.well-known`
+documents and `/api/oauth/*` already reach the Worker on every public host, and
+`/authorize*` is a prefix route: Cloudflare matches the query string, so an
+exact `/authorize` pattern would send real requests to the frontend's 404. The approve page, `/connect`, is served by the frontend.
 
 - **Add to ChatGPT.** Settings, Connectors, create a connector with server URL
   `https://readinglite.ai/mcp` and authentication OAuth. ChatGPT registers
@@ -1292,12 +1294,16 @@ public host. The approve page, `/connect`, is served by the frontend.
 - **After 90 days** the key expires and the app asks for approval again. There
   are no refresh tokens.
 - **Allowed redirects.** Claude's and ChatGPT's callbacks, loopback addresses,
-  and custom app schemes. Another web-hosted app is refused at `/register`
+  and custom app schemes. Schemes any website can claim in a browser (`web+`
+  and the registerProtocolHandler list such as `mailto:`) are refused. The
+  approve page and the key's name show a native app as `<scheme>:// app`, never
+  as a website. Another web-hosted app is refused at `/register`
   until its callback is added to `src/oauth/policy.ts`.
 - **Rotation.** Signed client ids and requests verify under the previous auth
-  root during a rotation. Authorization codes are stored as an HMAC under the
-  active root and live five minutes, so a rotation can only invalidate codes
-  in flight.
+  root during a rotation. Once the previous root is removed, registered client
+  ids and codes in flight stop verifying, so an app re-registers and the person
+  approves again; keys already issued are unaffected. Codes are stored as an
+  HMAC and live five minutes.
 - **Local run.** `npm run dev` and the frontend (`cd app && npm run dev`); the
   metadata is at `http://127.0.0.1:8787/.well-known/oauth-protected-resource`,
   and `/authorize` redirects to the frontend at `WEB_BASE_URL`. Sign in with the

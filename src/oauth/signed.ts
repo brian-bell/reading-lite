@@ -6,7 +6,10 @@
 // registered apps or requests in flight.
 import { deriveHmacKey, hmacHex, timingSafeEqualHex, type AuthKeyDomain, type AuthRoot } from "../control-plane/crypto";
 
-const MAX_SIGNED_LENGTH = 4096;
+// An approve-page request nests a client id (up to five 300-character
+// callbacks) beside its own callback and a 512-character state; the ceiling
+// leaves room for that largest accepted request.
+export const MAX_SIGNED_LENGTH = 8192;
 const MAC_HEX = /^[0-9a-f]{64}$/;
 
 export function b64urlEncode(bytes: Uint8Array): string {

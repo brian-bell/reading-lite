@@ -461,7 +461,7 @@ pattern = "staging.readinglite.ai/register"
 zone_name = "readinglite.ai"
 
 [[env.staging.routes]]
-pattern = "staging.readinglite.ai/authorize"
+pattern = "staging.readinglite.ai/authorize*"
 zone_name = "readinglite.ai"
 
 [[env.staging.routes]]
@@ -521,7 +521,7 @@ pattern = "staging.readinglite.app/register"
 zone_name = "readinglite.app"
 
 [[env.staging.routes]]
-pattern = "staging.readinglite.app/authorize"
+pattern = "staging.readinglite.app/authorize*"
 zone_name = "readinglite.app"
 
 [[env.staging.routes]]
@@ -847,7 +847,7 @@ pattern = "readinglite.ai/register"
 zone_name = "readinglite.ai"
 
 [[env.production.routes]]
-pattern = "readinglite.ai/authorize"
+pattern = "readinglite.ai/authorize*"
 zone_name = "readinglite.ai"
 
 [[env.production.routes]]
@@ -907,7 +907,7 @@ pattern = "readinglite.app/register"
 zone_name = "readinglite.app"
 
 [[env.production.routes]]
-pattern = "readinglite.app/authorize"
+pattern = "readinglite.app/authorize*"
 zone_name = "readinglite.app"
 
 [[env.production.routes]]

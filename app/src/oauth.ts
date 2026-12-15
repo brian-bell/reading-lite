@@ -18,11 +18,15 @@ export const ConnectRequestSchema = z.looseObject({
 });
 export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
 
-/** The permissions in plain words, in the API key form's order. */
+/**
+ * What each permission lets a key do, in plain words, in the API key form's
+ * order. A key is an ordinary API key whatever app holds it, so these name the
+ * API's reach (src/router.ts), not only the MCP tools.
+ */
 export const SCOPE_WORDS: Record<string, string> = {
-  "readings:read": "Read and search your readings",
-  "readings:write": "Save URLs and change titles and summaries",
-  "readings:import": "Add Markdown to your inbox",
+  "readings:read": "Read your library, your inbox and your account email",
+  "readings:write": "Save URLs, rename and reprocess readings, change your desk, and run paid meaning search",
+  "readings:import": "Import Markdown, and replace, promote or discard items in your inbox",
   "readings:delete": "Delete readings",
 };
 

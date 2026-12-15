@@ -7,7 +7,16 @@ import { readAuthRoots } from "../control-plane/auth-root";
 import { jsonAuth } from "../control-plane/auth-handlers";
 import type { AppBindings } from "../middleware";
 import { readClientId } from "./client";
-import { connectBaseOf, issuerOf, REQUEST_TTL_MS, redirectUriMatches, requestedScopes, resourceOf } from "./policy";
+import {
+  connectBaseOf,
+  hasRepeated,
+  issuerOf,
+  REQUEST_TTL_MS,
+  redirectUriMatches,
+  requestedScopes,
+  resourceOf,
+  resourcesAccepted,
+} from "./policy";
 import { signRequest } from "./request";
 import { redirectToApp } from "./responses";
 
@@ -28,6 +37,10 @@ export async function handleAuthorize(c: Context<AppBindings>, nowMs: number): P
   const roots = readAuthRoots(c.env);
   const params = new URL(c.req.url).searchParams;
 
+  // A repeated field has no single meaning, so none is trusted.
+  if (hasRepeated(params, ["client_id", "redirect_uri"])) {
+    return errorPage("This request repeats a field. Start the connection again from the app.");
+  }
   const clientId = params.get("client_id") ?? "";
   const client = await readClientId(roots, clientId);
   if (!client) return errorPage("This app is not registered with ReadingLite. Start the connection again from the app.");
@@ -36,27 +49,31 @@ export async function handleAuthorize(c: Context<AppBindings>, nowMs: number): P
     return errorPage("This app asked to return to an address it did not register. Start the connection again from the app.");
   }
 
-  const state = params.get("state");
+  const state = hasRepeated(params, ["state"]) ? null : params.get("state");
   const fail = (error: string, description: string) =>
     redirectToApp(redirectUri, { error, error_description: description, state, iss: issuer });
 
+  if (hasRepeated(params, ["state", "response_type", "code_challenge", "code_challenge_method", "scope"])) {
+    return fail("invalid_request", "A field is repeated");
+  }
   if (state !== null && state.length > STATE_MAX) return fail("invalid_request", "state is too long");
   if (params.get("response_type") !== "code") return fail("unsupported_response_type", "response_type must be code");
   const challenge = params.get("code_challenge") ?? "";
   if (params.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
     return fail("invalid_request", "A PKCE S256 code_challenge is required");
   }
-  const resource = params.get("resource");
-  if (resource !== null && resource !== resourceOf(issuer)) {
+  if (!resourcesAccepted(params, resourceOf(issuer))) {
     return fail("invalid_target", `resource must be ${resourceOf(issuer)}`);
   }
+  const scopes = requestedScopes(params.get("scope"));
+  if (!scopes) return fail("invalid_scope", "scope names a permission this server does not offer");
 
   const request = await signRequest(roots.authRoot, {
     clientId,
     redirectUri,
     state,
     codeChallenge: challenge,
-    scopes: requestedScopes(params.get("scope")),
+    scopes,
     resource: resourceOf(issuer),
     issuer,
     expiresAtMs: nowMs + REQUEST_TTL_MS,

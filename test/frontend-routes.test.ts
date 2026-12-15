@@ -63,7 +63,9 @@ it.each(ENVS)("routes API, health, MCP, OAuth discovery, and MCP auth fallback o
       `${host}/health`,
       `${host}/mcp*`,
       ...OAUTH_DISCOVERY_PATHS.map((path) => `${host}${path}`),
-      ...MCP_AUTH_FALLBACK_PATHS.map((path) => `${host}${path}`),
+      // Cloudflare matches the query string, and /authorize is only ever
+      // requested with one, so its route must be a prefix pattern.
+      ...MCP_AUTH_FALLBACK_PATHS.map((path) => `${host}${path === "/authorize" ? "/authorize*" : path}`),
     ];
     for (const pattern of required) {
       expect(patterns, pattern).toContain(pattern);

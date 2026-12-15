@@ -15,7 +15,7 @@ import { toTimestamp } from "../control-plane/pg-time";
 import { principalHasRecentAuth } from "../control-plane/recent-auth";
 import type { AppBindings } from "../middleware";
 import { readClientId } from "./client";
-import { CODE_TTL_MS, redirectLabel, redirectUriMatches } from "./policy";
+import { CODE_TTL_MS, redirectLabel, redirectUriMatches, servesIssuer } from "./policy";
 import { readRequest, type AuthorizationRequest } from "./request";
 import { redirectToApp } from "./responses";
 
@@ -30,7 +30,7 @@ async function loadRequest(c: Context<AppBindings>, raw: unknown, nowMs: number)
   if (typeof raw !== "string") return null;
   const roots = readAuthRoots(c.env);
   const request = await readRequest(roots, raw, nowMs);
-  if (!request) return null;
+  if (!request || !servesIssuer(c.req.url, request.issuer)) return null;
   // The client id is signed too, but its redirect list is what the request's
   // address must still belong to.
   const client = await readClientId(roots, request.clientId);
@@ -70,7 +70,7 @@ export async function handleOAuthRequestPreview(c: Context<AppBindings>, nowMs: 
 const ConsentBodySchema = z.object({
   request: z.string().min(1),
   decision: z.enum(["allow", "deny"]),
-  scopes: z.array(z.string()).optional(),
+  scopes: z.array(z.string()).max(8).optional(),
 });
 
 function redirectBody(request: AuthorizationRequest, params: Record<string, string>): Response {
@@ -97,7 +97,7 @@ export async function handleOAuthConsent(c: Context<AppBindings>, nowMs: number,
     return jsonAuth({ error: "recent authentication required" }, 403);
   }
   // The person may untick scopes but never add one the request did not carry.
-  const chosen = parsed.data.scopes ?? request.scopes;
+  const chosen = [...new Set(parsed.data.scopes ?? request.scopes)];
   if (chosen.length === 0 || !chosen.every((scope) => request.scopes.includes(scope))) {
     return jsonAuth({ error: "invalid scopes" }, 400);
   }
@@ -118,8 +118,8 @@ export async function handleOAuthConsent(c: Context<AppBindings>, nowMs: number,
   await db.run(
     `INSERT INTO oauth_codes (
        code_hmac, user_id, client_id, client_name, redirect_uri, code_challenge,
-       scopes, resource, created_at, expires_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?)`,
+       scopes, resource, issuer, created_at, expires_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?, ?)`,
     codeHmac,
     userId,
     request.clientId,
@@ -128,6 +128,7 @@ export async function handleOAuthConsent(c: Context<AppBindings>, nowMs: number,
     request.codeChallenge,
     chosen,
     request.resource,
+    request.issuer,
     toTimestamp(nowMs),
     toTimestamp(nowMs + CODE_TTL_MS),
   );

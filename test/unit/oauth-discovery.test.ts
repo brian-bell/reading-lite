@@ -1,7 +1,6 @@
-// REL-69 ("figure out how we can support OAuth in the ReadingLite MCP server"):
-// ReadingLite is its own OAuth server on /mcp. This file owns the two metadata
-// documents' shapes and the paths that must keep answering a JSON 404, so
-// clients fall back cleanly (PR #627, #628). The flow and its refusals are
+// ReadingLite is its own OAuth server on /mcp (ADR 0007). This file owns the two
+// metadata documents' shapes and the paths that must keep answering a JSON 404,
+// so clients fall back cleanly. The flow and its refusals are
 // owned by test/integration/oauth-guards.test.ts.
 import { expect, it } from "vitest";
 import type { Env } from "../../src/index";

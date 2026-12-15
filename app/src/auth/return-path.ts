@@ -34,7 +34,8 @@ const BASE = "https://return-path.invalid";
 const LIBRARY_PARAMS = ["q", "tag", "offset"] as const;
 const CARDS_PARAMS = ["card"] as const;
 const CATALOG_PARAMS = ["kind", "q", "offset"] as const;
-// The approve page's signed request, which an emailed link must carry back.
+// The approve page's signed request, carried through the emailed sign-in link
+// so the person lands back on the same approval.
 const CONNECT_PARAMS = ["request"] as const;
 
 function allowedParams(pathname: string): readonly string[] | undefined {

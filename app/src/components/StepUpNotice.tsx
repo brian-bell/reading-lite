@@ -6,7 +6,7 @@ import { STEP_UP_LOGIN_HREF, stepUpLoginHref } from "../auth/return-path";
 // backend's `requireRecentAuth`: ten minutes for email change and account
 // deletion, 24 hours for API token create). The link is the SPA's step-up:
 // sign-in with the email locked, and back to /account/security once the new
-// link is opened (auth/return-path.ts).
+// link is opened (auth/return-path.ts), or at `next` when a page gives one.
 
 export function StepUpNotice({
   lead,

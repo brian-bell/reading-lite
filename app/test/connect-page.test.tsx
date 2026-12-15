@@ -5,8 +5,21 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectPage } from "../src/components/ConnectPage";
 import { whoamiQueryKey, type Identity } from "../src/identity";
+import { SCOPE_WORDS } from "../src/oauth";
 
-// The OAuth approve page (REL-69, ADR 0007). The backend verifies the signed
+// The real query reads identity through a server-or-client split that has no
+// server in jsdom; this keeps its key and options and reads the browser path.
+vi.mock("../src/identity-query", async () => {
+  const { queryOptions } = await import("@tanstack/react-query");
+  const { fetchIdentity } = await import("../src/api/client");
+  const { whoamiQueryKey } = await import("../src/identity");
+  return {
+    whoamiQueryOptions: () =>
+      queryOptions({ queryKey: whoamiQueryKey, queryFn: ({ signal }) => fetchIdentity(signal), staleTime: Infinity, retry: false }),
+  };
+});
+
+// The OAuth approve page (ADR 0007). The backend verifies the signed
 // request and issues the redirect; this page shows what it was told, sends the
 // person's choice, and follows the answer. Intent: the page names the app and
 // the destination, sends only ticked scopes, offers a fresh sign-in that comes
@@ -34,12 +47,13 @@ const READ = {
 const CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect?code=abc&state=s&iss=https%3A%2F%2Freadinglite.ai";
 
 interface Backend {
+  whoamiOk: boolean;
   consents: unknown[];
   assign: ReturnType<typeof vi.fn>;
 }
 
 function serve(read: { status: number; json: unknown }, consent = { status: 200, json: { redirect: CALLBACK } }): Backend {
-  const backend: Backend = { consents: [], assign: vi.fn() };
+  const backend: Backend = { whoamiOk: true, consents: [], assign: vi.fn() };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: Request) => {
@@ -50,7 +64,7 @@ function serve(read: { status: number; json: unknown }, consent = { status: 200,
         backend.consents.push(await request.json());
         return Response.json(consent.json, { status: consent.status });
       }
-      if (path === "/api/whoami") return Response.json(IDENTITY);
+      if (path === "/api/whoami") return backend.whoamiOk ? Response.json(IDENTITY) : new Response("down", { status: 500 });
       return new Response("unexpected", { status: 500 });
     }),
   );
@@ -58,9 +72,9 @@ function serve(read: { status: number; json: unknown }, consent = { status: 200,
   return backend;
 }
 
-async function renderPage(request: string | null = REQUEST) {
+async function renderPage(request: string | null = REQUEST, { identityKnown = true } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  queryClient.setQueryData(whoamiQueryKey, IDENTITY);
+  if (identityKnown) queryClient.setQueryData(whoamiQueryKey, IDENTITY);
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const pageRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: () => <ConnectPage request={request ?? undefined} /> });
   const router = createRouter({
@@ -96,6 +110,23 @@ describe("connect page", () => {
     ]);
   });
 
+  it("offers a retry when identity cannot be read, then shows the same request", async () => {
+    const user = userEvent.setup();
+    const backend = serve({ status: 200, json: READ });
+    backend.whoamiOk = false;
+    await renderPage(REQUEST, { identityKnown: false });
+    expect(await screen.findByText("We couldn’t check whether you’re signed in.")).toBeTruthy();
+    backend.whoamiOk = true;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByRole("heading", { name: "Connect ChatGPT to Reading Lite" });
+  });
+
+  it("names a native app by what the backend sent, not as a website", async () => {
+    serve({ status: 200, json: { ...READ, client_name: "Cursor", destination: "cursor:// app" } });
+    await renderPage();
+    expect((await screen.findByText("cursor:// app")).tagName).toBe("STRONG");
+  });
+
   it("cancels with a deny the backend turns into access_denied", async () => {
     const user = userEvent.setup();
     const denied = "https://chatgpt.com/connector_platform_oauth_redirect?error=access_denied&state=s";
@@ -110,7 +141,7 @@ describe("connect page", () => {
     const user = userEvent.setup();
     const backend = serve({ status: 200, json: { ...READ, scopes: ["readings:read"] } });
     await renderPage();
-    await user.click(await screen.findByRole("checkbox", { name: "Read and search your readings" }));
+    await user.click(await screen.findByRole("checkbox", { name: SCOPE_WORDS["readings:read"] }));
     await user.click(screen.getByRole("button", { name: "Allow" }));
     expect(await screen.findByText("Tick at least one permission, or cancel.")).toBeTruthy();
     expect(backend.consents).toEqual([]);

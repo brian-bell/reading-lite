@@ -422,7 +422,7 @@ export const E2E_CONNECT = {
 };
 
 /**
- * GET and POST /api/oauth/* for the approve page (REL-69). The backend verifies
+ * GET and POST /api/oauth/* for the approve page (ADR 0007). The backend verifies
  * the signed request; the browser only ever sees what it answers.
  */
 export async function serveConnectInBrowser(

@@ -395,12 +395,12 @@ describe("saved jobs after hard teardown", () => {
     const wipe = accountWipeEnvelopeV1({ tenantId: otherTenant().tenantId, force: false });
     await seedPendingDigest(OTHER_TENANT_ID);
     // An exchanged OAuth code names both the user and the key it minted
-    // (REL-69), so teardown has to delete it before either.
+    // (ADR 0007), so teardown has to delete it before either.
     await db().run(
       `INSERT INTO oauth_codes (code_hmac, user_id, client_id, client_name, redirect_uri, code_challenge, scopes,
-                                resource, created_at, expires_at, used_at, token_id)
+                                resource, issuer, created_at, expires_at, used_at, token_id)
        VALUES (?, ?, 'rlc1.c.m', 'Claude', 'https://claude.ai/api/mcp/auth_callback', ?, ARRAY['readings:read'],
-               'https://readinglite.ai/mcp', ?, ?, ?, ?)`,
+               'https://readinglite.ai/mcp', 'https://readinglite.ai', ?, ?, ?, ?)`,
       "a".repeat(64), OTHER_TENANT_ID, "c".repeat(43), toTimestamp(NOW_MS), toTimestamp(NOW_MS + 300_000),
       toTimestamp(NOW_MS), OTHER_TOKEN_ID,
     );

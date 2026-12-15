@@ -48,7 +48,7 @@ ReadingLite the OAuth server, never a client of another provider.
   code answers `invalid_grant` and revokes the key it minted. Account teardown
   and the residue scan cover the table.
 - **Scope of the surface.** OAuth is offered on `/mcp` only: a 401 there carries
-  `WWW-Authenticate` with `resource_metadata`. `/api/mcp` stays for pasted keys.
+  `WWW-Authenticate` with `resource_metadata`. `/api/mcp` advertises no OAuth, though it accepts any valid key, including one an approval created.
   PKCE S256 is the only method and the token endpoint takes no client secret.
 
 ## Not done

@@ -115,7 +115,7 @@ describe("built Worker", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(response.headers.get("Content-Security-Policy")).toBe("img-src 'self' https: data:");
+    expect(response.headers.get("Content-Security-Policy")).toBe("img-src 'self' https: data:; frame-ancestors 'none'");
     expect(await response.text(), "signed out, the desk is the landing").toContain(
       heading("Reading Lite summarizes what you save and connects it to what you have already read."),
     );

@@ -1,16 +1,17 @@
 // RFC 7591 Dynamic Client Registration, stateless: the answer is a signed copy
-// of the request. Apps send grant types and an auth method this server does not
-// offer (refresh_token is the usual one); the answer states what is actually
-// supported rather than refusing them.
+// of the request. Apps often list grant types this server does not offer
+// (refresh_token is the usual one); those are ignored and the answer states
+// what is supported. A token_endpoint_auth_method other than none is refused.
 import type { Context } from "hono";
 import { readAuthRoots } from "../control-plane/auth-root";
 import { jsonAuth } from "../control-plane/auth-handlers";
 import type { AppBindings } from "../middleware";
 import { mintClientId } from "./client";
-import { cleanClientName, redirectUriAllowed, REDIRECT_URIS_MAX } from "./policy";
+import { cleanClientName, issuerOf, redirectUriAllowed, REDIRECT_URIS_MAX } from "./policy";
 import { oauthError } from "./responses";
 
 export async function handleRegister(c: Context<AppBindings>): Promise<Response> {
+  if (!issuerOf(c.req.url)) return jsonAuth({ error: "not found" }, 404);
   if (!c.env.AUTH_ROOT_SECRET) return jsonAuth({ error: "auth misconfigured" }, 500);
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) {

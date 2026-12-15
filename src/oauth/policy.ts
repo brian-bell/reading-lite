@@ -49,7 +49,14 @@ const WEB_CALLBACKS: ReadonlyArray<{ host: string; path: RegExp }> = [
 
 // Schemes that run code or reach other protocols rather than hand a result to
 // an installed app.
-const REFUSED_SCHEMES = new Set(["javascript:", "data:", "vbscript:", "file:", "blob:", "about:", "ftp:", "ws:", "wss:"]);
+// Browsers also let any website register a handler for web+ schemes and for the
+// protocols below (registerProtocolHandler), so a key sent there could reach a
+// web page rather than an installed app.
+const REFUSED_SCHEMES = new Set([
+  "javascript:", "data:", "vbscript:", "file:", "blob:", "about:", "ftp:", "ftps:", "sftp:", "ws:", "wss:",
+  "bitcoin:", "geo:", "im:", "irc:", "ircs:", "magnet:", "mailto:", "matrix:", "mms:", "news:", "nntp:",
+  "openpgp4fpr:", "sip:", "sms:", "smsto:", "ssh:", "tel:", "urn:", "webcal:", "wtai:", "xmpp:",
+]);
 
 function parseRedirect(uri: string): URL | null {
   if (uri.length > REDIRECT_URI_MAX_LENGTH) return null;
@@ -71,7 +78,9 @@ export function redirectUriAllowed(uri: string): boolean {
     return !url.port && !url.search && WEB_CALLBACKS.some((cb) => cb.host === url.hostname && cb.path.test(url.pathname));
   }
   if (url.protocol === "http:") return isLoopbackHost(url.hostname);
-  return /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !REFUSED_SCHEMES.has(url.protocol);
+  return (
+    /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !url.protocol.startsWith("web+") && !REFUSED_SCHEMES.has(url.protocol)
+  );
 }
 
 /** Exact match, except that a loopback redirect may differ in port (RFC 8252 section 7.3). */
@@ -89,20 +98,50 @@ export function redirectUriMatches(registered: string, requested: string): boole
   );
 }
 
-/** Where a key goes, as the approve page and the key's name show it. */
+/**
+ * Where a key goes, as the approve page and the key's name show it. A native
+ * app is named by its scheme, never by a host that looks like a website.
+ */
 export function redirectLabel(uri: string): string {
   const url = parseRedirect(uri);
   if (!url) return "unknown";
   if (url.protocol === "http:" || url.protocol === "https:") return url.hostname;
-  return url.host || url.protocol;
+  return `${url.protocol}// app`;
 }
 
-/** Requested scopes the server knows, in canonical order; every scope when none is requested. */
-export function requestedScopes(raw: string | null): ApiScope[] {
+/**
+ * Requested scopes in canonical order: every scope when none is requested, null
+ * when any requested scope is unknown or the list is empty. An unknown request
+ * is refused rather than widened to every permission.
+ */
+export function requestedScopes(raw: string | null): ApiScope[] | null {
   if (raw === null) return [...OAUTH_SCOPES];
-  const wanted = new Set(raw.split(/\s+/).filter(Boolean));
-  const known = OAUTH_SCOPES.filter((scope) => wanted.has(scope));
-  return known.length > 0 ? known : [...OAUTH_SCOPES];
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || !words.every((w) => (OAUTH_SCOPES as readonly string[]).includes(w))) return null;
+  return OAUTH_SCOPES.filter((scope) => words.includes(scope));
+}
+
+/**
+ * Whether a request that arrived at requestUrl may be served for a code or
+ * request issued by `issuer`: the same public origin, or any loopback origin
+ * (the local frontend proxy reaches the Worker under another loopback port).
+ */
+export function servesIssuer(requestUrl: string, issuer: string): boolean {
+  const here = issuerOf(requestUrl);
+  if (!here) return false;
+  if (isPublicWebOrigin(here)) return here === issuer;
+  const origin = originOfUrl(issuer);
+  return origin !== null && isLoopbackHost(new URL(origin).hostname);
+}
+
+/** True when any of the named fields appears more than once. */
+export function hasRepeated(params: URLSearchParams, names: readonly string[]): boolean {
+  return names.some((name) => params.getAll(name).length > 1);
+}
+
+/** True when every resource value names the one resource this server protects. */
+export function resourcesAccepted(params: URLSearchParams, resource: string): boolean {
+  return params.getAll("resource").every((value) => value === resource);
 }
 
 export function cleanClientName(raw: unknown): string {

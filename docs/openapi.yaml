@@ -2453,7 +2453,8 @@ paths:
       description: |
         Validates the signed client, an exact redirect match (loopback ports
         ignored), `response_type=code`, an S256 `code_challenge`, and a
-        `resource` equal to `https://<host>/mcp` when sent. Success redirects to
+        every `resource` sent equal to `https://<host>/mcp`, only listed `scope`
+        values (otherwise `invalid_scope`), and no repeated field. Success redirects to
         the frontend's `/connect?request=…`, a signed request valid for ten
         minutes. Before the redirect address is trusted a failure is a 400 error
         page and never a redirect; afterwards it redirects to the app with an
@@ -2593,6 +2594,8 @@ paths:
                   redirect: { type: string }
         "400":
           description: Invalid body, request or scopes
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":

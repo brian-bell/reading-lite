@@ -1,4 +1,4 @@
-// ReadingLite's OAuth server, end to end through the Worker (REL-69, ADR 0007):
+// ReadingLite's OAuth server, end to end through the Worker (ADR 0007):
 // an app registers, a signed-in person approves, and the app exchanges the code
 // for an ordinary 90-day API key. The refusals matter more than the flow, so
 // each table carries a positive control: the same request, made correctly,
@@ -15,7 +15,7 @@ import { scanResidue } from "../../scripts/account-lib/residue";
 import type { SecurityMail } from "../../src/control-plane/security-mail";
 import type { Env } from "../../src/index";
 import { mintClientId } from "../../src/oauth/client";
-import { signRequest } from "../../src/oauth/request";
+import { readRequest, signRequest } from "../../src/oauth/request";
 import { createApp } from "../../src/router";
 import { CSRF_HEADER, EXPECTED_TENANT_HEADER } from "../../src/schemas/api";
 import { mintReadingId } from "../../src/services";
@@ -45,6 +45,7 @@ async function send(
     method?: string;
     json?: unknown;
     form?: Record<string, string>;
+    rawBody?: string;
     headers?: Record<string, string>;
     sent?: Sent;
   } = {},
@@ -69,6 +70,8 @@ async function send(
   if (init.json !== undefined) {
     headers.set("content-type", "application/json");
     body = JSON.stringify(init.json);
+  } else if (init.rawBody !== undefined) {
+    body = init.rawBody;
   } else if (init.form) {
     headers.set("content-type", "application/x-www-form-urlencoded");
     body = new URLSearchParams(init.form).toString();
@@ -131,6 +134,12 @@ const sessionHeaders = (s: Session, extra: Record<string, string> = {}) => ({
   origin: BASE,
   ...extra,
 });
+
+/** A signed request like `request` but for another issuer, signed with the real root. */
+async function signRequestFor(request: string, over: { issuer: string }): Promise<string> {
+  const read = await readRequest({ authRoot: AUTH_ROOT }, request, Date.now());
+  return signRequest(AUTH_ROOT, { ...read!, ...over });
+}
 
 const requestOf = (location: string) => new URL(location).searchParams.get("request")!;
 
@@ -205,7 +214,7 @@ describe("oauth: approve and exchange", () => {
     expect(write.status).toBe(403);
   });
 
-  // Intent (REL-69): a reused code answers invalid_grant and revokes its key.
+  // RFC 6749 section 4.1.2: a reused code answers invalid_grant and revokes its key.
   it("answers a reused code with invalid_grant and revokes the key it minted", async () => {
     const session = await signIn("clm_oauth_reuse");
     const a = await approved(session);
@@ -224,8 +233,8 @@ describe("oauth: approve and exchange", () => {
   const refusals: Array<[string, (a: Awaited<ReturnType<typeof approved>>) => Record<string, string>, string]> = [
     ["a wrong verifier", () => ({ code_verifier: "w".repeat(60) }), "invalid_grant"],
     ["another redirect address", () => ({ redirect_uri: "https://claude.com/api/mcp/auth_callback" }), "invalid_grant"],
-    ["another client", () => ({ client_id: "rlc1.x.y" }), "invalid_client"],
-    ["a foreign resource", () => ({ resource: "https://example.com/mcp" }), "invalid_grant"],
+    ["an unsigned client", () => ({ client_id: "rlc1.x.y" }), "invalid_client"],
+    ["a foreign resource", () => ({ resource: "https://example.com/mcp" }), "invalid_target"],
     ["an unknown code", () => ({ code: "0".repeat(64) }), "invalid_grant"],
     ["a refresh grant", () => ({ grant_type: "refresh_token" }), "unsupported_grant_type"],
     ["a missing verifier", () => ({ code_verifier: "" }), "invalid_request"],
@@ -239,7 +248,7 @@ describe("oauth: approve and exchange", () => {
     expect(minted).toEqual([]);
     // Positive control: the same code, asked for correctly, still works unless the refusal burned it.
     const control = await exchange(tokenForm(a));
-    const burned = ["a wrong verifier", "another redirect address", "a foreign resource"].includes(_label);
+    const burned = ["a wrong verifier", "another redirect address"].includes(_label);
     expect(control.status, "same code afterwards").toBe(burned ? 400 : 200);
   });
 
@@ -254,6 +263,101 @@ describe("oauth: approve and exchange", () => {
   it("refuses a form body sent as JSON", async () => {
     const res = await send("/token", { method: "POST", json: { grant_type: "authorization_code" } });
     expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([400, "invalid_request"]);
+  });
+
+  it("refuses a code presented by another registered client and burns it", async () => {
+    const session = await signIn("clm_oauth_otherclient");
+    const a = await approved(session);
+    const other = (await register([CLAUDE], "Another app")).body.client_id as string;
+    expect(other).not.toBe(a.clientId);
+    const res = await exchange(tokenForm(a, { client_id: other }));
+    expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([400, "invalid_grant"]);
+    expect((await exchange(tokenForm(a))).status, "the burned code").toBe(400);
+  });
+
+  it("refuses a code issued by another public host and a body that repeats a field", async () => {
+    const session = await signIn("clm_oauth_issuer");
+    const a = await approved(session);
+    const dup = await send("/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      rawBody: `${new URLSearchParams(tokenForm(a))}&code_verifier=${"x".repeat(50)}`,
+    });
+    expect([dup.status, ((await dup.json()) as { error: string }).error]).toEqual([400, "invalid_request"]);
+    const extraResource = await send("/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      rawBody: `${new URLSearchParams(tokenForm(a))}&resource=${encodeURIComponent(`${BASE}/mcp`)}&resource=${encodeURIComponent("https://example.com/mcp")}`,
+    });
+    expect(((await extraResource.json()) as { error: string }).error, "a second, foreign resource").toBe("invalid_target");
+
+    await testControlPlane(workerEnv).run("UPDATE oauth_codes SET issuer = 'https://readinglite.app'");
+    const res = await exchange(tokenForm(a));
+    expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([400, "invalid_grant"]);
+  });
+
+  it("refuses a body over the size limit before reading it", async () => {
+    const res = await send("/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      rawBody: `code=${"a".repeat(20_000)}`,
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it("does not turn an approval given before an email change into a key afterwards", async () => {
+    const session = await signIn("clm_oauth_emailchange");
+    const a = await approved(session);
+    const sent: Sent = { mail: [], security: [] };
+    const change = await send("/api/auth/email-change", {
+      method: "POST",
+      json: { email: "oauth-next@test.example" },
+      headers: sessionHeaders(session),
+      sent,
+    });
+    expect(change.status).toBe(200);
+    const redeemed = await send("/api/auth/redeem", {
+      method: "POST",
+      json: { credential: sent.mail[0]!.verifyUrl.split("#")[1], redemption_id: "clm_oauth_emailchange_redeem" },
+      headers: sessionHeaders(session),
+    });
+    expect(redeemed.status, "email change completes").toBe(200);
+    const res = await exchange(tokenForm(a));
+    expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([400, "invalid_grant"]);
+    expect(await testControlPlane(workerEnv).all("SELECT id FROM api_tokens WHERE name LIKE 'Claude%'")).toEqual([]);
+  });
+
+  it("lets the person revoke the issued key from the account, after which /mcp challenges again and a pasted key still works on both paths", async () => {
+    const session = await signIn("clm_oauth_lifecycle");
+    const a = await approved(session);
+    const issued = (await (await exchange(tokenForm(a))).json()) as { access_token: string };
+    const pasted = (await (
+      await send("/api/auth/tokens", {
+        method: "POST",
+        json: { name: "pasted", scopes: ["readings:read"] },
+        headers: sessionHeaders(session),
+      })
+    ).json()) as { token: string };
+    expect((await listTools(issued.access_token)).status, "issued key before revoke").toBe(200);
+
+    const keys = (await (await send("/api/auth/tokens", { headers: { cookie: session.cookie } })).json()) as {
+      tokens: { id: string; name: string }[];
+    };
+    const mine = keys.tokens.find((t) => t.name === "Claude (claude.ai)")!;
+    const revoked = await send(`/api/auth/tokens/${mine.id}`, { method: "DELETE", headers: sessionHeaders(session) });
+    expect(revoked.status).toBe(200);
+
+    const after = await listTools(issued.access_token);
+    expect(after.status).toBe(401);
+    expect(after.headers.get("www-authenticate")).toContain("resource_metadata=");
+    for (const path of ["/mcp", "/api/mcp"]) {
+      const res = await send(path, {
+        method: "POST",
+        json: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+        headers: { authorization: `Bearer ${pasted.token}`, accept: "application/json, text/event-stream" },
+      });
+      expect([path, res.status]).toEqual([path, 200]);
+    }
   });
 
   it("leaves the code unused when the account is at the 10-key limit, so a freed slot lets the app retry", async () => {
@@ -279,7 +383,7 @@ describe("oauth: approve and exchange", () => {
 });
 
 describe("oauth: deletion", () => {
-  // Intent (REL-69): the residue check covers oauth_codes. Teardown's own
+  // The residue check covers oauth_codes. Teardown's own
   // deletion is asserted in deletion-guards.test.ts.
   it("reports a leftover authorization code as residue for its tenant", async () => {
     const session = await signIn("clm_oauth_residue");
@@ -323,13 +427,22 @@ describe("oauth: consent", () => {
   it("refuses a stale sign-in, a bearer key, a missing CSRF token, a wrong tenant pin and a scope the request did not carry", async () => {
     const session = await signIn("clm_oauth_consent");
     const { request } = await authorizedRequest((await pkce()).challenge);
+    const bearer = (
+      (await (
+        await send("/api/auth/tokens", { method: "POST", json: { name: "bearer", scopes: ["readings:read"] }, headers: sessionHeaders(session) })
+      ).json()) as { token: string }
+    ).token;
     const rows: Array<[string, Promise<Response>, number]> = [
       ["no csrf", send("/api/oauth/consent", { method: "POST", json: { request, decision: "allow" }, headers: { cookie: session.cookie, origin: BASE } }), 403],
       ["wrong tenant pin", allow(session, request, {}, { [EXPECTED_TENANT_HEADER]: "usr_other" }), 412],
-      ["bearer key", send("/api/oauth/consent", { method: "POST", json: { request, decision: "allow" }, headers: { authorization: "Bearer tok_x.y", origin: BASE } }), 401],
+      ["bearer key, allow", send("/api/oauth/consent", { method: "POST", json: { request, decision: "allow" }, headers: { authorization: `Bearer ${bearer}`, origin: BASE } }), 403],
+      ["bearer key, deny", send("/api/oauth/consent", { method: "POST", json: { request, decision: "deny" }, headers: { authorization: `Bearer ${bearer}`, origin: BASE } }), 403],
+      ["bearer key, preview", send(`/api/oauth/request?request=${encodeURIComponent(request)}`, { headers: { authorization: `Bearer ${bearer}` } }), 403],
+      ["invalid bearer", send("/api/oauth/consent", { method: "POST", json: { request, decision: "allow" }, headers: { authorization: "Bearer tok_x.y", origin: BASE } }), 401],
+      ["request issued by another host", allow(session, await signRequestFor(request, { issuer: "https://readinglite.app" })), 400],
       ["unknown scope", allow(session, request, { scopes: ["readings:admin"] }), 400],
       ["no scope ticked", allow(session, request, { scopes: [] }), 400],
-      ["tampered request", allow(session, `${request.slice(0, -2)}00`), 400],
+      ["tampered request", allow(session, `${request.slice(0, -1)}${request.endsWith("0") ? "1" : "0"}`), 400],
     ];
     for (const [label, pending, status] of rows) expect((await pending).status, label).toBe(status);
     expect(await codeCount(), "no code from any refusal").toBe(0);
@@ -395,6 +508,8 @@ describe("oauth: registration and authorize", () => {
     ["a script scheme", ["javascript:alert(1)"]],
     ["a plain-http non-loopback address", ["http://example.com/callback"]],
     ["a fragment", ["https://claude.ai/api/mcp/auth_callback#x"]],
+    ["a scheme any website can handle", ["web+claude://callback"]],
+    ["a protocol browsers delegate to websites", ["mailto:a@example.com"]],
     ["no address", []],
   ])("refuses to register %s", async (_label, uris) => {
     const { res, body } = await register(uris);
@@ -432,6 +547,42 @@ describe("oauth: registration and authorize", () => {
     expect([location.origin, location.pathname]).toEqual([BASE, "/connect"]);
   });
 
+  it("refuses a repeated client or address without redirecting, and a repeated state with an error to the app", async () => {
+    const { challenge } = await pkce();
+    const clientId = (await register([CLAUDE])).body.client_id as string;
+    const base = authorizeUrl(clientId, challenge);
+    for (const extra of [`&client_id=${encodeURIComponent(clientId)}`, `&redirect_uri=${encodeURIComponent(CLAUDE)}`]) {
+      const res = await send(`${base}${extra}`);
+      expect([res.status, res.headers.get("location")]).toEqual([400, null]);
+    }
+    const repeated = await send(`${base}&state=other`);
+    const location = new URL(repeated.headers.get("location")!);
+    expect([repeated.status, location.searchParams.get("error"), location.searchParams.get("state")]).toEqual([302, "invalid_request", null]);
+  });
+
+  it("names a native app by its scheme, not as a website", async () => {
+    const session = await signIn("clm_oauth_native");
+    const { challenge } = await pkce();
+    const clientId = (await register(["cursor://anysphere.cursor-retrieval/oauth/callback"], "Cursor")).body.client_id as string;
+    const res = await send(authorizeUrl(clientId, challenge, { redirect_uri: "cursor://anysphere.cursor-retrieval/oauth/callback" }));
+    const request = requestOf(res.headers.get("location")!);
+    const preview = await send(`/api/oauth/request?request=${encodeURIComponent(request)}`, { headers: { cookie: session.cookie } });
+    expect(((await preview.json()) as { destination: string }).destination).toBe("cursor:// app");
+  });
+
+  it("carries the largest accepted registration and state through approve-page verification", async () => {
+    const session = await signIn("clm_oauth_largest");
+    const { challenge } = await pkce();
+    const uris = Array.from({ length: 5 }, (_, i) => `cursor://app${i}/${"p".repeat(300 - `cursor://app${i}/`.length)}`);
+    expect(uris.every((u) => u.length === 300)).toBe(true);
+    const clientId = (await register(uris, "N".repeat(60))).body.client_id as string;
+    const res = await send(authorizeUrl(clientId, challenge, { redirect_uri: uris[4]!, state: "s".repeat(512) }));
+    expect(res.status).toBe(302);
+    const request = requestOf(res.headers.get("location")!);
+    const preview = await send(`/api/oauth/request?request=${encodeURIComponent(request)}`, { headers: { cookie: session.cookie } });
+    expect(preview.status).toBe(200);
+  });
+
   it("shows an error and never redirects for an unsigned client or an unregistered address", async () => {
     const { challenge } = await pkce();
     const clientId = (await register([CLAUDE])).body.client_id as string;
@@ -451,6 +602,8 @@ describe("oauth: registration and authorize", () => {
     ["a short challenge", { code_challenge: "abc" }, "invalid_request"],
     ["a foreign resource", { resource: "https://example.com/mcp" }, "invalid_target"],
     ["a token response type", { response_type: "token" }, "unsupported_response_type"],
+    ["only unknown scopes", { scope: "admin everything" }, "invalid_scope"],
+    ["one unknown scope beside a known one", { scope: "readings:read admin" }, "invalid_scope"],
   ])("returns %s to the app as an error with state and iss", async (_label, over, error) => {
     const { challenge } = await pkce();
     const clientId = (await register([CLAUDE])).body.client_id as string;

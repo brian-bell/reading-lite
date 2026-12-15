@@ -231,7 +231,9 @@ reading include `public_url` and `public_markdown_link` when
 Use the [README connector example](../README.md#api-and-mcp) with your client's
 remote-connector configuration. Never commit the bearer token.
 
-`/api/mcp` is an alias covered by `/api/*` for pasted keys only; it has no OAuth challenge, useful when the dedicated `/mcp*`
+`/api/mcp` is an alias covered by `/api/*`. It advertises no OAuth discovery
+and sends no OAuth challenge, but it accepts any valid API key, including one
+an OAuth approval created; it is useful when the dedicated `/mcp*`
 route has not been attached. Both paths exist on the two production public
 hosts and the two staging public hosts.
 Local MCP is `http://127.0.0.1:8787/mcp`. Stdio-only clients can use
