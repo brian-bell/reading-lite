@@ -6,7 +6,7 @@
 // test/unit/oauth-discovery.test.ts.
 
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "../../src/control-plane/constants";
 import { parseAuthRootSecret } from "../../src/control-plane/crypto";
 import type { MagicLinkMail } from "../../src/control-plane/magic-link-mail";
@@ -20,6 +20,7 @@ import { createApp } from "../../src/router";
 import { CSRF_HEADER, EXPECTED_TENANT_HEADER } from "../../src/schemas/api";
 import { mintReadingId } from "../../src/services";
 import { testControlPlane } from "../helpers/control-plane-db";
+import { interceptSql } from "../helpers/sql-faults";
 import { PUBLIC_LOOKUP } from "../helpers/tenant-fixtures";
 import { clearBucket, embeddingAi, installQueueStub } from "./readings-harness";
 
@@ -32,7 +33,10 @@ const AUTH_ROOT = { secret: parseAuthRootSecret(workerEnv.AUTH_ROOT_SECRET), ver
 beforeEach(() => {
   installQueueStub();
 });
-afterEach(clearBucket);
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await clearBucket();
+});
 
 interface Sent {
   mail: MagicLinkMail[];
@@ -356,7 +360,8 @@ describe("oauth: approve and exchange", () => {
         json: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
         headers: { authorization: `Bearer ${pasted.token}`, accept: "application/json, text/event-stream" },
       });
-      expect([path, res.status]).toEqual([path, 200]);
+      const tools = (await res.json()) as { result?: { tools: { name: string }[] }; error?: unknown };
+      expect([path, tools.error, tools.result?.tools.map((t) => t.name)]).toEqual([path, undefined, expect.arrayContaining(["search_readings"])]);
     }
   });
 
@@ -455,6 +460,48 @@ describe("oauth: consent", () => {
     // Positive control: the recent sign-in the table started from approves.
     await testControlPlane(workerEnv).run("UPDATE sessions SET authenticated_at = ?", toTimestamp(Date.now()));
     expect((await allow(session, request)).status).toBe(200);
+    expect(await codeCount()).toBe(1);
+  });
+
+  it("issues no code to an approval that was in flight when an email change revoked its session", async () => {
+    const confirming = await signIn("clm_oauth_race_a");
+    const consenting = await signIn("clm_oauth_race_b");
+    const { request } = await authorizedRequest((await pkce()).challenge);
+    const sent: Sent = { mail: [], security: [] };
+    const change = await send("/api/auth/email-change", {
+      method: "POST",
+      json: { email: "oauth-race@test.example" },
+      headers: sessionHeaders(confirming),
+      sent,
+    });
+    expect(change.status).toBe(200);
+    // The change completes after consent's early checks but before it locks the account.
+    interceptSql(/SELECT status FROM users WHERE id = \$1 FOR UPDATE/, async (call): Promise<"pass"> => {
+      if (call === 1) {
+        const redeemed = await send("/api/auth/redeem", {
+          method: "POST",
+          json: { credential: sent.mail[0]!.verifyUrl.split("#")[1], redemption_id: "clm_oauth_race_redeem" },
+          headers: sessionHeaders(confirming),
+        });
+        expect(redeemed.status, "email change completes").toBe(200);
+      }
+      return "pass";
+    });
+    const res = await allow(consenting, request);
+    expect(res.status).toBe(401);
+    vi.restoreAllMocks();
+    expect(await codeCount(), "no code issued").toBe(0);
+  });
+
+  it("grants only the permissions the app asked for: a valid scope it did not request is refused, the requested one approves", async () => {
+    const session = await signIn("clm_oauth_subset");
+    const { challenge } = await pkce();
+    const clientId = (await register([CLAUDE])).body.client_id as string;
+    const request = requestOf((await send(authorizeUrl(clientId, challenge, { scope: "readings:read" }))).headers.get("location")!);
+    const widened = await allow(session, request, { scopes: ["readings:read", "readings:delete"] });
+    expect(widened.status).toBe(400);
+    expect(await codeCount(), "no code for the widened request").toBe(0);
+    expect((await allow(session, request, { scopes: ["readings:read"] })).status).toBe(200);
     expect(await codeCount()).toBe(1);
   });
 
@@ -558,6 +605,20 @@ describe("oauth: registration and authorize", () => {
     const repeated = await send(`${base}&state=other`);
     const location = new URL(repeated.headers.get("location")!);
     expect([repeated.status, location.searchParams.get("error"), location.searchParams.get("state")]).toEqual([302, "invalid_request", null]);
+  });
+
+  it("refuses at authorize, with an error to the app, a request that outgrows what can be verified once multibyte callbacks are encoded", async () => {
+    const { challenge } = await pkce();
+    const uris = Array.from({ length: 5 }, (_, i) => {
+      const head = `cursor://app${i}/`;
+      return head + "\u20ac".repeat(300 - head.length);
+    });
+    expect(uris.every((u) => u.length === 300)).toBe(true);
+    const registered = await register(uris, "Wide");
+    expect(registered.res.status).toBe(201);
+    const res = await send(authorizeUrl(registered.body.client_id as string, challenge, { redirect_uri: uris[4]! }));
+    const location = new URL(res.headers.get("location")!);
+    expect([res.status, location.searchParams.get("error")]).toEqual([302, "invalid_request"]);
   });
 
   it("names a native app by its scheme, not as a website", async () => {

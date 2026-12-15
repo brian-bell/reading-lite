@@ -1302,7 +1302,10 @@ exact `/authorize` pattern would send real requests to the frontend's 404. The a
 - **Rotation.** Signed client ids and requests verify under the previous auth
   root during a rotation. Once the previous root is removed, registered client
   ids and codes in flight stop verifying, so an app re-registers and the person
-  approves again; keys already issued are unaffected. Codes are stored as an
+  approves again. Issued keys are ordinary API keys: one not used since the
+  rotation still verifies only under the old root until its first successful
+  use re-HMACs it, so retire the previous root only after the 90-day maximum
+  key lifetime ([ADR 0001](decisions/0001-tenant-control-plane.md)). Codes are stored as an
   HMAC and live five minutes.
 - **Local run.** `npm run dev` and the frontend (`cd app && npm run dev`); the
   metadata is at `http://127.0.0.1:8787/.well-known/oauth-protected-resource`,

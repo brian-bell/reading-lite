@@ -47,13 +47,13 @@ const READ = {
 const CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect?code=abc&state=s&iss=https%3A%2F%2Freadinglite.ai";
 
 interface Backend {
-  whoamiOk: boolean;
+  whoamiStatus: number;
   consents: unknown[];
   assign: ReturnType<typeof vi.fn>;
 }
 
 function serve(read: { status: number; json: unknown }, consent = { status: 200, json: { redirect: CALLBACK } }): Backend {
-  const backend: Backend = { whoamiOk: true, consents: [], assign: vi.fn() };
+  const backend: Backend = { whoamiStatus: 200, consents: [], assign: vi.fn() };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: Request) => {
@@ -64,7 +64,7 @@ function serve(read: { status: number; json: unknown }, consent = { status: 200,
         backend.consents.push(await request.json());
         return Response.json(consent.json, { status: consent.status });
       }
-      if (path === "/api/whoami") return backend.whoamiOk ? Response.json(IDENTITY) : new Response("down", { status: 500 });
+      if (path === "/api/whoami") return backend.whoamiStatus === 200 ? Response.json(IDENTITY) : new Response("down", { status: backend.whoamiStatus });
       return new Response("unexpected", { status: 500 });
     }),
   );
@@ -113,12 +113,31 @@ describe("connect page", () => {
   it("offers a retry when identity cannot be read, then shows the same request", async () => {
     const user = userEvent.setup();
     const backend = serve({ status: 200, json: READ });
-    backend.whoamiOk = false;
+    backend.whoamiStatus = 500;
     await renderPage(REQUEST, { identityKnown: false });
     expect(await screen.findByText("We couldn’t check whether you’re signed in.")).toBeTruthy();
-    backend.whoamiOk = true;
+    backend.whoamiStatus = 200;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("heading", { name: "Connect ChatGPT to Reading Lite" });
+  });
+
+  it("sends a reader who turns out to be signed out to sign-in, back to the same request", async () => {
+    const user = userEvent.setup();
+    const backend = serve({ status: 200, json: READ });
+    backend.whoamiStatus = 500;
+    await renderPage(REQUEST, { identityKnown: false });
+    await screen.findByText("We couldn’t check whether you’re signed in.");
+    backend.whoamiStatus = 401;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(backend.assign).toHaveBeenCalledWith(`/login?next=${encodeURIComponent(`/connect?request=${REQUEST}`)}`),
+    );
+  });
+
+  it("discloses the key's account access whatever permissions were asked for", async () => {
+    serve({ status: 200, json: { ...READ, scopes: ["readings:delete"] } });
+    await renderPage();
+    expect(await screen.findByText(/it can also read your account email and list or revoke your browser sign-ins/)).toBeTruthy();
   });
 
   it("names a native app by what the backend sent, not as a website", async () => {

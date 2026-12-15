@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
-import { ACCOUNT_SECURITY_PATH, CONNECT_PATH } from "../auth/return-path";
+import { useEffect, useId, useState } from "react";
+import { ACCOUNT_SECURITY_PATH, CONNECT_PATH, loginHref } from "../auth/return-path";
 import { fetchConnectRequest, sendConsent } from "../api/oauth";
 import { isUnauthorized, NetworkError } from "../api/errors";
 import { whoamiQueryOptions } from "../identity-query";
@@ -39,7 +39,17 @@ export function ConnectPage({ request }: { request: string | undefined }) {
     retry: false,
   });
 
+  // A retry that finds the person signed out goes to sign-in and returns to
+  // this same signed request.
+  const signedOut = whoami.isSuccess && whoami.data === null;
+  useEffect(() => {
+    if (signedOut && request !== undefined) {
+      window.location.assign(loginHref(`${CONNECT_PATH}?request=${encodeURIComponent(request)}`));
+    }
+  }, [signedOut, request]);
+
   if (request === undefined) return <InvalidRequest />;
+  if (signedOut) return <LoadingRegion />;
   // Identity that could not be read is never a sign-out: keep the request and
   // offer a retry, as the sign-in page does.
   if (whoami.isError) {
@@ -143,6 +153,9 @@ function Approve({
       <p className="auth-lede">
         {details.client_name} is asking for access to your library. If you allow it, it receives an API key at{" "}
         <strong>{details.destination}</strong>. The key works for 90 days, and you can revoke it from your account.
+      </p>
+      <p className="auth-lede">
+        Like any Reading Lite API key, it can also read your account email and list or revoke your browser sign-ins.
       </p>
       {needsFreshSignIn ? (
         <StepUpNotice

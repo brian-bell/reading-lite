@@ -9,6 +9,7 @@ import type { AppBindings } from "../middleware";
 import { mintClientId } from "./client";
 import { cleanClientName, issuerOf, redirectUriAllowed, REDIRECT_URIS_MAX } from "./policy";
 import { oauthError } from "./responses";
+import { MAX_SIGNED_LENGTH } from "./signed";
 
 export async function handleRegister(c: Context<AppBindings>): Promise<Response> {
   if (!issuerOf(c.req.url)) return jsonAuth({ error: "not found" }, 404);
@@ -32,6 +33,11 @@ export async function handleRegister(c: Context<AppBindings>): Promise<Response>
   }
   const name = cleanClientName(meta.client_name);
   const clientId = await mintClientId(readAuthRoots(c.env).authRoot, { name, redirectUris });
+  // Multibyte callbacks can encode past what the verifier reads back, which
+  // would make every later request from this client unverifiable.
+  if (clientId.length > MAX_SIGNED_LENGTH) {
+    return oauthError("invalid_redirect_uri", "The redirect addresses are too long once encoded.");
+  }
   return jsonAuth(
     {
       client_id: clientId,

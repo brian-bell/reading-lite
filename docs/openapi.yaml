@@ -2363,6 +2363,18 @@ paths:
                   resource_name: { type: string }
         "404":
           description: Host is not served
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      security: []
+      tags: [oauth]
+      operationId: getOAuthProtectedResourceForMcp
+      summary: Protected resource metadata, the path a /mcp 401 points to
+      description: The same document as `/.well-known/oauth-protected-resource`.
+      responses:
+        "200":
+          description: Same body as the unsuffixed path
+        "404":
+          description: Host is not served
   /.well-known/oauth-authorization-server:
     get:
       security: []
@@ -2411,7 +2423,9 @@ paths:
       description: |
         Nothing is stored: the `client_id` is an HMAC-signed copy of the name
         and redirect URIs. Allowed redirects are Claude's and ChatGPT's
-        callbacks, loopback `http` addresses, and custom app schemes.
+        callbacks, loopback `http` addresses, and custom app schemes; schemes any
+        website can handle (`web+…`, `mailto:` and similar) are refused. Bodies
+        over 16 KiB answer 413.
       requestBody:
         required: true
         content:
@@ -2453,7 +2467,7 @@ paths:
       description: |
         Validates the signed client, an exact redirect match (loopback ports
         ignored), `response_type=code`, an S256 `code_challenge`, and a
-        every `resource` sent equal to `https://<host>/mcp`, only listed `scope`
+        every `resource` value sent (a repeated one too) equal to `https://<host>/mcp`, only listed `scope`
         values (otherwise `invalid_scope`), and no repeated field. Success redirects to
         the frontend's `/connect?request=…`, a signed request valid for ten
         minutes. Before the redirect address is trusted a failure is a 400 error
@@ -2483,8 +2497,14 @@ paths:
         Locks the code row, checks it is unused and unexpired and that client,
         redirect address, PKCE verifier and resource match, then mints a 90-day
         key with `createApiToken` and sends the "API key created" email. A
-        mismatch burns the code; a reused code answers `invalid_grant` and
-        revokes the key it minted. At 10 active keys the code stays unused.
+        mismatch of client, redirect address, verifier, issuing host or the
+        code's resource burns the code; a reused code answers `invalid_grant`
+        and revokes the key it minted. Failures found before the code is looked
+        up leave it usable: `invalid_client` (unsigned client),
+        `invalid_target` (any `resource` value, repeated or not, other than this
+        host's `/mcp`), `unsupported_grant_type` and `invalid_request` (a
+        repeated or missing field, a wrong content type). At 10 active keys
+        the code also stays unused. Bodies over 16 KiB answer 413.
       requestBody:
         required: true
         content:
@@ -2518,6 +2538,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OAuthError"
+        "413":
+          description: Body over 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
   /api/oauth/request:
     get:
       security:
@@ -2539,7 +2565,7 @@ paths:
                 required: [client_name, destination, scopes, recent_auth, at_key_limit]
                 properties:
                   client_name: { type: string }
-                  destination: { type: string, description: Host the key is sent to }
+                  destination: { type: string, description: "Host the key is sent to, or `<scheme>:// app` for a native app" }
                   scopes: { type: array, items: { type: string } }
                   expires_at_ms: { type: integer }
                   recent_auth: { type: boolean }
@@ -2564,12 +2590,13 @@ paths:
       operationId: consentOAuth
       summary: Approve or cancel an authorization request
       description: |
-        Session, CSRF and tenant pin. Allow also needs a sign-in from the last
+        Session, `X-CSRF-Token` and tenant pin. Bodies over 16 KiB answer 413. Allow also needs a sign-in from the last
         24 hours (403 `recent authentication required`) and fewer than 10
         active keys (409). It stores a single-use code valid for five minutes
         and returns the redirect carrying `code`, `state` and `iss`. Deny
         returns the redirect with `error=access_denied`.
       parameters:
+        - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/ExpectedTenant"
       requestBody:
         required: true
@@ -2598,6 +2625,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "413":
+          description: Body over 16 KiB
         "409":
           description: The account has 10 active API keys
         "412":

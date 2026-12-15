@@ -10,9 +10,9 @@ import { logAuthEvent } from "../control-plane/auth-log";
 import { KEY_CHANGE_AUTH_WINDOW_MS, MAX_ACTIVE_TOKENS, TOKEN_MAX_TTL_MS } from "../control-plane/constants";
 import { deriveHmacKey, hmacHex } from "../control-plane/crypto";
 import { mintSecretHex } from "../control-plane/credential";
-import { fromSql } from "../control-plane/db";
-import { toTimestamp } from "../control-plane/pg-time";
-import { principalHasRecentAuth } from "../control-plane/recent-auth";
+import { fromSql, type ControlPlaneDb } from "../control-plane/db";
+import { fromTimestamp, toTimestamp } from "../control-plane/pg-time";
+import { isRecentAuth, principalHasRecentAuth } from "../control-plane/recent-auth";
 import type { AppBindings } from "../middleware";
 import { readClientId } from "./client";
 import { CODE_TTL_MS, redirectLabel, redirectUriMatches, servesIssuer } from "./policy";
@@ -40,8 +40,8 @@ async function loadRequest(c: Context<AppBindings>, raw: unknown, nowMs: number)
   return { request, client };
 }
 
-async function activeKeyCount(c: Context<AppBindings>, userId: string, nowMs: number): Promise<number> {
-  const row = await fromSql(c.get("sql")).first<{ n: number }>(
+async function activeKeyCount(db: ControlPlaneDb, userId: string, nowMs: number): Promise<number> {
+  const row = await db.first<{ n: number }>(
     "SELECT COUNT(*)::int AS n FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?",
     userId,
     toTimestamp(nowMs),
@@ -61,7 +61,7 @@ export async function handleOAuthRequestPreview(c: Context<AppBindings>, nowMs: 
       scopes: loaded.request.scopes,
       expires_at_ms: loaded.request.expiresAtMs,
       recent_auth: principalHasRecentAuth(principal, nowMs, KEY_CHANGE_AUTH_WINDOW_MS),
-      at_key_limit: (await activeKeyCount(c, String(principal.userId), nowMs)) >= MAX_ACTIVE_TOKENS,
+      at_key_limit: (await activeKeyCount(fromSql(c.get("sql")), String(principal.userId), nowMs)) >= MAX_ACTIVE_TOKENS,
     },
     200,
   );
@@ -102,36 +102,56 @@ export async function handleOAuthConsent(c: Context<AppBindings>, nowMs: number,
     return jsonAuth({ error: "invalid scopes" }, 400);
   }
   const userId = String(principal.userId);
-  if ((await activeKeyCount(c, userId, nowMs)) >= MAX_ACTIVE_TOKENS) {
-    return jsonAuth({ error: "too many active tokens" }, 409);
-  }
+  if (principal.kind !== "session") return jsonAuth({ error: "forbidden" }, 403);
 
   const roots = readAuthRoots(c.env);
   const code = mintSecretHex(runtime.randomBytes);
   const codeHmac = await hmacHex(await deriveHmacKey(roots.authRoot, "oauth_code"), code);
   const db = fromSql(c.get("sql"));
-  await db.run(
-    "DELETE FROM oauth_codes WHERE user_id = ? AND expires_at < ?",
-    userId,
-    toTimestamp(nowMs - CODE_RETENTION_MS),
-  );
-  await db.run(
-    `INSERT INTO oauth_codes (
-       code_hmac, user_id, client_id, client_name, redirect_uri, code_challenge,
-       scopes, resource, issuer, created_at, expires_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?, ?)`,
-    codeHmac,
-    userId,
-    request.clientId,
-    client.name,
-    request.redirectUri,
-    request.codeChallenge,
-    chosen,
-    request.resource,
-    request.issuer,
-    toTimestamp(nowMs),
-    toTimestamp(nowMs + CODE_TTL_MS),
-  );
+  // The checks above ran before this transaction, so an email change or a
+  // sign-out in between must not still mint a code: the account is locked (the
+  // same order as email change and teardown) and the session, its freshness and
+  // the key count are read again before the row goes in.
+  const outcome = await db.transaction(async (tx): Promise<"ok" | "signed-out" | "stale" | "limit"> => {
+    const user = await tx.first<{ status: string }>("SELECT status FROM users WHERE id = ? FOR UPDATE", userId);
+    const session = await tx.first<{ authenticated_at: string }>(
+      `SELECT authenticated_at FROM sessions
+       WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND idle_expires_at > ? AND absolute_expires_at > ?`,
+      principal.sessionId,
+      userId,
+      toTimestamp(nowMs),
+      toTimestamp(nowMs),
+    );
+    if (user?.status !== "active" || !session) return "signed-out";
+    if (!isRecentAuth(fromTimestamp(session.authenticated_at), nowMs, KEY_CHANGE_AUTH_WINDOW_MS)) return "stale";
+    if ((await activeKeyCount(tx, userId, nowMs)) >= MAX_ACTIVE_TOKENS) return "limit";
+    await tx.run(
+      "DELETE FROM oauth_codes WHERE user_id = ? AND expires_at < ?",
+      userId,
+      toTimestamp(nowMs - CODE_RETENTION_MS),
+    );
+    await tx.run(
+      `INSERT INTO oauth_codes (
+         code_hmac, user_id, client_id, client_name, redirect_uri, code_challenge,
+         scopes, resource, issuer, created_at, expires_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?, ?)`,
+      codeHmac,
+      userId,
+      request.clientId,
+      client.name,
+      request.redirectUri,
+      request.codeChallenge,
+      chosen,
+      request.resource,
+      request.issuer,
+      toTimestamp(nowMs),
+      toTimestamp(nowMs + CODE_TTL_MS),
+    );
+    return "ok";
+  });
+  if (outcome === "signed-out") return jsonAuth({ error: "unauthorized" }, 401);
+  if (outcome === "stale") return jsonAuth({ error: "recent authentication required" }, 403);
+  if (outcome === "limit") return jsonAuth({ error: "too many active tokens" }, 409);
   logAuthEvent("oauth_code_issued", { user_id: userId });
   return redirectBody(request, { code });
 }

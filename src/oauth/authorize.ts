@@ -19,6 +19,7 @@ import {
 } from "./policy";
 import { signRequest } from "./request";
 import { redirectToApp } from "./responses";
+import { MAX_SIGNED_LENGTH } from "./signed";
 
 const STATE_MAX = 512;
 
@@ -78,6 +79,7 @@ export async function handleAuthorize(c: Context<AppBindings>, nowMs: number): P
     issuer,
     expiresAtMs: nowMs + REQUEST_TTL_MS,
   });
+  if (request.length > MAX_SIGNED_LENGTH) return fail("invalid_request", "The request is too large to approve");
   const connect = new URL("/connect", connectBaseOf(issuer, c.env));
   connect.searchParams.set("request", request);
   return new Response(null, { status: 302, headers: { location: connect.toString(), "cache-control": "no-store" } });

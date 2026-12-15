@@ -232,7 +232,18 @@ async function completeRedemption(
 
 type ChallengeRow = NonNullable<Awaited<ReturnType<typeof lookupChallenge>>>;
 
+// The account row is locked before anything else here, in the same order an
+// OAuth approval, an OAuth exchange and teardown take it, so none of them can
+// deadlock with a change in flight.
 async function completeEmailChange(
+  db: ControlPlaneDb,
+  challenge: ChallengeRow,
+  input: RedeemLoginInput,
+): Promise<RedeemResult> {
+  return db.transaction((tx) => completeEmailChangeLocked(tx, challenge, input));
+}
+
+async function completeEmailChangeLocked(
   db: ControlPlaneDb,
   challenge: ChallengeRow,
   input: RedeemLoginInput,
@@ -248,7 +259,7 @@ async function completeEmailChange(
     email_canonical: string;
     email_display: string;
     status: string;
-  }>("SELECT email_canonical, email_display, status FROM users WHERE id = ?", userId);
+  }>("SELECT email_canonical, email_display, status FROM users WHERE id = ? FOR UPDATE", userId);
   if (!user) return { kind: "invalid" };
   if (user.status !== "active") return { kind: "forbidden" };
 

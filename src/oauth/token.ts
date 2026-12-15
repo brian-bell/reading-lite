@@ -94,6 +94,10 @@ export async function handleToken(c: Context<AppBindings>, nowMs: number, runtim
   const db = fromSql(c.get("sql"));
 
   const exchange = await db.transaction(async (tx): Promise<Exchange> => {
+    // Lock the account before its code, the order email change, consent and
+    // teardown use, so a concurrent reset cannot deadlock with this exchange.
+    const owner = await tx.first<{ user_id: string }>("SELECT user_id FROM oauth_codes WHERE code_hmac = ANY (?::text[])", codeHmacs);
+    if (owner) await tx.first("SELECT id FROM users WHERE id = ? FOR UPDATE", owner.user_id);
     const row = await tx.first<CodeRow>("SELECT * FROM oauth_codes WHERE code_hmac = ANY (?::text[]) FOR UPDATE", codeHmacs);
     if (!row) return { kind: "grant", description: "The code is not valid." };
 
