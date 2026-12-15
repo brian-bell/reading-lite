@@ -25,7 +25,7 @@ export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
  */
 export const SCOPE_WORDS: Record<string, string> = {
   "readings:read": "Read your library and your inbox",
-  "readings:write": "Save URLs, rename and reprocess readings, change your desk, and run paid meaning search",
+  "readings:write": "Save URLs, rename and reprocess readings, and run paid meaning search",
   "readings:import": "Import Markdown, and replace, promote or discard items in your inbox",
   "readings:delete": "Delete readings",
 };

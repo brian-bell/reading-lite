@@ -723,6 +723,8 @@ textarea {
 }
 
 .settings-toggle input {
+  /* A label that wraps would otherwise squeeze the box. */
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   margin: 0;
