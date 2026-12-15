@@ -1989,9 +1989,10 @@ paths:
       operationId: getDesk
       summary: Read the desk page
       description: |
-        The desk and the groups the desk page lists around it, one READ ONLY
-        snapshot, every row a list item after read-time staleness.
-        `on_desk` is the desk in position order, any status. `needs_you` is
+        The groups the desk page lists, one READ ONLY snapshot, every row a
+        list item after read-time staleness. `on_desk` is always empty: it is
+        kept for one release because the previous frontend, live while the
+        Worker deploys, requires it. `needs_you` is
         failed readings and ready ones whose last attempt is a failed
         reprocess, unless another attempt is running. A ready reading leaves
         `needs_you` when its failed reprocess `finished_at` is more than 7
@@ -1999,8 +2000,7 @@ paths:
         `finished_at` stays. A running reprocess that has only passed the
         pending TTL stays. A reading with `status: failed` is not aged out.
         `processing` is pending readings. `ready_since` is ready
-        readings created after `since` that are not on the desk; it is empty
-        without `since`. A ready reading that has left `needs_you` can still
+        readings created after `since`; it is empty without `since`. A ready reading that has left `needs_you` can still
         be in `ready_since`. Each group is newest first and
         bounded, with its unbounded count beside it.
       security:
@@ -2030,108 +2030,6 @@ paths:
         "412":
           $ref: "#/components/responses/ExpectedTenantMismatch"
       x-required-scope: readings:read
-    post:
-      tags: [desk]
-      operationId: addToDesk
-      summary: Put a reading on the desk
-      description: |
-        Appends a ready reading to the tenant's desk, which holds at most
-        three. A reading already on the desk returns 200 unchanged, whatever
-        its status. Takes the tenant's desk lock and the reading row FOR
-        SHARE, then renumbers the desk 1..n. Never updates the reading row.
-      security:
-        - bearerAuth: []
-        - sessionCookie: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PostDeskBody"
-      responses:
-        "200":
-          description: The desk, in position order
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeskWriteResponse"
-        "400":
-          $ref: "#/components/responses/InvalidBody"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          description: The reading is not ready, or the desk already holds three
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: "#/components/schemas/DeskNotReadyError"
-                  - $ref: "#/components/schemas/DeskFullError"
-        "412":
-          $ref: "#/components/responses/ExpectedTenantMismatch"
-      x-required-scope: readings:write
-    delete:
-      tags: [desk]
-      operationId: clearDesk
-      summary: Clear the desk
-      security:
-        - bearerAuth: []
-        - sessionCookie: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: The empty desk
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeskWriteResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "412":
-          $ref: "#/components/responses/ExpectedTenantMismatch"
-      x-required-scope: readings:write
-
-  /api/desk/{id}:
-    parameters:
-      - $ref: "#/components/parameters/ExpectedTenant"
-      - $ref: "#/components/parameters/ReadingId"
-    delete:
-      tags: [desk]
-      operationId: removeFromDesk
-      summary: Take a reading off the desk
-      description: |
-        Removes the reading and renumbers the rest 1..n. A reading not on
-        the desk is a no-op.
-      security:
-        - bearerAuth: []
-        - sessionCookie: []
-      parameters:
-        - $ref: "#/components/parameters/CsrfToken"
-      responses:
-        "200":
-          description: The desk, in position order
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeskWriteResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "412":
-          $ref: "#/components/responses/ExpectedTenantMismatch"
-      x-required-scope: readings:write
 
   /api/digest/preview:
     parameters:
@@ -2616,27 +2514,6 @@ components:
         error:
           type: string
 
-    PostDeskBody:
-      type: object
-      additionalProperties: false
-      required: [id]
-      properties:
-        id:
-          type: string
-          minLength: 1
-
-    DeskWriteResponse:
-      type: object
-      additionalProperties: false
-      required: [desk]
-      properties:
-        desk:
-          type: array
-          maxItems: 3
-          description: Reading ids in desk position order
-          items:
-            type: string
-
     GetDigestPreviewResponse:
       type: object
       additionalProperties: false
@@ -2703,7 +2580,8 @@ components:
       properties:
         on_desk:
           type: array
-          maxItems: 3
+          maxItems: 0
+          description: Always empty; kept for one release
           items:
             $ref: "#/components/schemas/ListIndexItem"
         needs_you:
@@ -2730,39 +2608,6 @@ components:
         ready_since_total:
           type: integer
           minimum: 0
-
-    DeskPosition:
-      type: integer
-      minimum: 1
-      maximum: 3
-      description: >
-        The reading's place on the desk, present only when it is on the desk.
-        Response state from reading_desk, never part of the stored manifest.
-
-    DeskNotReadyError:
-      type: object
-      additionalProperties: false
-      required: [error, code]
-      properties:
-        error:
-          type: string
-        code:
-          type: string
-          enum: [not_ready]
-
-    DeskFullError:
-      type: object
-      additionalProperties: false
-      required: [error, code, limit]
-      properties:
-        error:
-          type: string
-        code:
-          type: string
-          enum: [desk_full]
-        limit:
-          type: integer
-          enum: [3]
 
     ProviderKeyRequiredError:
       type: object
@@ -4507,16 +4352,13 @@ components:
       description: |
         GET /api/readings/{id} body: the manifest plus response-only
         relationship_targets, computed at read time from the same tenant's
-        reading rows, and desk_position for a reading on the desk. Neither is
-        stored on the manifest.
+        reading rows. It is not stored on the manifest.
       allOf:
         - $ref: "#/components/schemas/ManifestFields"
         - type: object
           required:
             - relationship_targets
           properties:
-            desk_position:
-              $ref: "#/components/schemas/DeskPosition"
             relationship_targets:
               type: object
               description: |
@@ -4722,8 +4564,6 @@ components:
           $ref: "#/components/schemas/ProcessingAttemptSummary"
         enrichment_degradation:
           $ref: "#/components/schemas/EnrichmentDegradation"
-        desk_position:
-          $ref: "#/components/schemas/DeskPosition"
         connection_count:
           type: integer
           minimum: 0

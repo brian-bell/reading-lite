@@ -41,10 +41,6 @@ stored `/?q=…` is rewritten to `/library?q=…`.
 
 | Action | Endpoint | Placement | Outcome | Slice |
 | --- | --- | --- | --- | --- |
-| Put on desk | `POST /api/desk` | Library card, reading page, Ready since row | New | kl7y.6 |
-| Take off desk | `DELETE /api/desk/:id` | Desk row ×, reading page toggle | New | kl7y.6 |
-| Done, next / Done, clear the desk | `DELETE /api/desk/:id` then navigate | Session bar | New | kl7y.7 |
-| Clear the desk | `DELETE /api/desk` | Desk section | New | kl7y.7 |
 | Browse the index | `GET /api/readings/terms` | Catalog tabs | New | kl7y.4 |
 | Narrow to a term | `GET /api/readings?person=` (and the other facets) | Catalog term, reading mentions | New | kl7y.4 |
 | Find by text | `GET /api/readings?q=` | Catalog Find | Relocate (also on the library) | kl7y.4 |
@@ -71,30 +67,20 @@ bounded refresh rule.
 | State | Signal | Presentation | Actions |
 | --- | --- | --- | --- |
 | New reader | `needs_provider_key` and an empty library | Three-step onboarding replaces the sections | Open samples; connect key; Save (disabled until a key) |
-| Empty, key connected | No rows in any group, no inbox | "Nothing needs you." plus an empty On your desk with its hint | Save a reading; Library |
+| Empty, key connected | No rows in any group, no inbox | "Nothing needs you." | Save a reading; Library |
 | Key rejected | Provider credential `status = invalid`: the OpenAI key, or the Anthropic key while it writes summaries | First row of Needs you, "Key rejected by OpenAI" or "Key rejected by Anthropic" | Replace key |
 | Failed reading | `needs_you` row, `status = failed` | The failure category headline | Open reading |
 | Failed reprocess | `needs_you` row, ready with failed reprocess `last_attempt` | "Reprocess failed · {headline}" | Dismiss, or open the reading |
 | Stalled | Pending past the TTL, read as failed (`stale_active_attempt`; `stale_pending` when there is no attempt) | In Needs you: "Processing stopped before finishing." | Open reading |
 | More than 20 | `needs_you_total` or `processing_total` > 20 | The 20 newest, then "and N more" (the library has no status filter) | — |
 | Inbox over five | More than 5 staged items | Five newest, then "Show all N" | `/inbox` |
+| Added from the Inbox | Add to library answers 202 | Stays on the Desk. The item leaves the Inbox, the reading shows under Processing, and one line says "Added {title} to your library." until the next add or discard; focus moves to the next item's Add to library, else to Open | Open |
+| Already in the library | Add to library answers 200 for a ready reading, or a pending one | The same line: "{title} is already in your library." or "{title} is already saved and still processing." The section stays drawn when the inbox empties | Open |
 | Processing | `processing` rows | Stage label and "saved {ago}"; refreshes while active | Open reading |
-| Desk empty | `on_desk` empty | "Nothing yet. Put a reading here from the library, or from what arrived below." | — |
-| Desk full | Three on the desk | Slots filled; toggles elsewhere disabled with "Three readings at a time" | Take one off |
-| Desk reading not ready | An `on_desk` row is pending or failed | Row with its status badge; Start still opens the first reading | Open reading |
-| Ready since | `ready_since` rows | Heading "Ready since {date of since}"; at most 10, then "Show all N" | Put on desk |
+| Ready since | `ready_since` rows | Heading "Ready since {date of since}"; at most 10, then "Show all N" | Open reading |
 | First visit | No `rl_visit` cookie | "Ready since" covers the last 7 days | — |
 | Digest off | Preview `cadence = off` | Tile says digests are off | Account settings |
 | Provider read failed | Provider read error | Tile shows Connected's account-section error with Retry; the rest of the desk is unaffected | Retry |
-
-### Desk writes
-
-| State | Signal | Presentation |
-| --- | --- | --- |
-| Added | 200 | Toggle reads "Take off desk"; slots update |
-| Full | 409 `desk_full` (another tab filled it) | Inline "Three readings at a time"; the desk query refetches |
-| Not ready | 409 `not_ready` | Inline "Only ready readings can go on the desk" |
-| Gone | 404 | The reading's not-found state |
 
 ### Library
 
@@ -104,7 +90,6 @@ These rows are added to Connected's.
 | --- | --- | --- |
 | Counts | `connection_count`, `tension_count` | "n connections · m tensions"; nothing at zero |
 | Verdict | `novelty_verdict` on a ready card | Label only (Novel, Familiar, Duplicate); none when absent |
-| On the desk | `desk_position` | Toggle pressed; "On your desk" |
 | Rows layout | localStorage preference | Same content in a dense row; the preference survives reloads |
 
 ### Threads
@@ -141,10 +126,6 @@ These rows are added to Connected's.
 
 | State | Signal | Presentation |
 | --- | --- | --- |
-| On the desk | `desk_position` | Session bar: "On your desk · n of m", next title, Done and Pause |
-| Last on the desk | Position = count | "Done, clear the desk" |
-| Not on the desk, ready | No `desk_position` | Put on desk toggle |
-| Not ready | Pending or failed | No toggle, no session bar |
 | Mentions | `people`, `orgs` | A row under the tags; each term links to its catalog facet |
 | In a thread | `GET /api/threads/:id` answers | Thread strip with Earlier and Later; ends say "This is the first" or "This is the latest" |
 | No thread | `GET /api/threads/:id` is 404 | No strip |
@@ -177,13 +158,10 @@ Each check has one owner. Do not repeat it at another layer.
 | Meaning search: key gate, spend admission inside the retry loop, no transaction across the call, floor | kl7y.5 (paid-spend ordering pin) |
 | Closeness band edges | kl7y.5 frontend unit |
 | Similar by reading: self and judged targets excluded, floor, 404, empty when no embedding | kl7y.5 |
-| Desk: cap of 3 (409), not ready (409), idempotent add, renumber after a purge | kl7y.6 workers-pool (real concurrency: two adds racing for the third slot) |
-| Desk: wipe and purge cascade; publication and `manifest-rows` never touch it; a toggle leaves `readings.updated_at` and `xmin` unchanged | kl7y.6 |
-| Desk: archive `manifest.json` and `index.json` carry `desk_position` | kl7y.6 export test |
 | Desk read groups, bounds and totals | kl7y.7 integration |
 | Visit cookie rule | kl7y.7 unit with injected `now` |
 | `/` to `/library` redirect and return-path rewrite | kl7y.7 |
-| Inbox on desk: five, then Show all; promote and discard invalidate | kl7y.8 |
+| Inbox on desk: five, then Show all; promote and discard invalidate; an add stays on the Desk with its status line | kl7y.8 |
 | New-reader journey from landing to first save | kl7y.9 browser evidence |
 | Digest preview: `next_send_at` agrees with `digestDueAt`; selection is `selectDigestReadings` | kl7y.10 |
 | `docs/openapi.yaml` covers every new endpoint | each slice; kl7y.11 audits |

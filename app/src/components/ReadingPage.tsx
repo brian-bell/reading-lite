@@ -21,8 +21,6 @@ import { saveNoticeOf } from "../save-notice";
 import type { SaveNotice } from "../save";
 import { useMoreLikeThis } from "../similar-readings-query";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { DeskToggle } from "./DeskToggle";
-import { SessionBar } from "./SessionBar";
 import { PageHeading } from "./PageHeading";
 import { ContextJump, ReadingContext } from "./ReadingContext";
 import { ReadingDetails } from "./ReadingDetails";
@@ -52,9 +50,7 @@ import { ViewTabs, tabId, type TabItem } from "./ViewTabs";
 // The order of the reading column is the design spec's (Reading surface),
 // after "Back to library" (#407): the return trail when the reader followed a relationship here, the one-time
 // notice a save left when the URL was already in the library (#432), the
-// session bar on a reading on the desk (reading-lite-kl7y.7) or the desk
-// toggle on a ready one that is not (reading-lite-kl7y.6), title,
-// metadata line, tags, the phone jump to the context column, status card when
+// title, metadata line, tags, the phone jump to the context column, status card when
 // active or failed, the Summary/Source tabs (#372), the selected view's
 // content, the novelty panel below either view, then the collapsed Details
 // section (#373). Connections and tensions sit beside the column on desktop
@@ -258,11 +254,6 @@ function ReadingSurface({
         <BackToLibrary className="reading-back" />
         <ReturnTrail hops={trail} />
         <SaveNoticeBanner />
-        {reading.desk_position !== undefined ? (
-          <SessionBar reading={{ id: reading.id, desk_position: reading.desk_position }} />
-        ) : reading.status === "ready" ? (
-          <DeskToggle reading={reading} className="reading-desk" />
-        ) : null}
         {/* The actions follow the metadata in reading order, which is where
             phones show them; on wider screens they sit in the heading row. */}
         <div className={reading.status === "ready" ? "reading-head reading-head-actions" : "reading-head"}>

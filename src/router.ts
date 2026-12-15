@@ -15,22 +15,17 @@ import {
 } from "./middleware";
 import { bindInternalDispatch, createMcpHandler, mcpOriginGuard } from "./mcp";
 import {
-  DESK_CAP,
   INBOX_BODY_MAX_BYTES,
   INBOX_ITEM_CAP,
   GetDeskQuerySchema,
   INBOX_STAGE_BUDGET_BYTES,
   ListReadingsQuerySchema,
-  PostDeskBodySchema,
   PostInboxBodySchema,
   PostInboxPromoteBodySchema,
   PatchReadingBodySchema,
   PostReadingReprocessBodySchema,
   PostReadingsBodySchema,
   PostReadingsImportMarkdownBodySchema,
-  type DeskFullResponse,
-  type DeskNotReadyResponse,
-  type DeskWriteResponse,
   type GetDeskResponse,
   type GetDigestPreviewResponse,
   type GetReadingTermsResponse,
@@ -142,10 +137,6 @@ function inboxFor(principal: AuthenticatedPrincipal, services: Services, sql: Sq
 
 function deskFor(principal: AuthenticatedPrincipal, services: Services, sql: Sql) {
   return pgDeskStoreFor(sql, { tenantId: principal.tenantId }, services);
-}
-
-function deskBody(desk: string[]): DeskWriteResponse {
-  return { desk };
 }
 
 export function createApp(opts: AppOptions = {}) {
@@ -270,7 +261,6 @@ export function createApp(opts: AppOptions = {}) {
   app.use("/api/inbox", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/inbox/*", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/desk", requirePrincipal(authNowMs), requireExpectedTenant());
-  app.use("/api/desk/*", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/digest/*", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/threads", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/threads/*", requirePrincipal(authNowMs), requireExpectedTenant());
@@ -390,37 +380,9 @@ export function createApp(opts: AppOptions = {}) {
     return discarded ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });
 
-  // The desk (reading-lite-kl7y.6): up to DESK_CAP readings set aside to read
-  // next. Writes touch only reading_desk, never the reading; see
-  // src/modules/stores/postgres/desk-store.ts. GET is the desk page's read.
-  app.post("/api/desk", requireScope("readings:write"), async (c) => {
-    const json = await c.req.json().catch(() => null);
-    const parsed = PostDeskBodySchema.safeParse(json);
-    if (!parsed.success) {
-      return c.json({ error: "invalid body", details: parsed.error.message }, 400);
-    }
-    const out = await deskFor(c.get("principal"), services, c.get("sql")).add(parsed.data.id);
-    switch (out.kind) {
-      case "desk":
-        return c.json(deskBody(out.desk));
-      case "not_found":
-        return c.json({ error: "not found" }, 404);
-      case "not_ready": {
-        const body: DeskNotReadyResponse = { error: "only a ready reading can go on the desk", code: "not_ready" };
-        return c.json(body, 409);
-      }
-      case "desk_full": {
-        const body: DeskFullResponse = { error: "the desk is full", code: "desk_full", limit: DESK_CAP };
-        return c.json(body, 409);
-      }
-    }
-  });
-
-  app.delete("/api/desk/:id", requireScope("readings:write"), async (c) => {
-    const out = await deskFor(c.get("principal"), services, c.get("sql")).remove(c.req.param("id"));
-    return out.kind === "desk" ? c.json(deskBody(out.desk)) : c.json({ error: "not found" }, 404);
-  });
-
+  // The desk page's one read (reading-lite-kl7y.7). on_desk stays in the
+  // answer, always empty, for the release where the previous frontend is
+  // still live; see src/modules/stores/postgres/desk-store.ts.
   app.get("/api/desk", requireScope("readings:read"), async (c) => {
     const parsed = GetDeskQuerySchema.safeParse(c.req.query());
     if (!parsed.success) {
@@ -429,10 +391,6 @@ export function createApp(opts: AppOptions = {}) {
     const desk = deskFor(c.get("principal"), services, c.get("sql"));
     const body: GetDeskResponse = await desk.read({ since: parsed.data.since, ttlSeconds: pendingTtlSeconds(c.env) });
     return c.json(body);
-  });
-
-  app.delete("/api/desk", requireScope("readings:write"), async (c) => {
-    return c.json(deskBody(await deskFor(c.get("principal"), services, c.get("sql")).clear()));
   });
 
   // The next digest so far (reading-lite-kl7y.10), from the same schedule and
@@ -671,7 +629,6 @@ async function readingDetail(c: Context<AppBindings>, services: Services, id: st
     : projectRelationshipTargets(targetIds, await store.relationshipTargets(targetIds), ttl, now);
   const body: GetReadingResponse = {
     ...applyStaleness(found.manifest, ttl, now),
-    ...(found.deskPosition === undefined ? {} : { desk_position: found.deskPosition }),
     relationship_targets,
   };
   return c.json(body);

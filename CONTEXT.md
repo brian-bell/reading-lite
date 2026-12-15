@@ -128,18 +128,14 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
 ## Desk, threads, and catalog
 
 The reader's surfaces over their library (reading-lite-kl7y,
-[design](docs/design/next-direction/README.md)). Everything here but the desk
-is derived from the tenant's reading rows at request time; the desk alone is
-stored.
+[design](docs/design/next-direction/README.md)). Everything here is derived
+from the tenant's reading rows at request time.
 
-- **Desk** — up to three readings (`DESK_CAP`), ready when added, set aside to
-  read next, in position order: `reading_desk` rows (`desk-store.ts`), which
-  cascade with their reading, so a purge or a wipe frees the slot. `POST /api/desk` adds,
-  `DELETE /api/desk/:id` takes one off, `DELETE /api/desk` clears.
-  `desk_position` rides on list rows and the detail but is never part of the
-  stored manifest. The desk page (`GET /api/desk?since=`) is the Desk at `/desk`:
-  what is on the desk, what needs the reader, what is processing, and
-  what became ready since the last visit.
+- **Desk** — the frontend's `/desk` page (`GET /api/desk?since=`): what needs
+  the reader, what is processing, and what became ready since the last visit,
+  with the staged Inbox above Processing. The Inbox's Add to library keeps the
+  reader on the Desk. There is no On your desk set: it was removed in favour of
+  Cards, and `on_desk` is an always-empty field kept for one release.
 - **Cards** — the frontend's `/cards` page: every reading, newest first, one card at a time, moved by swipe, arrow keys or buttons. It reads the list `GET /api/readings` serves; `total` there is the tenant's filtered count, which the card count (`16 of 820`) shows. The place is kept in the `rl_card` cookie, never on the server. Up to 650 px its header and icons collapse with a button; `rl_cards_header` keeps the choice. Cards is the signed-in first page: `/` redirects to it.
 - **Thread** — ready readings joined by connections and tensions, direction
   ignored: a connected component of up to 12 readings, a larger one split by

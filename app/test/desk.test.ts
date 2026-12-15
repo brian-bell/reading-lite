@@ -5,9 +5,7 @@ import {
   FIRST_VISIT_MS,
   agoLabel,
   needsYouLine,
-  onDeskAfterWrite,
   parseVisit,
-  sessionPlaceOf,
   stageLabel,
   visitAt,
 } from "../src/desk";
@@ -15,8 +13,7 @@ import type { LibraryRow } from "../src/library";
 import { failureOf, reprocessFailed } from "../src/reading-state";
 
 // The desk's derivations (design spec, The visit and Desk views): the visit
-// the "Ready since" section covers, what a Needs you row says, and where a
-// reading sits in a session. The backend owns the grouping (GET /api/desk).
+// the "Ready since" section covers and what a Needs you row says. The backend owns the grouping (GET /api/desk).
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -122,28 +119,6 @@ describe("Processing", () => {
   it("says nothing for a missing or unreadable time", () => {
     expect(agoLabel(undefined, NOW)).toBeUndefined();
     expect(agoLabel("yesterday", NOW)).toBeUndefined();
-  });
-});
-
-describe("the session", () => {
-  const desk = [{ id: "rd_a", title: "A" }, { id: "rd_b", title: "B" }, { id: "rd_c" }];
-
-  it.each([
-    ["rd_a", { position: 1, count: 3, next: { id: "rd_b", title: "B" } }],
-    ["rd_b", { position: 2, count: 3, next: { id: "rd_c" } }],
-    ["rd_c", { position: 3, count: 3 }],
-    ["rd_x", undefined],
-  ])("places %s", (id, place) => {
-    expect(sessionPlaceOf(id, desk)).toEqual(place);
-  });
-
-  it("names a write's answer from what the page knew and the reading written", () => {
-    expect(onDeskAfterWrite(desk, ["rd_b", "rd_d", "rd_e"], { id: "rd_d", title: "D" })).toEqual([
-      { id: "rd_b", title: "B" },
-      { id: "rd_d", title: "D" },
-      { id: "rd_e" },
-    ]);
-    expect(onDeskAfterWrite(undefined, ["rd_a"])).toEqual([{ id: "rd_a" }]);
   });
 });
 

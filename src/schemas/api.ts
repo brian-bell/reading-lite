@@ -432,15 +432,6 @@ export const ListReadingsQuerySchema = z
     };
   });
 
-// Readings on the desk at once: a product rule, and the bound
-// db/migrations/0012 checks.
-export const DESK_CAP = 3;
-// Read-only state from reading_desk, on list rows and the reading detail while
-// the reading is on the desk. It is never part of the stored manifest: the
-// writers and the judges' manifest versions never see it, so a toggle cannot
-// make them see a reading as changed.
-export const DeskPositionSchema = z.number().int().min(1).max(DESK_CAP);
-
 export const ListIndexItemSchema = z.object({
   id: z.string().min(1),
   key_prefix: z.string().min(1),
@@ -459,9 +450,8 @@ export const ListIndexItemSchema = z.object({
   active_attempt: ProcessingAttemptSummarySchema.optional(),
   last_attempt: ProcessingAttemptSummarySchema.optional(),
   enrichment_degradation: EnrichmentDegradationSchema.optional(),
-  desk_position: DeskPositionSchema.optional(),
   // GET /api/readings only: the row's own relationship rows whose target is a
-  // live reading. Response-only, like desk_position; the archive's index.json
+  // live reading. Response-only; the archive's index.json
   // and the other list reads leave them out.
   connection_count: z.number().int().nonnegative().optional(),
   tension_count: z.number().int().nonnegative().optional(),
@@ -501,7 +491,6 @@ export const RelationshipTargetsSchema = z.record(z.string().min(1), Relationshi
 export type RelationshipTargets = z.infer<typeof RelationshipTargetsSchema>;
 
 export const GetReadingResponseSchema = ManifestSchema.extend({
-  desk_position: DeskPositionSchema.optional(),
   relationship_targets: RelationshipTargetsSchema,
 });
 export type GetReadingResponse = z.infer<typeof GetReadingResponseSchema>;
@@ -892,38 +881,6 @@ export const PostInboxPromoteActivatedResponseSchema = z
   .strict();
 export type PostInboxPromoteActivatedResponse = z.infer<typeof PostInboxPromoteActivatedResponseSchema>;
 
-// The desk (reading-lite-kl7y.6): POST /api/desk adds a ready reading,
-// DELETE /api/desk/:id takes one off, DELETE /api/desk clears it. Every write
-// answers with the desk's reading ids in position order.
-export const PostDeskBodySchema = z.object({
-  id: z.string().min(1),
-});
-export type PostDeskBody = z.infer<typeof PostDeskBodySchema>;
-
-export const DeskWriteResponseSchema = z
-  .object({
-    desk: z.array(z.string().min(1)).max(DESK_CAP),
-  })
-  .strict();
-export type DeskWriteResponse = z.infer<typeof DeskWriteResponseSchema>;
-
-export const DeskFullResponseSchema = z
-  .object({
-    error: z.string().min(1),
-    code: z.literal("desk_full"),
-    limit: z.literal(DESK_CAP),
-  })
-  .strict();
-export type DeskFullResponse = z.infer<typeof DeskFullResponseSchema>;
-
-export const DeskNotReadyResponseSchema = z
-  .object({
-    error: z.string().min(1),
-    code: z.literal("not_ready"),
-  })
-  .strict();
-export type DeskNotReadyResponse = z.infer<typeof DeskNotReadyResponseSchema>;
-
 // GET /api/desk?since= (reading-lite-kl7y.7): the desk page's one read, every
 // group after read-time staleness. `ready_since` is empty without `since`.
 export const DESK_GROUP_LIMITS = { needs_you: 20, processing: 20, ready_since: 10 } as const;
@@ -935,7 +892,7 @@ export type GetDeskQuery = z.infer<typeof GetDeskQuerySchema>;
 
 export const GetDeskResponseSchema = z
   .object({
-    on_desk: z.array(ListIndexItemSchema).max(DESK_CAP),
+    on_desk: z.array(ListIndexItemSchema).length(0),
     needs_you: z.array(ListIndexItemSchema).max(DESK_GROUP_LIMITS.needs_you),
     needs_you_total: z.number().int().nonnegative(),
     processing: z.array(ListIndexItemSchema).max(DESK_GROUP_LIMITS.processing),

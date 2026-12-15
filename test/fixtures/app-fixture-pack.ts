@@ -149,10 +149,8 @@ export function buildAppFixturePack(nowIso: string = APP_FIXTURE_PACK_CLOCK): Ap
     const extracted = bodyByKey.get(layout.extractedKey(fixture.keyPrefix));
     if (typeof extracted === "string") contents[fixture.id] = extracted;
     const targetIds = relationshipTargetIds(fixture.manifest);
-    const deskIndex = plan.desk.indexOf(fixture.id);
     const body: GetReadingResponse = {
       ...applyStaleness(fixture.manifest, PENDING_TTL_SECONDS, nowIso),
-      ...(deskIndex < 0 ? {} : { desk_position: deskIndex + 1 }),
       relationship_targets:
         targetIds.length === 0
           ? {}
@@ -286,11 +284,9 @@ function deskRead(items: readonly ListIndexItem[], since: string, nowIso: string
   const bounded = (rows: ListIndexItem[], limit: number) => rows.slice(0, limit);
   const needsYou = items.filter((item) => item.status === "failed" || (reprocessFailed(item) && !agedOut(item)));
   const processing = items.filter((item) => item.status === "pending");
-  const readySince = items.filter(
-    (item) => item.status === "ready" && item.created_at > since && item.desk_position === undefined,
-  );
+  const readySince = items.filter((item) => item.status === "ready" && item.created_at > since);
   return {
-    on_desk: items.filter((item) => item.desk_position !== undefined).sort((a, b) => a.desk_position! - b.desk_position!),
+    on_desk: [],
     needs_you: bounded(needsYou, DESK_GROUP_LIMITS.needs_you),
     needs_you_total: needsYou.length,
     processing: bounded(processing, DESK_GROUP_LIMITS.processing),

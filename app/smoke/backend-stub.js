@@ -111,23 +111,24 @@ export class FrontendReads extends WorkerEntrypoint {
     return { status: 200, body: { threads: [], tensions: [], standing_alone: alone } };
   }
 
-  // The desk: the tenant's own row on it, and nothing else in any group.
+  // The desk: the tenant's own row as ready since, and nothing else in any group.
   async desk({ cookie, host }) {
     if (host !== SMOKE_HOST) return { status: 400, body: { error: "invalid request" } };
     if (cookie?.includes("__Host-session=backend-down")) throw new Error("backend unavailable");
     const session = sessionOf(cookie);
     if (!session) return { status: 401, body: { error: "unauthorized" } };
     await new Promise((resolve) => setTimeout(resolve, session.delayMs));
+    const readySince = LIBRARIES[sessionKeyOf(cookie)];
     return {
       status: 200,
       body: {
-        on_desk: LIBRARIES[sessionKeyOf(cookie)].map((row, i) => ({ ...row, desk_position: i + 1 })),
+        on_desk: [],
         needs_you: [],
         needs_you_total: 0,
         processing: [],
         processing_total: 0,
-        ready_since: [],
-        ready_since_total: 0,
+        ready_since: readySince,
+        ready_since_total: readySince.length,
       },
     };
   }

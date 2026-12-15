@@ -99,12 +99,12 @@ describe("deskInboxFold", () => {
   });
 });
 
-const clearGroups = { needsYou: 0, processing: 0, onDesk: 0, readySince: 0 };
+const clearGroups = { needsYou: 0, processing: 0, readySince: 0 };
 
 describe("deskQuietOf", () => {
   it("occupies the desk when a reading group has rows", () => {
     expect(deskQuietOf({ ...clearGroups, needsYou: 1 }, { kind: "pending" })).toBe("occupied");
-    expect(deskQuietOf({ ...clearGroups, onDesk: 1 }, { kind: "empty" })).toBe("occupied");
+    expect(deskQuietOf({ ...clearGroups, readySince: 1 }, { kind: "empty" })).toBe("occupied");
   });
 
   it("withholds the empty sentence while the inbox has not settled", () => {

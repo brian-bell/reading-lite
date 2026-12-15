@@ -33,18 +33,14 @@ the code as it stands and are open to his review.
 4. **The prototype is deleted at the release gate.** It was, in
    reading-lite-kl7y.11; commit `0507dc84` stays the frozen reference (see
    [README](README.md#frozen-source)).
-5. **The desk lives in a reading-plane side table, not a readings column and
-   not the control plane.** `reading_desk` has a foreign key to `readings`
-   with `ON DELETE CASCADE`. A wipe or a purge therefore frees the slot with
-   no new deletion code. `countTenantDataRows` and the teardown checks are
-   unchanged. The reading's detail and list reads join the table, so the
-   archive export carries the position. A readings column would cascade and
-   export as well, but every toggle would update the reading row. That changes
-   its `xmin`, which `startAttempt` compares as the row's version, so a toggle
-   would make a concurrent reprocess see "changed". A control-plane table would
-   need its own wipe, teardown count, and export handling.
-6. **Three on the desk is a product rule.** The backend refuses a fourth with
-   409. The prototype's three is kept.
+5. **The On your desk set was removed.** It was a reading-plane side table,
+   `reading_desk`, holding up to three readings (migration `0012`), with
+   `POST /api/desk`, `DELETE /api/desk/:id`, `DELETE /api/desk` and a
+   `desk_position` on list rows, the detail and the archive. Cards superseded
+   it, so the app, those routes and `desk_position` are gone and nothing reads
+   or writes the table. The table itself is dropped by a later migration,
+   after no running Worker reads it.
+6. *(Retired with decision 5: three on the desk.)*
 7. **"Ready since" is a product rule with a defined visit.** See
    [the visit](#the-visit).
 8. **The inbox shows its five newest items on the desk, then a "Show all"
@@ -243,59 +239,15 @@ call, because it uses the stored embedding.
 
 ### Desk (reading-lite-kl7y.6, kl7y.7)
 
-Migration `0012` adds (`0011` took Anthropic provider credentials):
-
-```sql
-CREATE TABLE reading_desk (
-  tenant_id  text NOT NULL,
-  reading_id text NOT NULL,
-  position   smallint NOT NULL CHECK (position BETWEEN 1 AND 3),
-  added_at   timestamptz NOT NULL,
-  PRIMARY KEY (tenant_id, reading_id),
-  UNIQUE (tenant_id, position) DEFERRABLE INITIALLY DEFERRED,
-  FOREIGN KEY (tenant_id, reading_id) REFERENCES readings ON DELETE CASCADE
-);
-```
-
-Writes have scope `readings:write`. Each runs in one `sql.transaction`. It
-first takes a transaction-scoped advisory lock on `desk:{tenant_id}`
-(`pg_advisory_xact_lock`, as the control plane's `lockKey` does), because the
-row being added may not exist yet. Then it locks the reading row `FOR SHARE`. Last, it renumbers
-the tenant's rows 1..n in position order, so a purge's gap closes on the next
-write.
-
-| Endpoint | Effect | Refusals |
-| --- | --- | --- |
-| `POST /api/desk` `{ "id": "rd_…" }` | Appends the reading. Adding a reading already on the desk returns 200 unchanged | 404 unknown reading; 409 `not_ready` unless the stored status is `ready`; 409 `desk_full` `{ "limit": 3 }` |
-| `DELETE /api/desk/:id` | Removes the reading. A reading not on the desk is a no-op | 404 unknown reading |
-| `DELETE /api/desk` | Clears the desk | — |
-
-Each write returns `{ "desk": ["rd_…", …] }` in position order. The write
-never touches the `readings` row, its `updated_at`, or the digest. A reading
-on the desk stays there through a reprocess, including a failed one. A
-reading that becomes pending or failed shows on the desk with its status
-badge. Reordering is not in this epic.
-
-`ListIndexItem` and the `GET /api/readings/:id` response gain an optional
-`desk_position` (1–3), present only when the reading is on the desk. It is
-read-only state. `manifest-rows` never writes it, and publication never
-touches `reading_desk`. Each has a test. `loadReadingById` returns it as
-`deskPosition` beside the manifest, not inside it: the relationship and
-tension judges, the operator corpus and the batch compare hash the loaded
-manifest as its version, and a toggle must not change that. The archive's `manifest.json` and
-`index.json` carry it. `docs/archive-export.md` documents it as an additive
-field, without a version bump. MCP output carries it unchanged. There are no
-MCP desk tools.
-
 `GET /api/desk?since=<ISO>`, scope `readings:read`, is the desk's one read.
 Staleness is applied before grouping:
 
 | Group | Rows | Order and bound |
 | --- | --- | --- |
-| `on_desk` | Readings in `reading_desk`, any status | Position; at most 3 |
+| `on_desk` | Always empty; kept for one release because the previous frontend requires the field | none |
 | `needs_you` | `failed`, or ready with `last_attempt` a failed reprocess whose `finished_at` is not more than 7 days before the request. A missing `finished_at` stays, as does a running reprocess that has only passed the pending TTL. `failed` is not aged | Newest first; 20 rows, plus `needs_you_total` |
 | `processing` | `pending` after staleness | Newest first; 20 rows, plus `processing_total` |
-| `ready_since` | `ready`, `created_at > since`, not on the desk | Newest first; 10 rows, plus `ready_since_total` |
+| `ready_since` | `ready`, `created_at > since` | Newest first; 10 rows, plus `ready_since_total` |
 
 Rows are `ListIndexItem`s. A missing `since` returns an empty `ready_since`.
 The server render reads it through `FrontendReads.desk`. The inbox, the
@@ -417,7 +369,7 @@ already groups the rows, so there is no `deskOf` port.
 | Path | Screen | Notes |
 | --- | --- | --- |
 | `/` | Signed in: redirects to `/cards` (`/desk` for a reader with no key and no readings). Signed out: landing | The landing links sign-in and `/samples` (kl7y.9) |
-| `/desk` | Desk (signed in) | Moved from `/`; Pause, Done and Back to desk return here |
+| `/desk` | Desk (signed in) | Moved from `/`; Back to desk returns here |
 | `/library?q=&tag=&offset=` | Library | Today's `/` library, same parameters and snapping |
 | `/?q=&tag=&offset=` | Redirect to `/library` with the same parameters | Old links and stored return paths keep working |
 | `/cards?card=` | Cards: one reading at a time, newest first; `card` is 1-based | Browser-positioned track; see the app README |
@@ -451,37 +403,30 @@ The order within each screen follows the prototype.
 4. Processing. This section shows the stage label and the saved time, and
    uses the bounded refresh in `app/src/status-refresh.ts` with the library's
    rule.
-5. On your desk. This section shows slots, the readings in order, Start on
-   the first, and take-off controls.
-6. Ready since {date}. Each row has a Put on desk control.
-7. The Next digest tile and the Provider tile.
+5. Ready since {date}.
+6. The Next digest tile and the Provider tile.
 
-**Session bar.** On a reading that is on the desk, a bar above the title
-reads "On your desk · n of m" and names the next reading. It offers:
-
-- Done, next: removes the reading and opens the next one.
-- Done, clear the desk: on the last reading.
-- Pause: returns to the desk.
-
-On a ready reading that is not on the desk, the bar's place holds a Put on
-desk toggle. The toggle is disabled with "Three readings at a time" when the
-desk is full.
+Add to library on an Inbox item leaves the reader on the Desk. The item
+leaves the Inbox and the new reading shows under Processing. One status line
+in the Inbox section names the reading with an Open link: "Added {title} to
+your library.", "{title} is already in your library.", or "{title} is already
+saved and still processing." It lasts until the next add or discard and keeps
+the section drawn when the inbox empties. Focus moves to the next item's Add
+to library, else to Open. The `/inbox/:id` page still opens the reading.
 
 **Library.** Connected's library with these additions:
 
-- Each card shows its novelty verdict label, its relationship counts, and a
-  desk toggle.
+- Each card shows its novelty verdict label and its relationship counts.
 - A Cards / Rows layout switch. The preference is stored in localStorage and
   is cosmetic.
 
 **Reading.** The order is:
 
-1. Session bar or desk toggle.
-2. Title, metadata, and tags.
-3. Mentions.
-4. Status card, tabs, and the selected view.
-5. Novelty.
-6. Details.
+1. Title, metadata, and tags.
+2. Mentions.
+3. Status card, tabs, and the selected view.
+4. Novelty.
+5. Details.
 
 Beside the column on desktop, or after it on a phone, come:
 
@@ -501,7 +446,6 @@ with production data only.
 
 - A digest mail change, including tensions or the inbox count (see decision
   1).
-- Reordering the desk, or keeping desk history.
 - Changes to the summarizer schema, the cached prefix, or stored manifests.
 - Graph views.
 - MCP tools for the desk, the terms index, or meaning search.

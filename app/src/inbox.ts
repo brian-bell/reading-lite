@@ -36,8 +36,8 @@ export type DeskInboxBlock =
 
 /**
  * Whether the desk says it is empty.
- * `withheld` draws neither "Nothing needs you." nor On your desk.
- * `empty` is that sentence. `occupied` draws On your desk.
+ * `withheld` draws no "Nothing needs you." yet; `empty` is that sentence.
+ * `occupied` has something to show.
  */
 export type DeskQuiet = "withheld" | "empty" | "occupied";
 
@@ -78,10 +78,10 @@ function foldList(list: InboxList): DeskInboxFold {
 }
 
 export function deskQuietOf(
-  groups: { needsYou: number; processing: number; onDesk: number; readySince: number },
+  groups: { needsYou: number; processing: number; readySince: number },
   fold: DeskInboxFold,
 ): DeskQuiet {
-  const groupsEmpty = groups.needsYou === 0 && groups.processing === 0 && groups.onDesk === 0 && groups.readySince === 0;
+  const groupsEmpty = groups.needsYou === 0 && groups.processing === 0 && groups.readySince === 0;
   if (!groupsEmpty) return "occupied";
   switch (fold.kind) {
     case "pending":
