@@ -197,7 +197,7 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
 `vitest.workspace.ts` separates Workers and Node pools. Integration tests run
 on workerd; unit tests run in the Node pool unless they need `cloudflare:test`,
 `cloudflare:workers`, or workerd semantics, in which case list them in
-`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is nine files no integration
+`WORKERS_RUNTIME_UNIT_TESTS`. The Node pool is ten files no integration
 test owns: `test/unit/gemini-guards.test.ts` (the Gemini adapter, its price and
 key rules, and its key check), `test/unit/operator-guards.test.ts` (operator, deploy and batch
 refusals, app fixture freshness, the summary eval's OpenAI prices), `control-plane-guards.test.ts` (account
@@ -205,7 +205,9 @@ teardown, paid dispatch, provider-key binding), `pipeline-guards.test.ts`
 (cached-prefix snapshots, provider config, SSRF hosts, R2 key spelling,
 content sweep), `digest-schedule.test.ts` (the preview and the cron share
 one next-send rule, including an open period inside the due hour and a
-fallback longer than one hour), `test/frontend-routes.test.ts` (each frontend
+fallback longer than one hour), `test/unit/desk-drop-migration.test.ts` (migration
+0016 keeps a saved reading's row through the `reading_desk` drop, on a scratch
+database at 0015), `test/frontend-routes.test.ts` (each frontend
 `host/*` route has backend routes for API, health, MCP, the OAuth
 discovery paths, and the MCP auth fallback paths `/register`, `/authorize`,
 `/token`, `/sse`, `/.well-known/mcp.json`, and
@@ -243,7 +245,10 @@ database: wrap control-plane ones in `useControlPlane()` / `useRolledBackSql()`
 (`test/helpers/control-plane-pg.ts`, `pg-rollback.ts`), which roll each test back
 and turn nested transactions into savepoints; that shares one client, so real
 concurrency belongs in a workers-pool test. Seed and inspect reading state
-through `test/helpers/test-readings.ts`.
+through `test/helpers/test-readings.ts`. The exception is a test that needs a
+database at an older migration: it creates a scratch database named with
+`fileDatabaseName` (`test/helpers/file-database.ts`), and global setup drops it
+on the next run, interrupted runs included.
 Do not drain a queue before asserting an active pending state.
 
 Give each behavior one test owner; don't re-assert the same case at unit and
