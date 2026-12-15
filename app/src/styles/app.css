@@ -4379,22 +4379,39 @@ a.thread-step:hover {
 .cards-page { display:flex; flex-direction:column; height:100svh; min-height:420px; max-width: calc(var(--measure) + 2*var(--space-7)); box-sizing:border-box; padding-bottom: var(--space-5); }
 .cards-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-3); }
 .cards-head .page-title { margin:0; }
-.cards-steps { display:flex; align-items:center; gap:var(--space-1); }
-.cards-step { padding:0; width:44px; min-height:44px; color:var(--ink); }
+.cards-steps { display:flex; align-items:center; gap:var(--space-2); }
+/* Previous, place, Next as one raised control. Outer radius = inner 8 px + the 2 px inset. */
+.cards-pager { display:flex; align-items:center; padding:2px; border-radius:10px; background:var(--surface); box-shadow:var(--sheet-shadow); }
+.cards-step { position:relative; padding:0; width:40px; min-height:40px; border-color:transparent; border-radius:8px; color:var(--ink); }
+/* The inset brings the target back to 44 px. */
+.cards-step::after { position:absolute; inset:-2px; content:""; }
 .cards-step svg { flex:none; }
+/* Inside the 2 px inset, so the ring sits closer than the usual 4 px. */
+.cards-step:focus-visible { outline-offset:2px; }
 .cards-step-previous svg { transform:rotate(180deg); }
 .cards-head .cards-step:disabled { opacity:.4; }
-.cards-count { min-width:5.5ch; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; }
+.cards-count { min-width:5.5ch; padding:0 var(--space-2); color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; }
+.cards-count-at { color:var(--ink); }
 .cards-track { flex:1; min-height:0; display:flex; margin:0 calc(-1*var(--space-2)); padding:0; list-style:none; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; }
 .cards-track::-webkit-scrollbar { display:none; }
-.cards-slot { flex:0 0 100%; min-width:0; padding:2px var(--space-2) 8px; scroll-snap-align:center; scroll-snap-stop:always; }
-.cards-card { display:flex; flex-direction:column; height:100%; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:var(--card-shadow); overflow:hidden; }
-.cards-scroll { flex:1; min-height:0; overflow-y:auto; padding:var(--space-7); overscroll-behavior-y:contain; }
+/* Room on every side for the sheet shadow, which the track would clip. */
+.cards-slot { flex:0 0 100%; min-width:0; padding:4px var(--space-2) 8px; scroll-snap-align:center; scroll-snap-stop:always; }
+.cards-card { display:flex; flex-direction:column; height:100%; border-radius:12px; background:var(--surface); box-shadow:var(--sheet-shadow); overflow:hidden; }
+.cards-scroll { flex:1; min-height:0; overflow-y:auto; padding:var(--space-7); border-radius:inherit; overscroll-behavior-y:contain; }
 .cards-scroll:focus-visible { outline-offset:-3px; }
+/* A card with more below fades out at its foot, and the fade clears over the
+   last 48 px of scroll. Without scroll timelines the edge is simply cut. */
+@property --cards-fade { syntax:"<length>"; inherits:false; initial-value:0px; }
+@keyframes cards-fade { from { --cards-fade:32px; } to { --cards-fade:0px; } }
+@supports (animation-timeline: scroll()) {
+  .cards-scroll { mask-image:linear-gradient(to bottom, #000 calc(100% - var(--cards-fade)), transparent); animation:cards-fade linear both; animation-timeline:scroll(self); animation-range:calc(100% - 48px) 100%; }
+  .cards-scroll:focus-visible { mask-image:none; }
+}
 .cards-meta { margin:0 0 var(--space-3); }
 .cards-title { margin:0 0 var(--space-5); font-family:var(--font-reading); font-size:30px; font-weight:400; line-height:1.16; letter-spacing:-0.02em; overflow-wrap:anywhere; }
 .cards-scroll .library-card-meta { margin:var(--space-5) 0 var(--space-3); }
-.cards-newest { min-height:44px; padding:0 var(--space-2); font-size:14px; }
+/* Quiet as its class says: .button, declared later, would restore the border. */
+.cards-newest { min-height:44px; padding:0 var(--space-3); border-color:transparent; color:var(--accent); font-size:14px; }
 @container shell (max-width: 650px) {
   .cards-page { height: calc(100svh - 125px); padding: var(--space-3) var(--space-4) var(--space-2); }
   .cards-head { margin-bottom:var(--space-2); }
@@ -4408,7 +4425,7 @@ a.thread-step:hover {
   .nav-item svg { display:block; width:20px; height:20px; }
   .nav-item-rest { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
-@container shell (max-width: 359px) { .nav-item { font-size:11px; } .cards-head .page-title { font-size:22px; } .cards-head, .cards-steps { gap:0; } .cards-count { min-width:0; padding:0 2px; font-size:13px; } .cards-newest { padding:0 6px; font-size:13px; } }
+@container shell (max-width: 359px) { .nav-item { font-size:11px; } .cards-head .page-title { font-size:22px; } .cards-head, .cards-steps { gap:0; } .cards-count { min-width:0; padding:0 2px; font-size:13px; } .cards-step:focus-visible { outline-offset:0; } .cards-newest { padding:0 6px; font-size:13px; } }
 /* Header collapse (Cards only, up to 650px) and the title link. */
 .cards-name { position:relative; display:flex; align-items:center; min-width:0; }
 .cards-header-toggle { display:none; }
