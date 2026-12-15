@@ -99,6 +99,15 @@ import {
 import { readAuthRoots } from "./control-plane/auth-root";
 import { mintCsrfToken } from "./control-plane/csrf";
 import { fromSql } from "./control-plane/db";
+import { handleAuthorize } from "./oauth/authorize";
+import { handleOAuthConsent, handleOAuthRequestPreview } from "./oauth/consent";
+import {
+  handleAuthorizationServerMetadata,
+  handleProtectedResourceMetadata,
+  mcpChallengeFor,
+} from "./oauth/metadata";
+import { handleRegister } from "./oauth/register";
+import { handleToken } from "./oauth/token";
 import { providerKeyNeeded } from "./control-plane/tenant-provider-keys";
 import { tenantUsageFor } from "./control-plane/tenant-usage-guard";
 
@@ -158,6 +167,23 @@ export function createApp(opts: AppOptions = {}) {
 
   app.get("/health", (c) => c.text("ok", 200));
 
+  // ReadingLite's own OAuth server (ADR 0007). It is registered before the
+  // JSON 404s below so that, for these paths, only the listed methods reach a
+  // handler and every other method still gets the 404.
+  const authNowMs = () => Date.parse(services.now());
+  app.get("/.well-known/oauth-protected-resource", (c) => handleProtectedResourceMetadata(c));
+  app.get("/.well-known/oauth-protected-resource/mcp", (c) => handleProtectedResourceMetadata(c));
+  app.get("/.well-known/oauth-authorization-server", (c) => handleAuthorizationServerMetadata(c));
+  // The public OAuth bodies are small by construction (the largest is a signed
+  // request near 8 KiB); anything bigger is refused before it is parsed.
+  const oauthBodyLimit = bodyLimit({
+    maxSize: 16 * 1024,
+    onError: (c) => c.json({ error: "invalid_request", error_description: "The body is too large." }, 413),
+  });
+  app.post("/register", oauthBodyLimit, (c) => handleRegister(c));
+  app.get("/authorize", (c) => handleAuthorize(c, authNowMs()));
+  app.post("/token", oauthBodyLimit, (c) => handleToken(c, authNowMs(), authRuntime));
+
   for (const path of [
     "/.well-known/oauth-authorization-server",
     "/.well-known/oauth-authorization-server/mcp",
@@ -174,8 +200,6 @@ export function createApp(opts: AppOptions = {}) {
   ]) {
     app.all(path, (c) => c.json({ error: "not found" }, 404));
   }
-
-  const authNowMs = () => Date.parse(services.now());
 
   app.get("/api/auth/login-options", (c) => handleLoginOptions(c));
   app.post("/api/auth/challenge", (c) => handleAuthChallenge(c, authNowMs(), authRuntime));
@@ -222,6 +246,13 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/dev/mailbox", (c) => handleDevMailbox(c));
   app.all("/api/auth/*", () => jsonAuth({ error: "method not allowed" }, 405));
 
+  // The approve page's two calls. Session cookie only (bearer 403); CSRF is
+  // requirePrincipal on POST. The 24-hour sign-in is checked in the consent
+  // handler, because declining needs none.
+  app.use("/api/oauth/*", requirePrincipal(authNowMs), requireSession(), requireExpectedTenant());
+  app.get("/api/oauth/request", (c) => handleOAuthRequestPreview(c, authNowMs()));
+  app.post("/api/oauth/consent", oauthBodyLimit, (c) => handleOAuthConsent(c, authNowMs(), authRuntime));
+
   // Account deletion suppress (195a). Session cookie + CSRF (via requirePrincipal)
   // + requireSession + optional x-expected-tenant pin + requireRecentAuth + body
   // `{ confirm: "delete" }`. The pin runs before recent-auth so a tab showing
@@ -244,6 +275,13 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/exports/latest", (c) => handleGetLatestArchiveExport(c, authNowMs()));
   app.get("/api/exports/:id/download", (c) => handleDownloadArchiveExport(c, authNowMs()));
 
+  // A 401 on /mcp points an OAuth app at the metadata (RFC 9728). Only /mcp:
+  // /api/mcp stays for pasted keys.
+  app.use("/mcp", async (c, next) => {
+    await next();
+    const challenge = c.res.status === 401 ? mcpChallengeFor(c.req.url) : null;
+    if (challenge) c.res.headers.set("WWW-Authenticate", challenge);
+  });
   app.use("/mcp", mcpOriginGuard());
   app.use("/mcp", requirePrincipal(authNowMs));
   app.all("/mcp", createMcpHandler(bindInternalDispatch(app)));

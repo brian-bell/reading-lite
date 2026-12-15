@@ -232,7 +232,18 @@ async function completeRedemption(
 
 type ChallengeRow = NonNullable<Awaited<ReturnType<typeof lookupChallenge>>>;
 
+// The account row is locked before anything else here, in the same order an
+// OAuth approval, an OAuth exchange and teardown take it, so none of them can
+// deadlock with a change in flight.
 async function completeEmailChange(
+  db: ControlPlaneDb,
+  challenge: ChallengeRow,
+  input: RedeemLoginInput,
+): Promise<RedeemResult> {
+  return db.transaction((tx) => completeEmailChangeLocked(tx, challenge, input));
+}
+
+async function completeEmailChangeLocked(
   db: ControlPlaneDb,
   challenge: ChallengeRow,
   input: RedeemLoginInput,
@@ -248,7 +259,7 @@ async function completeEmailChange(
     email_canonical: string;
     email_display: string;
     status: string;
-  }>("SELECT email_canonical, email_display, status FROM users WHERE id = ?", userId);
+  }>("SELECT email_canonical, email_display, status FROM users WHERE id = ? FOR UPDATE", userId);
   if (!user) return { kind: "invalid" };
   if (user.status !== "active") return { kind: "forbidden" };
 
@@ -277,6 +288,12 @@ async function completeEmailChange(
     sql: `UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
     params: [now, userId],
   };
+  // An approval given before the change must not mint a key after it, which
+  // would undo the credential reset above.
+  const voidOAuthCodes: SqlStatement = {
+    sql: `UPDATE oauth_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL`,
+    params: [now, userId],
+  };
   const consume: SqlStatement = {
     sql: `UPDATE auth_challenges
           SET state = 'consumed',
@@ -290,7 +307,7 @@ async function completeEmailChange(
   // Crash after swap but before consume: retry sees the new canonical, must not
   // notify that inbox. Skip swap+mail and only finish revoke/consume.
   if (alreadySwapped) {
-    await db.batch([revokeSessions, revokeTokens, consume]);
+    await db.batch([revokeSessions, revokeTokens, voidOAuthCodes, consume]);
     return {
       kind: "ok",
       userId,
@@ -310,6 +327,7 @@ async function completeEmailChange(
       },
       revokeSessions,
       revokeTokens,
+      voidOAuthCodes,
       consume,
     ]);
   } catch (err) {

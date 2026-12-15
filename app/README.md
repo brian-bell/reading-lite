@@ -34,6 +34,12 @@ return path is per origin.
 
 ## Rules this package enforces
 
+- **Approve page.** `/connect` (`src/routes/_authed/connect.tsx`) is where the
+  backend's `/authorize` sends a person connecting ChatGPT or Claude (ADR 0007).
+  It reads the signed request from `GET /api/oauth/request`, shows the app and
+  the destination host, and posts the choice to `POST /api/oauth/consent`; it
+  decides nothing itself. Its return path is allowlisted with its `request`
+  parameter, so signing in by email link returns to it.
 - **Backend paths.** `/api`, `/api/*`, `/health`, `/mcp*`, the OAuth
   discovery paths (`/.well-known/oauth-authorization-server`,
   `/.well-known/oauth-protected-resource`, `/.well-known/openid-configuration`,
@@ -44,7 +50,7 @@ return path is per origin.
   routes own them; the frontend never proxies.
 - **Caching and policy.** Authenticated HTML is `Cache-Control: private,
   no-store` and every rendered page carries
-  `Content-Security-Policy: img-src 'self' https: data:`
+  `Content-Security-Policy: img-src 'self' https: data:; frame-ancestors 'none'`
   (`src/server/request-policy.ts`): the page's own images, the remote `https:`
   images a reader loads in the Source view, and the `data:` grain in
   `tokens.css`, nothing broader. Public pages (`src/public-paths.ts`: the

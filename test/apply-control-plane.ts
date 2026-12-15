@@ -57,6 +57,7 @@ const CONTROL_PLANE_TABLES = [
   "users",
   "user_settings",
   "tenant_limits",
+  "oauth_codes",
   "api_tokens",
   "api_token_scopes",
   "system_policy",

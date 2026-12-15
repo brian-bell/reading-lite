@@ -20,7 +20,7 @@ describe("public HTTP", () => {
     const secure = withResponsePolicy(new Response("ok"), "/", "https://readinglite.ai/");
     expect(secure.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
     expect(secure.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(secure.headers.get("Content-Security-Policy")).toBe("img-src 'self' https: data:");
+    expect(secure.headers.get("Content-Security-Policy")).toBe("img-src 'self' https: data:; frame-ancestors 'none'");
 
     const local = withResponsePolicy(new Response("ok"), "/", "https://127.0.0.1:5174/");
     expect(local.headers.get("Strict-Transport-Security")).toBeNull();

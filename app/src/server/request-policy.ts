@@ -20,11 +20,13 @@ export const HTML_CACHE_CONTROL = "private, no-store";
 /**
  * Images: the page's own, remote `https:` ones a reader chose to load in the
  * Source view, and the `data:` SVG behind the theme's grain token
- * (styles/tokens.css) — and nothing broader. Only `img-src` is set: a full
+ * (styles/tokens.css) — and nothing broader. `frame-ancestors 'none'` keeps
+ * the approve page (an action that creates an API key) out of any frame.
+ * Beyond those two, a full
  * policy needs script nonces through the router's SSR options and Turnstile's
  * frame and script origins, which is its own change.
  */
-export const CONTENT_SECURITY_POLICY = "img-src 'self' https: data:";
+export const CONTENT_SECURITY_POLICY = "img-src 'self' https: data:; frame-ancestors 'none'";
 
 function hasPathPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
