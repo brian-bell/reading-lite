@@ -892,7 +892,6 @@ export type GetDeskQuery = z.infer<typeof GetDeskQuerySchema>;
 
 export const GetDeskResponseSchema = z
   .object({
-    on_desk: z.array(ListIndexItemSchema).length(0),
     needs_you: z.array(ListIndexItemSchema).max(DESK_GROUP_LIMITS.needs_you),
     needs_you_total: z.number().int().nonnegative(),
     processing: z.array(ListIndexItemSchema).max(DESK_GROUP_LIMITS.processing),

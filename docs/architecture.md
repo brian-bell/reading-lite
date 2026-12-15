@@ -192,7 +192,7 @@ PostgreSQL query is `WHERE tenant_id = $1`. Paths are under `src/modules/`:
 | `stores/postgres/similarity-store.ts` | Exact cosine scan over one tenant's embeddings |
 | `stores/postgres/manifest-rows.ts` | The manifest-to-rows mapping, shared with seeding |
 | `stores/postgres/inbox-store.ts` | Staged Markdown awaiting review (`inbox_items`): stage, list, get, discard, delete-if-unchanged for promote |
-| `stores/postgres/desk-store.ts` | The desk page's grouped read (`GET /api/desk`); it reads and writes no `reading_desk` rows |
+| `stores/postgres/desk-store.ts` | The desk page's grouped read (`GET /api/desk`) |
 | `stores/content-store.ts` | R2 bytes by relative key under the tenant root |
 | `stores/layout.ts` | Key constants, `buildKeyPrefix`, `r2KeyLayout`, and the revision key family |
 | `threads.ts` | Threads and tension pairs derived from the thread graph for `GET /api/threads` and `GET /api/threads/:id` |

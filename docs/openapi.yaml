@@ -1990,9 +1990,7 @@ paths:
       summary: Read the desk page
       description: |
         The groups the desk page lists, one READ ONLY snapshot, every row a
-        list item after read-time staleness. `on_desk` is always empty: it is
-        kept for one release because the previous frontend, live while the
-        Worker deploys, requires it. `needs_you` is
+        list item after read-time staleness. `needs_you` is
         failed readings and ready ones whose last attempt is a failed
         reprocess, unless another attempt is running. A ready reading leaves
         `needs_you` when its failed reprocess `finished_at` is more than 7
@@ -2570,7 +2568,6 @@ components:
       type: object
       additionalProperties: false
       required:
-        - on_desk
         - needs_you
         - needs_you_total
         - processing
@@ -2578,12 +2575,6 @@ components:
         - ready_since
         - ready_since_total
       properties:
-        on_desk:
-          type: array
-          maxItems: 0
-          description: Always empty; kept for one release
-          items:
-            $ref: "#/components/schemas/ListIndexItem"
         needs_you:
           type: array
           maxItems: 20

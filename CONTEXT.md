@@ -135,7 +135,7 @@ from the tenant's reading rows at request time.
   the reader, what is processing, and what became ready since the last visit,
   with the staged Inbox above Processing. The Inbox's Add to library keeps the
   reader on the Desk. There is no On your desk set: it was removed in favour of
-  Cards, and `on_desk` is an always-empty field kept for one release.
+  Cards.
 - **Cards** — the frontend's `/cards` page: every reading, newest first, one card at a time, moved by swipe, arrow keys or buttons. It reads the list `GET /api/readings` serves; `total` there is the tenant's filtered count, which the card count (`16 of 820`) shows. The place is kept in the `rl_card` cookie, never on the server. Up to 650 px its header and icons start collapsed and a button opens them; `rl_cards_nav=open` keeps an open header. A card's site name links to the original page. Cards is the signed-in first page: `/` redirects to it.
 - **Thread** — ready readings joined by connections and tensions, direction
   ignored: a connected component of up to 12 readings, a larger one split by

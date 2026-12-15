@@ -380,9 +380,8 @@ export function createApp(opts: AppOptions = {}) {
     return discarded ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });
 
-  // The desk page's one read (reading-lite-kl7y.7). on_desk stays in the
-  // answer, always empty, for the release where the previous frontend is
-  // still live; see src/modules/stores/postgres/desk-store.ts.
+  // The desk page's one read (reading-lite-kl7y.7); see
+  // src/modules/stores/postgres/desk-store.ts.
   app.get("/api/desk", requireScope("readings:read"), async (c) => {
     const parsed = GetDeskQuerySchema.safeParse(c.req.query());
     if (!parsed.success) {

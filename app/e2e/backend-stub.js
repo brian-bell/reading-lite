@@ -37,7 +37,6 @@ const SESSIONS = {
 // The new reader's library is empty.
 const EMPTY_LIBRARY = { readings: [], limit: 20, offset: 0, total: 0, has_more: false };
 const EMPTY_DESK = {
-  on_desk: [],
   needs_you: [],
   needs_you_total: 0,
   processing: [],

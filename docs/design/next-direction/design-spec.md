@@ -38,8 +38,8 @@ the code as it stands and are open to his review.
    `POST /api/desk`, `DELETE /api/desk/:id`, `DELETE /api/desk` and a
    `desk_position` on list rows, the detail and the archive. Cards superseded
    it, so the app, those routes and `desk_position` are gone and nothing reads
-   or writes the table. The table itself is dropped by a later migration,
-   after no running Worker reads it.
+   or writes the table. Migration `0016` drops the table once the release that
+   removed the feature is deployed.
 6. *(Retired with decision 5: three on the desk.)*
 7. **"Ready since" is a product rule with a defined visit.** See
    [the visit](#the-visit).
@@ -244,7 +244,6 @@ Staleness is applied before grouping:
 
 | Group | Rows | Order and bound |
 | --- | --- | --- |
-| `on_desk` | Always empty; kept for one release because the previous frontend requires the field | none |
 | `needs_you` | `failed`, or ready with `last_attempt` a failed reprocess whose `finished_at` is not more than 7 days before the request. A missing `finished_at` stays, as does a running reprocess that has only passed the pending TTL. `failed` is not aged | Newest first; 20 rows, plus `needs_you_total` |
 | `processing` | `pending` after staleness | Newest first; 20 rows, plus `processing_total` |
 | `ready_since` | `ready`, `created_at > since` | Newest first; 10 rows, plus `ready_since_total` |

@@ -1,6 +1,5 @@
 // PostgreSQL read for the desk page (reading-lite-kl7y.7): one READ ONLY
-// snapshot of the groups the page lists. The on-your-desk feature is gone and
-// nothing here reads or writes reading_desk.
+// snapshot of the groups the page lists.
 
 import type { TenantContext } from "../../../control-plane/ids";
 import { DESK_GROUP_LIMITS, ListIndexItemSchema, type GetDeskResponse } from "../../../schemas/api";
@@ -118,8 +117,6 @@ export class PgDeskStore {
     const processing = group("processing");
     const readySince = group("ready_since");
     return {
-      // Kept for one release: the frontend still running while the Worker deploys requires it.
-      on_desk: [],
       needs_you: needsYou.rows,
       needs_you_total: needsYou.total,
       processing: processing.rows,

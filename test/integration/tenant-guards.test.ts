@@ -62,7 +62,7 @@ const NEVER_SUBMITTED = "https://example.com/never-submitted";
 const DESK_SINCE_EPOCH = "/api/desk?since=1970-01-01T00:00:00.000Z";
 const EMPTY_THREADS = { threads: [], tensions: [], standing_alone: [] };
 const EMPTY_DESK = {
-  on_desk: [], needs_you: [], needs_you_total: 0, processing: [], processing_total: 0, ready_since: [], ready_since_total: 0,
+  needs_you: [], needs_you_total: 0, processing: [], processing_total: 0, ready_since: [], ready_since_total: 0,
 };
 
 beforeEach(() => {

@@ -60,7 +60,7 @@ function clientWith(status: "pending" | "ready"): QueryClient {
     value: { people: [], orgs: [], keywords: [], hosts: [] },
   });
   queryClient.setQueryData(threadsListQueryKey, { state: "ready", value: { threads: [], tensions: [], standing_alone: [] } });
-  queryClient.setQueryData(DESK_QUERY_ROOT, { state: "ready", value: { on_desk: [] } });
+  queryClient.setQueryData(DESK_QUERY_ROOT, { state: "ready", value: { needs_you: [], needs_you_total: 0, processing: [], processing_total: 0, ready_since: [], ready_since_total: 0 } });
   return queryClient;
 }
 

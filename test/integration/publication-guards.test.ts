@@ -466,7 +466,6 @@ describe("the desk read", () => {
         .map((row: { id: string }) => [row.id, row as Record<string, unknown>]),
     );
     expect({
-      on_desk: ids(body.on_desk),
       needs_you: ids(body.needs_you),
       needs_you_total: body.needs_you_total,
       processing: ids(body.processing),
@@ -474,7 +473,6 @@ describe("the desk read", () => {
       ready_since: ids(body.ready_since),
       ready_since_total: body.ready_since_total,
     }).toEqual({
-      on_desk: [],
       needs_you: [
         "rd_reprocess_expired", "rd_reprocess_failed", "rd_pending_expired", "rd_stale_pending",
         ...Array.from({ length: 16 }, (_, i) => `rd_f${pad(24 - i)}`),
