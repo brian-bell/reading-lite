@@ -634,6 +634,17 @@ rename or tighten one the previous Worker still reads) so that window is safe.
 A price catalog migration is the exception: it pauses the old Worker's paid work
 until the upload finishes ([changing a rate](paid-provider-spend.md#changing-a-rate)).
 
+The desk table drop, `0016_drop_reading_desk.sql`, has its own prerequisite, and
+it applies per environment. Production applies it on the deploy that follows
+the release that removed On your desk. Any other path that applies migrations
+(a staging setup, or `npm run ops -- db migrate --execute` run directly) can
+apply it without that release, so before running it in an environment, check
+that the environment already serves the release that stopped reading
+`reading_desk`. Rolling back an environment past that release is not safe after
+0016: the older Worker queries `reading_desk`, and the older frontend requires
+`on_desk` in `GET /api/desk`. Roll back to the release that removed the feature,
+never earlier.
+
 #### Tenant-mode activation guard
 
 Before the upload, `ops deploy worker --execute` inspects the target

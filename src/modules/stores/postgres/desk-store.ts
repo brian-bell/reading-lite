@@ -55,7 +55,7 @@ export class PgDeskStore {
   ) {}
 
   /**
-   * GET /api/desk: the desk and the three groups around it, one snapshot.
+   * GET /api/desk: the three groups the desk lists, one snapshot.
    * Rows are grouped by their status after read-time staleness, which
    * EFFECTIVE_ROWS mirrors in SQL so the bounds and totals are counted in the
    * database; the returned rows then take applyStaleness itself. A ready

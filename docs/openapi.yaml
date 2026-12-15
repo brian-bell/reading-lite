@@ -48,7 +48,7 @@ tags:
   - name: inbox
     description: Staged Markdown awaiting review before it becomes a reading
   - name: desk
-    description: Up to three readings the reader means to read next
+    description: The desk page's groups, readings that need the reader, are processing, or became ready since the last visit
   - name: digest
     description: The scheduled digest mail
 security:

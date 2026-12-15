@@ -1,5 +1,6 @@
 -- Drops the On your desk side table (reading-lite-kl7y.6, created by 0012).
--- Nothing reads or writes reading_desk once the release that removed the
--- feature is live; this migration runs only after that deploy, so no running
--- Worker still reads it. Its rows go with the table.
+-- Its rows go with the table; the readings they pointed at are untouched.
+-- Apply it in an environment only after that environment runs the release
+-- that stopped reading reading_desk. The prerequisite and the rollback limits
+-- per environment are in docs/operations.md.
 DROP TABLE reading_desk;
