@@ -51,7 +51,7 @@ the code as it stands and are open to his review.
    Save reading. Inbox leaves the navigation. The account menu and theme
    control are unchanged. At container width ≤650 px the compact bar carries
    the same six as equal tiles with the icon above the label (52 px tall; 12 px
-   labels, 11 px at 359 px and below). On Cards the bar and icons collapse behind a button (`rl_cards_header`); the Desk is at `/desk` and Cards is the signed-in first page. This replaces the earlier five-item
+   labels, 11 px at 359 px and below). On Cards the bar and icons start collapsed behind a button (`rl_cards_nav=open` remembers an open header); the Desk is at `/desk` and Cards is the signed-in first page. This replaces the earlier five-item
    rule, and brings back the icons the compact bar had dropped.
 
 ## What the backend has today

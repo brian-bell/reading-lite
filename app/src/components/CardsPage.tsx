@@ -14,6 +14,7 @@ import { hostnameOf, noveltyLabel, savedOn } from "../reading-presentation";
 import { readingQueryOptions } from "../reading-query";
 import { librarySchedule } from "../status-refresh";
 import { relationshipCount } from "../threads";
+import { ExternalLink } from "./ExternalLink";
 import { Icon } from "./Icon";
 import { EmptyLibrary, libraryWatchKeyOf, useGraphRefreshOnSettle } from "./LibraryPage";
 import { PageHeading, PageStateFocus } from "./PageHeading";
@@ -34,7 +35,9 @@ const SETTLE_DEBOUNCE_MS = 120;
 
 function saveHeader(collapsed: boolean) {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `rl_cards_header=${collapsed ? "collapsed" : "open"}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  document.cookie = collapsed
+    ? `rl_cards_nav=; Path=/; Max-Age=0; SameSite=Lax${secure}`
+    : `rl_cards_nav=open; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
 }
 
 export function CardsPage({ search, headerCollapsed }: { search: { card?: string }; headerCollapsed: boolean }) {
@@ -280,7 +283,15 @@ function ReadingCard({ row }: { row: LibraryRow }) {
           </p>
         ) : null}
         <p className="reading-meta cards-meta">
-          <span>{hostnameOf(row.url)}</span>
+          {/^https?:\/\//i.test(row.url) ? (
+            <ExternalLink href={row.url} className="cards-source">
+              {hostnameOf(row.url)}
+              <Icon name="external" size={14} />
+              <span className="visually-hidden"> original page</span>
+            </ExternalLink>
+          ) : (
+            <span>{hostnameOf(row.url)}</span>
+          )}
           {saved ? <span>{saved}</span> : null}
         </p>
         <h2 className="cards-title">

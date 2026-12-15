@@ -7,9 +7,9 @@ import type { ReactNode } from "react";
 // this app's host. The sanitizer has already dropped unsafe schemes, so what
 // arrives here is http(s), mailto and the like, or relative.
 
-export function ExternalLink({ href, base, children }: { href?: string; base?: string; children?: ReactNode }) {
+export function ExternalLink({ href, base, className, children }: { href?: string; base?: string; className?: string; children?: ReactNode }) {
   return (
-    <a href={resolveHref(href, base)} target="_blank" rel="noopener noreferrer nofollow">
+    <a href={resolveHref(href, base)} className={className} target="_blank" rel="noopener noreferrer nofollow">
       {children}
     </a>
   );
