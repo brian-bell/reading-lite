@@ -120,27 +120,30 @@ test("a reload, a bare /cards and Back from a reading keep the card", async ({ p
   await expect(position(page)).toHaveText(/^5 of /);
 });
 
-test("the header collapses with the arrow, stays collapsed across cards and reloads, and an open header left through a link saves collapsed", async ({ page }) => {
+test("Cards opens with the header collapsed; the arrow opens it, the choice survives cards and reloads, and an open header left through a link collapses again", async ({ page }) => {
   await open(page, "/cards");
   const toggle = page.getByRole("button", { name: "Header and navigation" });
   const nav = page.locator("#shell-nav");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(nav).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(nav).toBeVisible();
   await expect(toggle).toBeFocused();
 
   await page.getByRole("button", { name: "Next card" }).click();
   await expect(position(page)).toHaveText(/^2 of /);
+  await expect(nav).toBeVisible();
+  await page.reload();
+  await expect(nav).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  await toggle.focus();
+  await page.keyboard.press("Space");
   await expect(nav).toBeHidden();
   await page.reload();
   await expect(nav).toBeHidden();
-
   await toggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(nav).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(nav).toBeHidden();
   await page.keyboard.press("Enter");
 
   await nav.getByRole("link", { name: "Library" }).click();
@@ -149,15 +152,17 @@ test("the header collapses with the arrow, stays collapsed across cards and relo
   await expect(page.locator("#shell-nav")).toBeHidden();
 });
 
+test("the earlier rl_cards_header=open cookie no longer opens the header", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "rl_cards_header", value: "open", url: baseURL! }]);
+  await open(page, "/cards");
+  await expect(page.locator("#shell-nav")).toBeHidden();
+});
+
 test("an open header stays open once the reader moves to another card", async ({ page }) => {
   await open(page, "/cards");
-  const toggle = page.getByRole("button", { name: "Header and navigation" });
-  await toggle.click();
-  await toggle.click();
+  await page.getByRole("button", { name: "Header and navigation" }).click();
   await page.getByRole("button", { name: "Next card" }).click();
   await expect(position(page)).toHaveText(/^2 of /);
-  await page.locator("#shell-nav").getByRole("link", { name: "Library" }).click();
-  await page.goto("/cards");
   await expect(page.locator("#shell-nav")).toBeVisible();
 });
 
@@ -168,8 +173,7 @@ test("signed in, the root address goes to Cards and /desk shows the Desk", async
   await expect(page.getByRole("heading", { level: 1, name: "Desk" })).toBeVisible();
 });
 
-test("above 650 px there is no arrow and the side column shows even when collapsed is saved", async ({ page, baseURL }) => {
-  await page.context().addCookies([{ name: "rl_cards_header", value: "collapsed", url: baseURL! }]);
+test("above 650 px there is no arrow and the side column shows", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "/cards");
   await expect(page.getByRole("button", { name: "Header and navigation" })).toBeHidden();
@@ -183,4 +187,26 @@ test("a card has no buttons, its title opens the reading and Back to cards retur
   await slot.locator(".cards-title a").click();
   await page.getByRole("button", { name: "Back to cards" }).click();
   await expect(position(page)).toHaveText(/^3 of /);
+});
+
+test("the site name links to the original page in a new tab with no referrer, and the title still opens the reading", async ({ page, context }) => {
+  await open(page, "/cards?card=3");
+  const slot = page.locator(".cards-slot:not([inert])");
+  const source = slot.locator(".cards-source");
+  await expect(source).toHaveAccessibleName(/original page$/);
+  await expect(source).toHaveAttribute("target", "_blank");
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer nofollow");
+  const href = (await source.getAttribute("href"))!;
+  expect(href).toMatch(/^https?:\/\//);
+  await expect(source.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await context.route("**/*", (route) => (route.request().url() === href ? route.fulfill({ body: "ok" }) : route.fallback()));
+  const [tab] = await Promise.all([context.waitForEvent("page"), source.click()]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toBe(href);
+  expect(await tab.evaluate(() => document.referrer)).toBe("");
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  await tab.close();
+  await expect(page).toHaveURL(/card=3/);
+  await slot.locator(".cards-title a").click();
+  await expect(page).toHaveURL(/\/readings\//);
 });

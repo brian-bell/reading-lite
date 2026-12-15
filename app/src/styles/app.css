@@ -4270,6 +4270,11 @@ a.thread-step:hover {
 .cards-name { position:relative; display:flex; align-items:center; min-width:0; }
 .cards-header-toggle { display:none; }
 .cards-title a { color:inherit; text-decoration-line:underline; text-decoration-thickness:1px; text-decoration-color:var(--control-border); text-underline-offset:.16em; }
+.cards-source { position:relative; display:inline-flex; align-items:center; gap:3px; color:inherit; text-decoration-line:underline; text-decoration-thickness:1px; text-decoration-color:var(--control-border); text-underline-offset:.16em; }
+.cards-source::after { content:""; position:absolute; inset:-22px -8px -4px; }
+/* Off-screen neighbour cards would otherwise hold an absolutely positioned hidden label beyond the viewport edge. */
+.cards-source .visually-hidden { position:relative; }
+@media (hover:hover) { .cards-source:hover { color:var(--accent); text-decoration-color:currentColor; } }
 @media (hover:hover) { .cards-title a:hover { color:var(--accent); text-decoration-color:currentColor; } }
 @container shell (max-width: 650px) {
   .shell-frame:has(.cards-page[data-header="collapsed"]) .shell-nav { display:none; }

@@ -234,12 +234,15 @@ return path is per origin.
   cookie. A card is the Library's row plus the reading's summary; its title
   links to the reading page, whose back link reads "Back to cards", and a card
   has no buttons. States and the processing refresh are the Library's.
-  Up to 650 px the heading is a button ("Header and navigation") that collapses
-  the shell header and its six icons; the choice is the identity-free
-  `rl_cards_header` cookie (`open` or `collapsed`, one year), read on the
-  server so a reload does not flash the header. Opening the header and leaving
-  through one of its links saves `collapsed`; moving to another card first
-  leaves it open. Above 650 px the header is the side column and there is no
+  Up to 650 px the heading is a button ("Header and navigation") that shows or
+  hides the shell header and its six icons, and Cards opens with them hidden.
+  Only an open header is remembered: the identity-free `rl_cards_nav=open`
+  cookie (one year), read on the server so a reload does not flash the header;
+  collapsing deletes it. The earlier `rl_cards_header` cookie is not read.
+  Opening the header and leaving through one of its links collapses it again;
+  moving to another card first leaves it open. The site name in a card's meta
+  line links to the reading's original page (`ExternalLink`: new tab, no
+  referrer, http and https only, a 44 px tap area that stops above the title). Above 650 px the header is the side column and there is no
   button. Signed in, `/` redirects once to `/cards` (with the saved card), or
   to `/desk` for a reader with no key and no readings; the Desk lives at
   `/desk`, and sign-in and the logo lead to Cards.
