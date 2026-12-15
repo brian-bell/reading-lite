@@ -213,27 +213,29 @@ export function CardsPage({ search, headerCollapsed }: { search: { card?: string
                   Newest
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="button button-icon cards-step cards-step-previous"
-                aria-label="Previous card"
-                disabled={index === 0}
-                onClick={() => go(index - 1)}
-              >
-                <Icon name="chevron" size={20} />
-              </button>
-              <span className="cards-count" role="status">
-                {index + 1} of {count}
-              </span>
-              <button
-                type="button"
-                className="button button-icon cards-step"
-                aria-label="Next card"
-                disabled={index + 1 >= count}
-                onClick={() => go(index + 1)}
-              >
-                <Icon name="chevron" size={20} />
-              </button>
+              <div className="cards-pager">
+                <button
+                  type="button"
+                  className="button button-icon cards-step cards-step-previous"
+                  aria-label="Previous card"
+                  disabled={index === 0}
+                  onClick={() => go(index - 1)}
+                >
+                  <Icon name="chevron" size={20} />
+                </button>
+                <span className="cards-count" role="status">
+                  <span className="cards-count-at">{index + 1}</span> of {count}
+                </span>
+                <button
+                  type="button"
+                  className="button button-icon cards-step"
+                  aria-label="Next card"
+                  disabled={index + 1 >= count}
+                  onClick={() => go(index + 1)}
+                >
+                  <Icon name="chevron" size={20} />
+                </button>
+              </div>
             </nav>
           ) : null}
         </div>
