@@ -621,6 +621,15 @@ describe("oauth: registration and authorize", () => {
     expect([res.status, location.searchParams.get("error")]).toEqual([302, "invalid_request"]);
   });
 
+  it("refuses at registration callbacks whose JSON-escaped form cannot be verified later", async () => {
+    const uris = Array.from({ length: 5 }, (_, i) => {
+      const head = `cursor://app${i}/`;
+      return head + "\u0001".repeat(300 - head.length);
+    });
+    const { res, body } = await register(uris, "Escaped");
+    expect([res.status, body.error]).toEqual([400, "invalid_redirect_uri"]);
+  });
+
   it("names a native app by its scheme, not as a website", async () => {
     const session = await signIn("clm_oauth_native");
     const { challenge } = await pkce();

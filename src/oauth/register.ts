@@ -33,8 +33,9 @@ export async function handleRegister(c: Context<AppBindings>): Promise<Response>
   }
   const name = cleanClientName(meta.client_name);
   const clientId = await mintClientId(readAuthRoots(c.env).authRoot, { name, redirectUris });
-  // Multibyte callbacks can encode past what the verifier reads back, which
-  // would make every later request from this client unverifiable.
+  // Characters JSON escapes to six bytes (control characters, lone
+  // surrogates) can push five callbacks past what the verifier reads back,
+  // which would make every later request from this client unverifiable.
   if (clientId.length > MAX_SIGNED_LENGTH) {
     return oauthError("invalid_redirect_uri", "The redirect addresses are too long once encoded.");
   }
