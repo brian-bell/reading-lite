@@ -99,6 +99,9 @@ describe("frontend guards", () => {
         "/catalog?kind=hosts&q=focus&offset=20&person=Ada",
       ],
       ["/catalog?keyword=Attention&host=example.com", "/catalog?keyword=Attention"],
+      // The approve page's signed request must survive the emailed link; nothing else rides along.
+      ["/connect?request=rlr1.abc_-.0f&state=x&next=https://evil.example", "/connect?request=rlr1.abc_-.0f"],
+      ["/connect", "/connect"],
     ]) {
       expect(safeReturnPath(raw), raw).toBe(expected);
     }

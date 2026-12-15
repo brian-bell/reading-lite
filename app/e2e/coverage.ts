@@ -27,6 +27,8 @@ import {
   serveSessionsInBrowser,
   serveSettingsInBrowser,
   serveTokensInBrowser,
+  E2E_CONNECT_REQUEST,
+  serveConnectInBrowser,
 } from "./test";
 
 export type SignedState = "signed-out" | "signed-in";
@@ -195,6 +197,22 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
       await page.goto(href);
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
+    },
+  },
+  // The OAuth approve page (ADR 0007): the app, the destination in bold, and
+  // the four permissions the app asked for, all ticked.
+  {
+    name: "connect",
+    path: `/connect?request=${E2E_CONNECT_REQUEST}`,
+    state: "signed-in",
+    heading: "Connect ChatGPT to Reading Lite",
+    stub: async (page) => {
+      await serveConnectInBrowser(page);
+    },
+    prepare: async (page) => {
+      await expect(page.getByText("chatgpt.com", { exact: true })).toBeVisible();
+      await expect(page.getByRole("checkbox")).toHaveCount(4);
+      await expect(page.getByRole("button", { name: "Allow" })).toBeEnabled();
     },
   },
   { name: "save-signed-in", anyHost: true, path: "/save", state: "signed-in", heading: "Save reading" },

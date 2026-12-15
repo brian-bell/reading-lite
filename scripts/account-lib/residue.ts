@@ -78,6 +78,7 @@ export async function scanResidue(remote: ScanRemote, tenant: string) {
     ["tension_refresh_jobs", "tenant_id = ?", [tenant]],
     ["users", "id = ?", [tenant]],
     ["sessions", "user_id = ?", [tenant]],
+    ["oauth_codes", "user_id = ?", [tenant]],
     ["api_tokens", "user_id = ?", [tenant]],
     [
       "api_token_scopes",

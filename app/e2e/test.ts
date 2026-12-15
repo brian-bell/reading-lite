@@ -410,6 +410,38 @@ export async function serveTokensInBrowser(
   return { revokes, creates };
 }
 
+export const E2E_CONNECT_REQUEST = "rlr1.e2e-signed-request.0f";
+
+export const E2E_CONNECT = {
+  client_name: "ChatGPT",
+  destination: "chatgpt.com",
+  scopes: ["readings:read", "readings:write", "readings:import", "readings:delete"],
+  expires_at_ms: 4_000_000_000_000,
+  recent_auth: true,
+  at_key_limit: false,
+};
+
+/**
+ * GET and POST /api/oauth/* for the approve page (REL-69). The backend verifies
+ * the signed request; the browser only ever sees what it answers.
+ */
+export async function serveConnectInBrowser(
+  page: Page,
+  answer: { read?: { status: number; json: unknown }; consent?: { status: number; json: unknown } } = {},
+): Promise<{ consents: Request[] }> {
+  const consents: Request[] = [];
+  await page.route("**/api/oauth/request**", (route) =>
+    route.fulfill(answer.read ?? { status: 200, json: E2E_CONNECT }),
+  );
+  await page.route("**/api/oauth/consent", async (route) => {
+    consents.push(route.request());
+    await route.fulfill(
+      answer.consent ?? { status: 200, json: { redirect: "http://127.0.0.1:1/e2e-callback?code=c&state=s" } },
+    );
+  });
+  return { consents };
+}
+
 /** The value a stubbed create answers with: a real token's length, unbroken. */
 export const E2E_TOKEN_SECRET = `tok_0b9e3c1a-5d2f-4e7a-9c8b-6f1d2e3a4b5c.${"7f".repeat(32)}`;
 

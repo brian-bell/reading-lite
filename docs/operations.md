@@ -1235,7 +1235,7 @@ the Pages CNAME to restore the host while you investigate.
 `POST /mcp` is a Streamable HTTP MCP endpoint on the Worker. Cursor and Grok Bot
 add it as a remote connector with a static `Authorization: Bearer <token>`
 header (the same token as `reading-lite.bearerToken` / founder bootstrap).
-There is no OAuth. Tools call the existing `/api/readings*` routes internally;
+ChatGPT and Claude can instead connect with OAuth, described below. Tools call the existing `/api/readings*` routes internally;
 the token is never echoed in tool results. Canonical production URL is
 `https://readinglite.ai/mcp`. C3 on #265 migrated connectors off the retired
 host.
@@ -1268,6 +1268,40 @@ curl -sS https://reading-lite-staging.bellbm.workers.dev/mcp \
   -H "Accept: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+#### OAuth for ChatGPT and Claude
+
+ReadingLite is its own OAuth server for `/mcp`
+([ADR 0007](decisions/0007-oauth-for-mcp.md)). Nothing is configured beyond
+`AUTH_ROOT_SECRET`, which keys the signed client ids and requests, and there is
+no new route, secret or binding: `/register`, `/authorize`, `/token`, the two
+`.well-known` documents and `/api/oauth/*` already reach the Worker on every
+public host. The approve page, `/connect`, is served by the frontend.
+
+- **Add to ChatGPT.** Settings, Connectors, create a connector with server URL
+  `https://readinglite.ai/mcp` and authentication OAuth. ChatGPT registers
+  itself, sends you to the ReadingLite approve page, and receives a 90-day key.
+- **Add to Claude.** Add a custom connector with the same URL and leave the
+  client id and secret empty. A pasted key as a header keeps working.
+- **What approving creates.** An ordinary API key, named after the app and the
+  host it was sent to (for example `ChatGPT (chatgpt.com)`), on the account's
+  API keys list, where Revoke ends the connection. It counts toward the 10-key
+  limit, and approving sends the "API key created" email. A sign-in older than
+  24 hours is asked to confirm by email link first and returns to the approve
+  page.
+- **After 90 days** the key expires and the app asks for approval again. There
+  are no refresh tokens.
+- **Allowed redirects.** Claude's and ChatGPT's callbacks, loopback addresses,
+  and custom app schemes. Another web-hosted app is refused at `/register`
+  until its callback is added to `src/oauth/policy.ts`.
+- **Rotation.** Signed client ids and requests verify under the previous auth
+  root during a rotation. Authorization codes are stored as an HMAC under the
+  active root and live five minutes, so a rotation can only invalidate codes
+  in flight.
+- **Local run.** `npm run dev` and the frontend (`cd app && npm run dev`); the
+  metadata is at `http://127.0.0.1:8787/.well-known/oauth-protected-resource`,
+  and `/authorize` redirects to the frontend at `WEB_BASE_URL`. Sign in with the
+  link from `/api/dev/mailbox?email=…`.
 
 ### Staging lifecycle
 

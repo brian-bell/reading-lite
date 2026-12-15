@@ -442,7 +442,8 @@ function accountChallenges(
  * Account-owned control-plane rows, children before parents. Run inside the
  * final transaction, after it has locked and re-checked the gate.
  *
- * Order follows the foreign keys: `api_token_scopes` is reachable only through
+ * Order follows the foreign keys: `oauth_codes` goes first (it names the key it
+ * minted); `api_token_scopes` is reachable only through
  * `api_tokens`, so it goes first; `wipe_progress` goes before `users`; and
  * `users` goes last because everything above names it.
  *
@@ -483,6 +484,8 @@ function teardownStatements(
   const emailCanonical = addresses[0]!;
   const challenges = accountChallenges(tenantId, emailCanonical);
   return [
+    // First: `oauth_codes` names both `api_tokens` and `users`.
+    { sql: "DELETE FROM oauth_codes WHERE user_id = ?", params: [tenantId] },
     {
       sql: `DELETE FROM api_token_scopes
              WHERE token_id IN (SELECT id FROM api_tokens WHERE user_id = ?)`,

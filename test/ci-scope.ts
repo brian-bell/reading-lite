@@ -1,5 +1,6 @@
 export const ESSENTIAL_WORKERS_FILES = [
   "test/integration/deletion-guards.test.ts",
+  "test/integration/oauth-guards.test.ts",
   "test/integration/publication-guards.test.ts",
   "test/integration/spend-guards.test.ts",
   "test/integration/tenant-guards.test.ts",

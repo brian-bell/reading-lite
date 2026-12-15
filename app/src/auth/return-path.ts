@@ -13,9 +13,14 @@ import { KINDS, TERM_KINDS } from "../catalog";
 export const LOGIN_NEXT_STORAGE_KEY = "reading-lite.loginNext";
 export const ACCOUNT_SECURITY_PATH = "/account/security";
 export const ACCOUNT_PROVIDER_PATH = "/account/provider";
+export const CONNECT_PATH = "/connect";
 
-/** The step-up sign-in (email locked) that returns to the account page once the new link is opened. */
-export const STEP_UP_LOGIN_HREF = `/login?step_up=1&next=${encodeURIComponent(ACCOUNT_SECURITY_PATH)}`;
+/** The step-up sign-in (email locked) that returns to `next` once the new link is opened. */
+export function stepUpLoginHref(next: string = ACCOUNT_SECURITY_PATH): string {
+  return `/login?step_up=1&next=${encodeURIComponent(next)}`;
+}
+
+export const STEP_UP_LOGIN_HREF = stepUpLoginHref();
 
 const READING_PATH = /^\/readings\/[A-Za-z0-9_-]+$/;
 const INBOX_ITEM_PATH = /^\/inbox\/[A-Za-z0-9_-]+$/;
@@ -29,6 +34,8 @@ const BASE = "https://return-path.invalid";
 const LIBRARY_PARAMS = ["q", "tag", "offset"] as const;
 const CARDS_PARAMS = ["card"] as const;
 const CATALOG_PARAMS = ["kind", "q", "offset"] as const;
+// The approve page's signed request, which an emailed link must carry back.
+const CONNECT_PARAMS = ["request"] as const;
 
 function allowedParams(pathname: string): readonly string[] | undefined {
   if (pathname === "/" || pathname === "/desk") return [];
@@ -38,6 +45,7 @@ function allowedParams(pathname: string): readonly string[] | undefined {
   if (pathname === "/save" || pathname === "/inbox" || INBOX_ITEM_PATH.test(pathname)) return [];
   if (pathname === "/threads" || THREAD_PATH.test(pathname) || pathname === "/digest") return [];
   if (pathname === ACCOUNT_SECURITY_PATH || pathname === ACCOUNT_PROVIDER_PATH) return [];
+  if (pathname === CONNECT_PATH) return CONNECT_PARAMS;
   return undefined;
 }
 

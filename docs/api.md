@@ -24,6 +24,9 @@ logging the caller out. Bearer requests are exempt from CSRF. Some account
 operations require a session and recent authentication even if a bearer has
 reading scopes.
 
+Apps that speak OAuth (ChatGPT, Claude) get the same kind of token without
+anyone pasting it; see [OAuth for MCP apps](#oauth-for-mcp-apps).
+
 `/health`, login options, challenge, and redeem are public entry points with
 their own guards. The local-only `/api/dev/mailbox?email=` also requires no
 principal, but only runs with the local mail sink on loopback. Logout handles
@@ -205,8 +208,9 @@ similarity or `/lookup` until they are promoted.
 ## MCP connector
 
 `POST /mcp` is a stateless Streamable HTTP MCP server. Tools dispatch internally
-through the authenticated HTTP API using the caller's bearer token. There is
-no OAuth and no network re-fetch of the public host.
+through the authenticated HTTP API using the caller's bearer token, either a
+pasted API key or one issued by [OAuth](#oauth-for-mcp-apps). There is no
+network re-fetch of the public host.
 
 | Tools | Result or action |
 |---|---|
@@ -227,10 +231,32 @@ reading include `public_url` and `public_markdown_link` when
 Use the [README connector example](../README.md#api-and-mcp) with your client's
 remote-connector configuration. Never commit the bearer token.
 
-`/api/mcp` is an alias covered by `/api/*`, useful when the dedicated `/mcp*`
+`/api/mcp` is an alias covered by `/api/*` for pasted keys only; it has no OAuth challenge, useful when the dedicated `/mcp*`
 route has not been attached. Both paths exist on the two production public
 hosts and the two staging public hosts.
 Local MCP is `http://127.0.0.1:8787/mcp`. Stdio-only clients can use
 `npx mcp-remote https://readinglite.ai/mcp` with their bridge's authentication
 configuration. [Operator MCP notes](operations.md#mcp-connector) cover origins,
 route permissions, and handshake checks.
+
+## OAuth for MCP apps
+
+A minimal OAuth 2.1 authorization server whose only product is an API key
+([ADR 0007](decisions/0007-oauth-for-mcp.md)). The issuer and resource are the
+request's own host, which must be one of the four public hosts (or loopback
+locally); any other host answers a JSON 404. Only `/mcp` is a protected
+resource. There are no refresh tokens and no Client ID Metadata Documents.
+
+| Method and path | Behavior |
+|---|---|
+| `POST /mcp` without a valid key | 401 with `WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`. `/api/mcp` answers 401 without the header |
+| `GET /.well-known/oauth-protected-resource` and `/mcp` | RFC 9728: `resource` (`https://<host>/mcp`), `authorization_servers`, `scopes_supported`, `bearer_methods_supported: ["header"]` |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414: endpoints, `response_types_supported: ["code"]`, `grant_types_supported: ["authorization_code"]`, `code_challenge_methods_supported: ["S256"]`, `token_endpoint_auth_methods_supported: ["none"]`, `authorization_response_iss_parameter_supported: true` |
+| `POST /register` | JSON, RFC 7591. `{ client_name?, redirect_uris }` returns 201 with a `client_id` that is a signed copy of the name and redirect URIs; nothing is stored. Refuses with 400 `invalid_redirect_uri` any https address other than Claude's or ChatGPT's callbacks, and any non-loopback `http`; allows loopback and custom app schemes. A `token_endpoint_auth_method` other than `none` is 400 `invalid_client_metadata`; other grant types are ignored |
+| `GET /authorize` | Needs a registered `client_id` and an address it registered (a loopback address may differ in port), `response_type=code`, `code_challenge` with `code_challenge_method=S256`, and a `resource` equal to `https://<host>/mcp` when sent. Until the address is trusted a failure is an error page, never a redirect. Success redirects to `/connect?request=…`, a signed request valid for 10 minutes. Later failures redirect to the app with an RFC 6749 `error`, `state` and `iss` |
+| `GET /api/oauth/request?request=…` | Session-only (bearer 403), tenant pin. Verifies the signed request and returns `client_name`, `destination` host, `scopes`, `recent_auth` and `at_key_limit` for the approve page; 400 `invalid_request` when forged or expired |
+| `POST /api/oauth/consent` | Session, CSRF, tenant pin. `{ request, decision: "allow" \| "deny", scopes? }`. Allow needs a sign-in from the last 24 hours (403 `recent authentication required`), a subset of the requested scopes, and fewer than 10 active keys (409). It stores a single-use code valid for 5 minutes and returns `{ redirect }` carrying `code`, `state` and `iss`. Deny returns a redirect with `error=access_denied` |
+| `POST /token` | `application/x-www-form-urlencoded`: `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, `code_verifier`, optional `resource`. Mints a 90-day key (`createApiToken`, named for the app and redirect host) and sends the "API key created" email. Returns `access_token`, `token_type: "Bearer"`, `expires_in`, `scope` with `Cache-Control: no-store`. Errors use the RFC 6749 codes. A wrong verifier, address, client or resource burns the code; a reused code answers `invalid_grant` and revokes the key it minted; at 10 active keys the code stays unused |
+
+The key shows on the account's API keys list and is revoked there like any
+other. After revocation the next `/mcp` call is 401 with the metadata link.

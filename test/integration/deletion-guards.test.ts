@@ -368,6 +368,8 @@ describe("saved jobs after hard teardown", () => {
     expect(await db().first("SELECT id FROM users WHERE id = ?", OTHER_TENANT_ID), `${label}: user`).toBeNull();
     expect(await db().all("SELECT * FROM api_token_scopes WHERE token_id = ?", OTHER_TOKEN_ID), `${label}: token scopes`)
       .toEqual([]);
+    expect(await db().all("SELECT * FROM oauth_codes WHERE user_id = ?", OTHER_TENANT_ID), `${label}: oauth codes`)
+      .toEqual([]);
     expect(await db().all("SELECT * FROM digest_deliveries WHERE user_id = ?", OTHER_TENANT_ID), `${label}: digests`)
       .toEqual([]);
     expect(await db().all("SELECT * FROM wipe_progress WHERE tenant_id = ?", OTHER_TENANT_ID), `${label}: wipe progress`)
@@ -392,6 +394,16 @@ describe("saved jobs after hard teardown", () => {
     });
     const wipe = accountWipeEnvelopeV1({ tenantId: otherTenant().tenantId, force: false });
     await seedPendingDigest(OTHER_TENANT_ID);
+    // An exchanged OAuth code names both the user and the key it minted
+    // (REL-69), so teardown has to delete it before either.
+    await db().run(
+      `INSERT INTO oauth_codes (code_hmac, user_id, client_id, client_name, redirect_uri, code_challenge, scopes,
+                                resource, created_at, expires_at, used_at, token_id)
+       VALUES (?, ?, 'rlc1.c.m', 'Claude', 'https://claude.ai/api/mcp/auth_callback', ?, ARRAY['readings:read'],
+               'https://readinglite.ai/mcp', ?, ?, ?, ?)`,
+      "a".repeat(64), OTHER_TENANT_ID, "c".repeat(43), toTimestamp(NOW_MS), toTimestamp(NOW_MS + 300_000),
+      toTimestamp(NOW_MS), OTHER_TOKEN_ID,
+    );
     const digest = digestEnvelope(otherTenant());
     await env.READINGS_BUCKET.put(`${PREFIX}${KEY_PREFIX}/raw.md`, "Private fixture content");
     await tearDown();

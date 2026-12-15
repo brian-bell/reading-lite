@@ -3,7 +3,7 @@
 Reading Lite runs on one Cloudflare Worker plus PostgreSQL with pgvector
 (through Hyperdrive), Durable Objects, R2, and Queues. Reading state,
 embeddings and the control plane live in PostgreSQL; captured content stays in R2
-([ADR 0005](decisions/0005-postgresql-storage.md)). The Worker owns `/api/*`, `/health`, `/mcp*`, the OAuth discovery paths, and the MCP auth fallback paths (`/register`, `/authorize`, `/token`, `/sse`, `/.well-known/mcp.json`, `/.well-known/oauth-authorization-server.json`);
+([ADR 0005](decisions/0005-postgresql-storage.md)). The Worker owns `/api/*`, `/health`, `/mcp*`, the OAuth discovery paths, and the MCP auth fallback paths (`/register`, `/authorize`, `/token` and the metadata documents are live OAuth endpoints; `/sse`, `/.well-known/mcp.json`, `/.well-known/oauth-authorization-server.json` answer a JSON 404);
 the TanStack Start frontend in `app/`, a separate Worker, handles the other
 routes ([ADR 0003](decisions/0003-frontend-worker-topology.md)). The legacy
 React SPA in `web/` was retired in reading-lite-gh335.3.
@@ -238,6 +238,17 @@ and production, unset in tests). The reads that carry the account-deletion
 fence and the paid-work switch are never cached.
 Runtime auth looks up the imported founder bearer in PostgreSQL; it never falls back
 to the `READER_API_TOKEN` secret. See the [API guide](api.md).
+
+`src/oauth/` makes the Worker an OAuth 2.1 authorization server for `/mcp`
+([ADR 0007](decisions/0007-oauth-for-mcp.md)): metadata, stateless
+registration, `/authorize`, the approve page's two session endpoints, and
+`/token`. The only table is `oauth_codes` (single-use codes, stored as an HMAC);
+the credential it issues is an ordinary `api_tokens` row from `createApiToken`,
+so key checking and revocation are unchanged. Client ids and the approve-page
+request are HMAC-signed values (`src/oauth/signed.ts`), keyed from the auth root
+under their own domains. Token exchange locks the code row and mints the key in
+one transaction. Account teardown deletes `oauth_codes` first, because it names
+both `api_tokens` and `users`. The approve page is `app/`'s `/connect` route.
 
 `FrontendReads` (`src/frontend-reads.ts`) is a named `WorkerEntrypoint` for the
 `app/` frontend's server renders, reachable only through a service binding

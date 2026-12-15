@@ -51,6 +51,8 @@ tags:
     description: The desk page's groups, readings that need the reader, are processing, or became ready since the last visit
   - name: digest
     description: The scheduled digest mail
+  - name: oauth
+    description: ReadingLite as an OAuth 2.1 authorization server for /mcp (ADR 0007)
 security:
   - bearerAuth: []
   - sessionCookie: []
@@ -2335,6 +2337,269 @@ paths:
                 $ref: "#/components/schemas/InboxPromoteUnavailable"
       x-required-scope: readings:import
 
+  /.well-known/oauth-protected-resource:
+    get:
+      security: []
+      tags: [oauth]
+      operationId: getOAuthProtectedResource
+      summary: Protected resource metadata for /mcp (RFC 9728)
+      description: |
+        Also served at `/.well-known/oauth-protected-resource/mcp`. The issuer
+        and resource are the request's own host, which must be one of the four
+        public hosts (or loopback locally); any other host is a JSON 404.
+      responses:
+        "200":
+          description: Metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resource, authorization_servers, scopes_supported, bearer_methods_supported]
+                properties:
+                  resource: { type: string, example: "https://readinglite.ai/mcp" }
+                  authorization_servers: { type: array, items: { type: string } }
+                  scopes_supported: { type: array, items: { type: string } }
+                  bearer_methods_supported: { type: array, items: { type: string, enum: [header] } }
+                  resource_name: { type: string }
+        "404":
+          description: Host is not served
+  /.well-known/oauth-authorization-server:
+    get:
+      security: []
+      tags: [oauth]
+      operationId: getOAuthAuthorizationServer
+      summary: Authorization server metadata (RFC 8414)
+      description: |
+        S256 is the only PKCE method, the token endpoint takes no client
+        secret, and the redirect carries `iss` (RFC 9207).
+      responses:
+        "200":
+          description: Metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - issuer
+                  - authorization_endpoint
+                  - token_endpoint
+                  - registration_endpoint
+                  - response_types_supported
+                  - grant_types_supported
+                  - code_challenge_methods_supported
+                  - token_endpoint_auth_methods_supported
+                  - authorization_response_iss_parameter_supported
+                properties:
+                  issuer: { type: string }
+                  authorization_endpoint: { type: string }
+                  token_endpoint: { type: string }
+                  registration_endpoint: { type: string }
+                  response_types_supported: { type: array, items: { type: string, enum: [code] } }
+                  grant_types_supported: { type: array, items: { type: string, enum: [authorization_code] } }
+                  code_challenge_methods_supported: { type: array, items: { type: string, enum: [S256] } }
+                  token_endpoint_auth_methods_supported: { type: array, items: { type: string, enum: [none] } }
+                  scopes_supported: { type: array, items: { type: string } }
+                  authorization_response_iss_parameter_supported: { type: boolean, enum: [true] }
+        "404":
+          description: Host is not served
+  /register:
+    post:
+      security: []
+      tags: [oauth]
+      operationId: registerOAuthClient
+      summary: Stateless dynamic client registration (RFC 7591)
+      description: |
+        Nothing is stored: the `client_id` is an HMAC-signed copy of the name
+        and redirect URIs. Allowed redirects are Claude's and ChatGPT's
+        callbacks, loopback `http` addresses, and custom app schemes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                client_name: { type: string, maxLength: 60 }
+                redirect_uris: { type: array, minItems: 1, maxItems: 5, items: { type: string } }
+                token_endpoint_auth_method: { type: string, enum: [none] }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, redirect_uris]
+                properties:
+                  client_id: { type: string }
+                  client_name: { type: string }
+                  redirect_uris: { type: array, items: { type: string } }
+                  grant_types: { type: array, items: { type: string } }
+                  response_types: { type: array, items: { type: string } }
+                  token_endpoint_auth_method: { type: string }
+        "400":
+          description: "`invalid_redirect_uri` or `invalid_client_metadata`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+  /authorize:
+    get:
+      security: []
+      tags: [oauth]
+      operationId: authorizeOAuth
+      summary: Start an authorization request
+      description: |
+        Validates the signed client, an exact redirect match (loopback ports
+        ignored), `response_type=code`, an S256 `code_challenge`, and a
+        `resource` equal to `https://<host>/mcp` when sent. Success redirects to
+        the frontend's `/connect?request=…`, a signed request valid for ten
+        minutes. Before the redirect address is trusted a failure is a 400 error
+        page and never a redirect; afterwards it redirects to the app with an
+        RFC 6749 `error`, `state` and `iss`.
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+        - { name: state, in: query, schema: { type: string, maxLength: 512 } }
+        - { name: scope, in: query, schema: { type: string } }
+        - { name: resource, in: query, schema: { type: string } }
+      responses:
+        "302":
+          description: To `/connect`, or to the app with an error
+        "400":
+          description: Unknown client or unregistered redirect address (HTML)
+  /token:
+    post:
+      security: []
+      tags: [oauth]
+      operationId: exchangeOAuthCode
+      summary: Exchange an authorization code for an API key
+      description: |
+        Locks the code row, checks it is unused and unexpired and that client,
+        redirect address, PKCE verifier and resource match, then mints a 90-day
+        key with `createApiToken` and sends the "API key created" email. A
+        mismatch burns the code; a reused code answers `invalid_grant` and
+        revokes the key it minted. At 10 active keys the code stays unused.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, code, redirect_uri, client_id, code_verifier]
+              properties:
+                grant_type: { type: string, enum: [authorization_code] }
+                code: { type: string }
+                redirect_uri: { type: string }
+                client_id: { type: string }
+                code_verifier: { type: string }
+                resource: { type: string }
+      responses:
+        "200":
+          description: "The key, with Cache-Control no-store"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, scope]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer, example: 7776000 }
+                  scope: { type: string }
+        "400":
+          description: An RFC 6749 error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+  /api/oauth/request:
+    get:
+      security:
+        - sessionCookie: []
+      tags: [oauth]
+      operationId: getOAuthRequest
+      summary: What the approve page shows for a signed request
+      description: Session only (bearer 403). Tenant pin as on `/api/readings`.
+      parameters:
+        - $ref: "#/components/parameters/ExpectedTenant"
+        - { name: request, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The verified request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_name, destination, scopes, recent_auth, at_key_limit]
+                properties:
+                  client_name: { type: string }
+                  destination: { type: string, description: Host the key is sent to }
+                  scopes: { type: array, items: { type: string } }
+                  expires_at_ms: { type: integer }
+                  recent_auth: { type: boolean }
+                  at_key_limit: { type: boolean }
+        "400":
+          description: Forged, edited or expired request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+  /api/oauth/consent:
+    post:
+      security:
+        - sessionCookie: []
+      tags: [oauth]
+      operationId: consentOAuth
+      summary: Approve or cancel an authorization request
+      description: |
+        Session, CSRF and tenant pin. Allow also needs a sign-in from the last
+        24 hours (403 `recent authentication required`) and fewer than 10
+        active keys (409). It stores a single-use code valid for five minutes
+        and returns the redirect carrying `code`, `state` and `iss`. Deny
+        returns the redirect with `error=access_denied`.
+      parameters:
+        - $ref: "#/components/parameters/ExpectedTenant"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request, decision]
+              properties:
+                request: { type: string }
+                decision: { type: string, enum: [allow, deny] }
+                scopes: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Where the app is waiting
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect]
+                properties:
+                  redirect: { type: string }
+        "400":
+          description: Invalid body, request or scopes
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The account has 10 active API keys
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2504,6 +2769,12 @@ components:
               - $ref: "#/components/schemas/UsageGuardUnavailableResponse"
 
   schemas:
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        error_description: { type: string }
     ErrorMessage:
       type: object
       additionalProperties: false

@@ -1,4 +1,12 @@
-export type AuthKeyDomain = "session" | "api_token" | "magic_link" | "csrf" | "rate_limit";
+export type AuthKeyDomain =
+  | "session"
+  | "api_token"
+  | "magic_link"
+  | "csrf"
+  | "rate_limit"
+  | "oauth_client"
+  | "oauth_request"
+  | "oauth_code";
 
 export interface AuthRoot {
   secret: Uint8Array;

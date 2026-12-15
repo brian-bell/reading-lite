@@ -29,7 +29,8 @@ spend admission, digests, and account deletion already exist. Verify them as the
 new work lands. The founder cutover is complete and must not be rerun.
 
 The library currently supports text search and tags. API and MCP reading
-workflows already exist; MCP uses bearer authentication, not OAuth. Provider
+workflows already exist; MCP takes an API key as a bearer token, or OAuth for apps such as ChatGPT and
+Claude ([ADR 0007](../decisions/0007-oauth-for-mcp.md)). Provider
 credentials and model selection are deployment-wide. There is no self-service
 tenant provider configuration or full-archive export route in the current API.
 
@@ -239,7 +240,7 @@ results.
 Defer paid plans/billing, growth campaigns and SEO schedules, native apps,
 RSS/newsletter ingestion, highlights/TTS, teams/public sharing, browser
 extensions, hosted browser fallback, publisher-login custody, new MCP synthesis
-tools, OAuth integrations, and an Obsidian plugin. Existing MCP and local recovery
+tools, OAuth integrations with other services (ReadingLite's own OAuth server for MCP apps shipped with ADR 0007), and an Obsidian plugin. Existing MCP and local recovery
 workflows remain supported. Add deferred work only when use shows a need and
 Brian agrees to expand the scope.
 

@@ -108,6 +108,7 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
 | Markdown inbox | `src/inbox/`, `src/modules/stores/postgres/inbox-store.ts` |
 | Publication and purge | `src/modules/stores/postgres/reading-writer.ts`, `src/attempt-io.ts`, `src/reading-purge.ts` |
 | Tenant auth, quotas, leases, spend | `src/control-plane/`, `src/modules/paid-pricing/` |
+| OAuth server for `/mcp` ([ADR 0007](docs/decisions/0007-oauth-for-mcp.md)) | `src/oauth/`, `app/src/components/ConnectPage.tsx` |
 | Account deletion | `src/account-wipe.ts`, control-plane `wipe-progress.ts`, `account-teardown.ts` |
 | Digests | `src/digest-pipeline.ts`, control-plane digest ledger, `src/modules/digest-*` |
 | Provider and extraction adapters | `src/modules/{extractor,embeddings,summarizer,openai-summarizer,anthropic,http-retry}/` |
@@ -212,20 +213,23 @@ database at 0015), `test/frontend-routes.test.ts` (each frontend
 discovery paths, and the MCP auth fallback paths `/register`, `/authorize`,
 `/token`, `/sse`, `/.well-known/mcp.json`, and
 `/.well-known/oauth-authorization-server.json`) and
-`test/unit/oauth-discovery.test.ts` (those paths and `/register`, `/authorize`,
-`/token`, `/sse`, `/.well-known/mcp.json`, and
-`/.well-known/oauth-authorization-server.json` answer JSON 404),
+`test/unit/oauth-discovery.test.ts` (the two OAuth metadata documents' shapes,
+and the paths that still answer JSON 404: `/sse`, `/.well-known/mcp.json`,
+`/.well-known/oauth-authorization-server.json`, the `/mcp`-suffixed
+authorization-server path and both openid-configuration paths),
 `test/unit/threads.test.ts` (thread grouping, the split above 12, naming
 and tension pairs) and `test/unit/changed-jobs.test.ts` (the CI path map's
-jobs for paths whose route pairing it must keep). The Workers pool is four files of
+jobs for paths whose route pairing it must keep). The Workers pool is five files of
 guards in `test/integration/`: `tenant-guards.test.ts` (foreign equals unknown
 over HTTP, MCP and FrontendReads, two-tenant save-to-ready,
 session/token/account isolation, cookie CSRF and Origin, digest recipients),
 `publication-guards.test.ts` (transaction order, ownership, rollback, the
 deletion fence, store scoping, publish requeue), `deletion-guards.test.ts`
 (wipe rows before objects, teardown replay, queue admission and DLQ routing)
-and `spend-guards.test.ts` (caps and ledger, `OperatorSpend`, tenant keys,
-leases, intake admission). `test/env.d.ts` supplies required
+`oauth-guards.test.ts` (the OAuth flow from registration to a working `/mcp` key,
+and its refusals: wrong verifier, reused or expired code, unregistered redirect,
+foreign resource, stale sign-in, the 10-key limit) and `spend-guards.test.ts`
+(caps and ledger, `OperatorSpend`, tenant keys, leases, intake admission). `test/env.d.ts` supplies required
 `cloudflare:test` Env typing. `wrangler.test.toml` has no Queue; integration
 tests inject `installQueueStub()`. Similarity is pgvector.
 The suite needs [local Postgres](docs/operations.md#local-postgres): globalSetup
