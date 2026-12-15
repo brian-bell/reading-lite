@@ -1,6 +1,5 @@
 // PostgreSQL read for the desk page (reading-lite-kl7y.7): one READ ONLY
-// snapshot of the groups the page lists. The on-your-desk feature is gone and
-// nothing here reads or writes reading_desk.
+// snapshot of the groups the page lists.
 
 import type { TenantContext } from "../../../control-plane/ids";
 import { DESK_GROUP_LIMITS, ListIndexItemSchema, type GetDeskResponse } from "../../../schemas/api";
@@ -56,7 +55,7 @@ export class PgDeskStore {
   ) {}
 
   /**
-   * GET /api/desk: the desk and the three groups around it, one snapshot.
+   * GET /api/desk: the three groups the desk lists, one snapshot.
    * Rows are grouped by their status after read-time staleness, which
    * EFFECTIVE_ROWS mirrors in SQL so the bounds and totals are counted in the
    * database; the returned rows then take applyStaleness itself. A ready
@@ -118,8 +117,6 @@ export class PgDeskStore {
     const processing = group("processing");
     const readySince = group("ready_since");
     return {
-      // Kept for one release: the frontend still running while the Worker deploys requires it.
-      on_desk: [],
       needs_you: needsYou.rows,
       needs_you_total: needsYou.total,
       processing: processing.rows,

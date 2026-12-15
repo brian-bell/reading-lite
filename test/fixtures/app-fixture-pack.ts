@@ -286,7 +286,6 @@ function deskRead(items: readonly ListIndexItem[], since: string, nowIso: string
   const processing = items.filter((item) => item.status === "pending");
   const readySince = items.filter((item) => item.status === "ready" && item.created_at > since);
   return {
-    on_desk: [],
     needs_you: bounded(needsYou, DESK_GROUP_LIMITS.needs_you),
     needs_you_total: needsYou.length,
     processing: bounded(processing, DESK_GROUP_LIMITS.processing),

@@ -159,7 +159,6 @@ staleness, grouped by the status staleness leaves them with.
 
 | Group | Rows | Order and bound |
 |---|---|---|
-| `on_desk` | Always empty. Kept for one release because the previous frontend, live while the Worker deploys, requires the field | none |
 | `needs_you` | Failed, or ready with a failed reprocess as `last_attempt` and no attempt running. A ready reading leaves when that reprocess `finished_at` is more than 7 days before the request | Newest first; 20, plus `needs_you_total` |
 | `processing` | Pending | Newest first; 20, plus `processing_total` |
 | `ready_since` | Ready, `created_at` after `since` | Newest first; 10, plus `ready_since_total` |

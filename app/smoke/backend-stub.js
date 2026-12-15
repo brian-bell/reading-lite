@@ -122,7 +122,6 @@ export class FrontendReads extends WorkerEntrypoint {
     return {
       status: 200,
       body: {
-        on_desk: [],
         needs_you: [],
         needs_you_total: 0,
         processing: [],
