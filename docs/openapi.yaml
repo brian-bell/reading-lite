@@ -353,7 +353,8 @@ paths:
         invite_only and closed ignore an extra token. Issuing a new login
         challenge revokes any prior unconsumed challenge for that canonical
         email. The 15-minute secret is delivered out of band and lives in the
-        frontend URL fragment, not this response.
+        frontend URL fragment, not this response. The same mail carries an
+        eight-digit code for `POST /api/auth/redeem-code`.
       requestBody:
         required: true
         content:
@@ -433,6 +434,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
+
+  /api/auth/redeem-code:
+    post:
+      tags: [identity]
+      operationId: redeemAuthCode
+      summary: Sign in with the eight-digit code from the login mail
+      security: []
+      description: |
+        Same-origin. Signs in the window that types the code, for a window the
+        emailed link cannot reach. The code and the link belong to one login
+        challenge: 15 minutes, one use, replaced by the next request. Spaces
+        and hyphens in `code` are ignored. After five wrong codes the
+        challenge's code stops working; its link does not. An unknown address,
+        no live challenge, a wrong code and a used-up code all return the same
+        401. Retrying with the same `redemption_id` is idempotent. Email-change
+        challenges have no code. Cookie and step-up behavior match
+        `POST /api/auth/redeem`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRedeemCodeBody"
+      responses:
+        "200":
+          description: Session issued
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRedeemResponse"
+        "400":
+          $ref: "#/components/responses/InvalidBody"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Competing claimant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "429":
+          description: Too many sign-in requests from this network
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "500":
+          $ref: "#/components/responses/AuthMisconfigured"
 
   /api/auth/logout:
     post:
@@ -3073,6 +3128,21 @@ components:
         credential:
           type: string
           minLength: 1
+        redemption_id:
+          type: string
+          minLength: 1
+
+    AuthRedeemCodeBody:
+      type: object
+      additionalProperties: false
+      required: [email, code, redemption_id]
+      properties:
+        email:
+          type: string
+          minLength: 1
+        code:
+          type: string
+          description: Eight digits; spaces and hyphens are ignored.
         redemption_id:
           type: string
           minLength: 1

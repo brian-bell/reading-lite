@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { getLoginOptions, requestLoginLink } from "../api/auth";
-import { rememberReturnPath } from "../auth/return-path";
+import { getLoginOptions, redeemLoginCode, requestLoginLink } from "../api/auth";
+import { ApiError } from "../api/errors";
+import { consumeReturnPath, rememberReturnPath } from "../auth/return-path";
+import { completeSignIn } from "../auth/session";
 import { whoamiQueryOptions } from "../identity-query";
 import { LoginLegalLinks } from "./LegalPages";
 import { PageHeading } from "./PageHeading";
@@ -9,7 +12,8 @@ import { TurnstileWidget } from "./TurnstileWidget";
 
 // Magic-link request (acceptance matrix, `/login`): Turnstile when configured,
 // `next` remembered for the tab that opens the link, and step-up with the
-// signed-in email locked.
+// signed-in email locked. Once the mail is sent, its code can be typed here: a
+// window inside another app cannot receive the link, which opens elsewhere.
 
 const loginOptionsQueryKey = ["login-options"] as const;
 
@@ -36,9 +40,9 @@ export function SignInPage({ next, stepUp }: { next?: string; stepUp?: boolean }
     <div className="page auth-page">
       <PageHeading>Sign in</PageHeading>
       {lockedEmail ? (
-        <p className="auth-lede">Confirm it’s you. We’ll email a fresh sign-in link to this address.</p>
+        <p className="auth-lede">Confirm it’s you. We’ll email a fresh sign-in link and code to this address.</p>
       ) : (
-        <p className="auth-lede">We’ll email you a sign-in link. No password needed.</p>
+        <p className="auth-lede">We’ll email you a sign-in link and code. No password needed.</p>
       )}
       <SignInForm next={next} lockedEmail={lockedEmail} />
       <LoginLegalLinks />
@@ -50,7 +54,10 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
   const queryClient = useQueryClient();
   const emailId = useId();
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
+  // The address the latest mail was asked for, which its code belongs to.
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  // A new request replaces the code, so it also gets a fresh code form.
+  const [sendCount, setSendCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [widgetEpoch, setWidgetEpoch] = useState(0);
@@ -84,9 +91,10 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
     rememberReturnPath(next);
     try {
       await requestLoginLink(queryClient, emailValue, turnstileToken);
-      setSent(true);
+      setSentTo(emailValue);
+      setSendCount((count) => count + 1);
     } catch (e) {
-      setSent(false);
+      setSentTo(null);
       setError(e instanceof Error ? e.message : "failed to request sign-in link");
     } finally {
       submittingRef.current = false;
@@ -130,7 +138,11 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
           />
         ) : null}
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={submitBlocked}>
+          <button
+            type="submit"
+            className={sentTo === null ? "button button-primary" : "button"}
+            disabled={submitBlocked}
+          >
             Email me a link
           </button>
           {options.isPending ? <span className="form-hint">Loading sign-in options…</span> : null}
@@ -150,14 +162,90 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
         />
       ) : null}
       <p className="form-status" role="status">
-        {sent ? "If that address can sign in, we sent a short-lived link." : null}
+        {sentTo !== null ? "If that address can sign in, we sent a short-lived link and code." : null}
       </p>
       {error ? (
         <p className="form-error" role="alert">
           {error}
         </p>
       ) : null}
+      {sentTo !== null ? <SignInCodeForm key={sendCount} email={sentTo} next={next} /> : null}
     </>
+  );
+}
+
+const CODE_REFUSED =
+  "That code didn’t work. A code stops working after 15 minutes, after five wrong tries, or once its link is used.";
+
+function SignInCodeForm({ email, next }: { email: string; next?: string }) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const codeId = useId();
+  const errorId = useId();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  // Held across retries, so a sign-in whose response was lost can be repeated.
+  const redemptionId = useRef<string | null>(null);
+  const digits = code.replace(/[\s-]/g, "");
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    if (!/^[0-9]{8}$/.test(digits)) {
+      setError("Enter the 8 digits from the email.");
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      redemptionId.current ??= `clm_${crypto.randomUUID()}`;
+      await redeemLoginCode(queryClient, { email, code: digits, redemptionId: redemptionId.current });
+      if (!(await completeSignIn(queryClient))) throw new Error("failed to complete sign-in");
+      await router.navigate({ href: consumeReturnPath(next), replace: true });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setError(CODE_REFUSED);
+      else if (e instanceof ApiError && e.status === 429) setError("Too many tries. Wait a few minutes, then try again.");
+      else setError(e instanceof Error ? e.message : "failed to complete sign-in");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="auth-form auth-code-form" onSubmit={onSubmit} noValidate>
+      <div className="field">
+        <label className="field-label" htmlFor={codeId}>
+          Code from the email
+        </label>
+        <input
+          id={codeId}
+          className="text-input auth-code-input"
+          type="text"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          spellCheck={false}
+          value={code}
+          aria-invalid={error !== null}
+          aria-describedby={error !== null ? errorId : undefined}
+          onChange={(event) => setCode(event.target.value)}
+        />
+        {error ? (
+          <p id={errorId} className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Sign in
+        </button>
+      </div>
+    </form>
   );
 }
 
