@@ -2328,6 +2328,16 @@ textarea {
   gap: var(--space-4);
 }
 
+.auth-code-form {
+  margin-top: var(--space-4);
+}
+
+.auth-code-input {
+  max-width: 14ch;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
 /* ---- Reading ---------------------------------------------------------- */
 
 /* Long titles wrap and are never truncated on the reading page, so a 130-char

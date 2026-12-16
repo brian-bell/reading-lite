@@ -12,7 +12,7 @@ sessions are separate on each host.
 
 ## Using the app
 
-Sign in with an emailed magic link, then submit a URL. Processing runs in the
+Sign in with an emailed magic link, or the code in the same email, then submit a URL. Processing runs in the
 background. The detail page shows the TL;DR, summary, tags, entities, connections,
 and captured content. Search matches titles, TL;DRs, URLs, and keywords; tag
 chips filter the list. While a reading is processing, its page and any library

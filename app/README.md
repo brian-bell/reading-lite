@@ -78,7 +78,9 @@ return path is per origin.
   `npm run dev` reaches the backend's `npm run dev` for both paths; the smoke
   tests bind a stub entrypoint (`smoke/backend-stub.js`).
 - **Sign-in.** `/login` requests a magic link (Turnstile when login-options
-  returns a site key; `?step_up=1` locks the signed-in email). `/auth/verify`,
+  returns a site key; `?step_up=1` locks the signed-in email). After sending,
+  the same form takes the mail's eight-digit code and signs in this window, for
+  a window inside another app that the link cannot reach. `/auth/verify`,
   the mailed path, and its `/login/verify` alias redeem the fragment credential
   only on Continue. Return paths go through `src/auth/return-path.ts`: an
   allowlist of `/`, `/library` (`q`, `tag`, `offset`), `/readings/:id`

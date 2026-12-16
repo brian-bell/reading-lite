@@ -307,6 +307,24 @@ GETs or passive JavaScript rendering cannot consume the challenge. Disable
 click tracking for auth emails. Automated browser scanners that synthesize
 user gestures remain a residual risk; the one-time 15-minute window bounds it.
 
+> **Amended 2026-12-15:** a login mail also carries an eight-digit code that
+> can be typed on the Sign in page. A window inside another app (an OAuth
+> connection from Claude, say) cannot receive the emailed link, which opens in
+> the default browser. The code belongs to the same challenge as the link: 15
+> minutes, one use between them, replaced by the next request, and stored as an
+> HMAC under its own derived key. Email-change mail has no code.
+>
+> Unlike the link secret, a code can be guessed, so wrong guesses are counted
+> on the challenge and the fifth stops the code (the link keeps working, so a
+> stranger's guesses cannot take it). Guesses share the per-network ceiling on
+> challenge requests. With five sends per address per 15 minutes, someone
+> targeting one address gets at most 25 guesses in 100 million per 15 minutes,
+> and the owner gets a mail for every five.
+>
+> Mailbox access stays the only factor. A code can be read aloud or retyped
+> into a lure in a way a link fragment is not, so the mail says never to send
+> it to anyone.
+
 Session cookies are host-only `__Host-` cookies with `Secure`, `HttpOnly`,
 `Path=/`, and `SameSite=Lax`. A new session is issued after redemption; no
 pre-auth session is promoted. Session-authenticated mutations additionally

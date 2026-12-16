@@ -6,9 +6,10 @@ export async function sendMagicLinkViaResend(
   env: Env,
   to: string,
   verifyUrl: string,
+  code: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
-  const rendered = renderMagicLinkMail(verifyUrl);
+  const rendered = renderMagicLinkMail(verifyUrl, code);
   await sendAuthMailViaResend(
     env,
     {

@@ -61,6 +61,19 @@ export async function redeemLoginLink(queryClient: QueryClient, credential: stri
   if (!response.ok) throw await apiErrorOf(response, "failed to complete sign-in");
 }
 
+/** Sign in by typing the emailed code. Sets the session cookie on success; the caller reloads identity. */
+export async function redeemLoginCode(
+  queryClient: QueryClient,
+  input: { email: string; code: string; redemptionId: string },
+): Promise<void> {
+  const response = await apiFetch(
+    queryClient,
+    "/api/auth/redeem-code",
+    jsonPost({ email: input.email, code: input.code, redemption_id: input.redemptionId }),
+  );
+  if (!response.ok) throw await apiErrorOf(response, "failed to complete sign-in");
+}
+
 export async function logoutSession(queryClient: QueryClient): Promise<void> {
   const response = await apiFetch(queryClient, "/api/auth/logout", jsonPost({}));
   // 401: the session is already gone; the backend still expires the cookie.

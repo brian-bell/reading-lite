@@ -2,6 +2,7 @@
 // another tenant's readings, sessions, tokens, provider keys and account, over
 // HTTP, MCP and the FrontendReads entrypoint, plus the cookie guards (Origin,
 // session-bound CSRF, no bearer-to-cookie fallback) every browser write passes,
+// the limits on the typed sign-in code,
 // the Anthropic key routes (mask only, that key's own credential version, the
 // selection reset on remove, and a deletion that lands during validation), which
 // account changes ask for a recent sign-in, and
@@ -21,7 +22,7 @@ import { SESSION_COOKIE_NAME } from "../../src/control-plane/constants";
 import { deriveHmacKey, hmacHex, parseAuthRootSecret } from "../../src/control-plane/crypto";
 import type { DigestEnvelopeV1 } from "../../src/control-plane/digest-envelope";
 import { consumeProcessReadingMessage } from "../../src/control-plane/envelope";
-import type { MagicLinkMail } from "../../src/control-plane/magic-link-mail";
+import { renderMagicLinkMail, type MagicLinkMail } from "../../src/control-plane/magic-link-mail";
 import type { SecurityMail } from "../../src/control-plane/security-mail";
 import { toTimestamp } from "../../src/control-plane/pg-time";
 import { fanOutDueDigests, processDigestJob } from "../../src/digest-pipeline";
@@ -604,6 +605,59 @@ describe("tenant guards", () => {
       "deleting",
     ]);
     expect(await whoami({ cookie: founderAgain.cookie }), "founder cookie after other deletes").toBe(200);
+  });
+
+  // The code exists so a window the emailed link cannot reach can still sign
+  // in (ADR 0001). It is short enough to guess, so what bounds it is the guard.
+  it("the mailed code signs in the window that types it, once, and stops after five wrong guesses", async () => {
+    const request = async () => (await call("/api/auth/challenge", { method: "POST", body: { email: FOUNDER_EMAIL } })).sent[0]!;
+    const type = async (code: string, redemptionId: string, over: CallInit & { email?: string } = {}) => {
+      const { email = FOUNDER_EMAIL, ...init } = over;
+      const { res } = await call("/api/auth/redeem-code", {
+        method: "POST",
+        body: { email, code, redemption_id: redemptionId },
+        ...init,
+      });
+      return [res.status, res.headers.get("set-cookie")?.startsWith(`${SESSION_COOKIE_NAME}=`) ?? false];
+    };
+    const clickLink = async (mail: MagicLinkMail, redemptionId: string) => {
+      const { res } = await call("/api/auth/redeem", {
+        method: "POST",
+        body: { credential: credentialFrom(mail), redemption_id: redemptionId },
+      });
+      return res.status;
+    };
+    const wrong = (code: string) => String((Number(code) + 1) % 100_000_000).padStart(8, "0");
+    const signedIn = [200, true];
+    const refused = [401, false];
+
+    const first = await request();
+    const code = first.code!;
+    expect(code).toMatch(/^[0-9]{8}$/);
+    const mailed = renderMagicLinkMail(first.verifyUrl, code);
+    for (const body of [mailed.text, mailed.html]) expect(body).toContain(`${code.slice(0, 4)} ${code.slice(4)}`);
+
+    expect(await type(code, "clm_code_origin", { origin: "https://evil.example" }), "foreign origin").toEqual([403, false]);
+    expect(await type(code, "clm_code_nobody", { email: "nobody@test.example" }), "another address").toEqual(refused);
+    // Typed as the mail shows it.
+    expect(await type(`${code.slice(0, 4)} ${code.slice(4)}`, "clm_code_first")).toEqual(signedIn);
+    expect(await type(code, "clm_code_first"), "a retry after a lost response").toEqual(signedIn);
+    expect(await type(code, "clm_code_second"), "a second use").toEqual(refused);
+    expect(await clickLink(first, "clm_link_after_code"), "the link after its code").toBe(409);
+
+    const replaced = await request();
+    const linkUsed = await request();
+    expect(await type(replaced.code!, "clm_code_replaced"), "a replaced code").toEqual(refused);
+    expect(await clickLink(linkUsed, "clm_link_first")).toBe(200);
+    expect(await type(linkUsed.code!, "clm_code_after_link"), "the code after its link").toEqual(refused);
+
+    const guessed = await request();
+    for (let guess = 1; guess <= 5; guess++) {
+      expect(await type(wrong(guessed.code!), "clm_code_guess"), `wrong guess ${guess}`).toEqual(refused);
+    }
+    expect(await type(guessed.code!, "clm_code_guess"), "the right code after five wrong").toEqual(refused);
+    // Guessing must not take the owner's link with it.
+    expect(await clickLink(guessed, "clm_link_after_guesses")).toBe(200);
   });
 
   it("cookie writes need same-origin and a session-bound CSRF token, and a bearer never falls back to a cookie", async () => {

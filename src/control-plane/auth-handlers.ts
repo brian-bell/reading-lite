@@ -3,6 +3,7 @@ import {
   AuthChallengeBodySchema,
   AuthEmailChangeBodySchema,
   AuthRedeemBodySchema,
+  AuthRedeemCodeBodySchema,
   CSRF_HEADER,
 } from "../schemas/api";
 import { EMAIL_CHANGE_PURPOSE, LOGIN_PURPOSE, type AuthChallengePurpose } from "./constants";
@@ -30,7 +31,7 @@ import {
 import { sendMagicLinkViaResend } from "./resend-magic-link";
 import { sendAuthMailViaResend } from "./resend-mail";
 import { cookieAuthAllowed, isLoopbackHost, isSameOriginRequest } from "./origin";
-import { parseRedemptionId, redeemLoginChallenge } from "./redeem";
+import { parseRedemptionId, redeemLoginChallenge, redeemLoginCode, type RedeemResult } from "./redeem";
 import { verifyCsrfToken } from "./csrf";
 import { authenticateSession, revokeSession } from "./sessions";
 import { deliverSecurityMail, type SendSecurityMail } from "./security-mail";
@@ -51,6 +52,7 @@ export interface AuthRuntime {
 const ChallengeBodySchema = AuthChallengeBodySchema;
 const EmailChangeBodySchema = AuthEmailChangeBodySchema;
 const RedeemBodySchema = AuthRedeemBodySchema;
+const RedeemCodeBodySchema = AuthRedeemCodeBodySchema;
 
 export function jsonAuth(body: unknown, status: number, extraHeaders?: HeadersInit): Response {
   const headers = new Headers(extraHeaders);
@@ -190,20 +192,21 @@ export async function handleAuthChallenge(
   }
 
   const verifyUrl = buildMagicLinkVerifyUrl(publicWebBase(c.env.WEB_BASE_URL, c.req.url), issued.credential);
-  const rendered = renderMagicLinkMail(verifyUrl);
+  const rendered = renderMagicLinkMail(verifyUrl, issued.code);
   try {
     const delivery = resolveMagicLinkDelivery(c.env, runtime);
     if (delivery.kind === "injected") {
-      await delivery.send({ to: issued.deliveryEmail, subject: rendered.subject, verifyUrl });
+      await delivery.send({ to: issued.deliveryEmail, subject: rendered.subject, verifyUrl, code: issued.code });
     } else if (delivery.kind === "local_sink") {
       await storeLocalMagicLink(db, {
         to: issued.deliveryEmail,
         subject: rendered.subject,
         verifyUrl,
+        code: issued.code,
         nowMs,
       });
     } else if (delivery.kind === "resend") {
-      await sendMagicLinkViaResend(c.env, issued.deliveryEmail, verifyUrl);
+      await sendMagicLinkViaResend(c.env, issued.deliveryEmail, verifyUrl, issued.code);
     } else {
       throw new Error("magic-link delivery is not configured");
     }
@@ -294,6 +297,80 @@ export async function handleAuthRedeem(
     newUuid: runtime.newUuid,
   });
 
+  return redeemResponse(c, result, nowMs, runtime, "magic_link_redeemed");
+}
+
+/**
+ * Sign in by typing the mailed code, for a window the link cannot reach (ADR
+ * 0001). Unknown address, no live code, wrong code and a used-up code all
+ * answer the same 401.
+ */
+export async function handleAuthRedeemCode(
+  c: Context<AppBindings>,
+  nowMs: number,
+  runtime: AuthRuntime,
+): Promise<Response> {
+  if (!requireSameOrigin(c)) return jsonAuth({ error: "forbidden origin" }, 403);
+  const json = await c.req.json().catch(() => null);
+  const parsed = RedeemCodeBodySchema.safeParse(json);
+  if (!parsed.success) return jsonAuth({ error: "invalid body" }, 400);
+  const redemptionId = parseRedemptionId(parsed.data.redemption_id);
+  if (!redemptionId) return jsonAuth({ error: "invalid body" }, 400);
+
+  let emailCanonical: string;
+  try {
+    emailCanonical = canonicalizeEmail(parsed.data.email);
+  } catch {
+    return jsonAuth({ error: "invalid body" }, 400);
+  }
+
+  if (!c.env.HYPERDRIVE || !c.env.AUTH_ROOT_SECRET) {
+    return jsonAuth({ error: "auth misconfigured" }, 500);
+  }
+  const db = fromSql(c.get("sql"));
+  let roots;
+  try {
+    roots = readAuthRoots(c.env);
+  } catch {
+    return jsonAuth({ error: "auth misconfigured" }, 500);
+  }
+
+  if ((await admitAuthIp(c.env, c.req.raw)) === "deny") {
+    logAuthEvent("login_code_rate_limited");
+    return jsonAuth({ error: "too many attempts" }, 429);
+  }
+
+  const cookieHeader = c.req.header("cookie");
+  const existing = await authenticateSession(db, {
+    cookieHeader,
+    authRoot: roots.authRoot,
+    ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
+    nowMs,
+  });
+  const result = await redeemLoginCode(db, {
+    emailCanonical,
+    code: parsed.data.code,
+    redemptionId,
+    nowMs,
+    authRoot: roots.authRoot,
+    ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
+    userAgentLabel: sanitizeUserAgent(c.req.header("user-agent")),
+    ...(existing.kind === "ok" ? { stepUpSessionId: existing.principal.sessionId } : {}),
+    randomBytes: runtime.randomBytes,
+    newUuid: runtime.newUuid,
+  });
+  if (result.kind === "invalid") logAuthEvent("login_code_rejected", { email: emailCanonical });
+
+  return redeemResponse(c, result, nowMs, runtime, "login_code_redeemed");
+}
+
+async function redeemResponse(
+  c: Context<AppBindings>,
+  result: RedeemResult,
+  nowMs: number,
+  runtime: AuthRuntime,
+  event: string,
+): Promise<Response> {
   if (result.kind === "invalid" || result.kind === "unauthenticated") {
     return jsonAuth({ error: "unauthorized" }, 401);
   }
@@ -314,7 +391,7 @@ export async function handleAuthRedeem(
     });
   }
 
-  logAuthEvent("magic_link_redeemed", { email: result.emailDisplay, session_id: result.sessionId });
+  logAuthEvent(event, { email: result.emailDisplay, session_id: result.sessionId });
   const extraHeaders: HeadersInit = {};
   if (result.credential) {
     extraHeaders["set-cookie"] = sessionCookieHeader(result.credential);
@@ -389,9 +466,9 @@ export async function handleDevMailbox(c: Context<AppBindings>): Promise<Respons
   if (!row) {
     const byDisplay = await latestLocalMagicLink(fromSql(c.get("sql")), emailRaw.trim());
     if (!byDisplay) return jsonAuth({ error: "not found" }, 404);
-    return jsonAuth({ to: byDisplay.to_email, verify_url: byDisplay.verify_url }, 200);
+    return jsonAuth({ to: byDisplay.to_email, verify_url: byDisplay.verify_url, code: byDisplay.code }, 200);
   }
-  return jsonAuth({ to: row.to_email, verify_url: row.verify_url }, 200);
+  return jsonAuth({ to: row.to_email, verify_url: row.verify_url, code: row.code }, 200);
 }
 
 export async function handleEmailChangeRequest(

@@ -1,11 +1,16 @@
-import { EMAIL_CHANGE_PURPOSE, LOGIN_PURPOSE, REDEMPTION_ID_RE } from "./constants";
+import {
+  EMAIL_CHANGE_PURPOSE,
+  LOGIN_CODE_MAX_ATTEMPTS,
+  LOGIN_PURPOSE,
+  REDEMPTION_ID_RE,
+} from "./constants";
 import { parseCredential, type RandomBytes } from "./credential";
 import type { AuthRoot } from "./crypto";
 import { isUniqueConstraintError, type ControlPlaneDb, type SqlStatement } from "./db";
 import { resolveLoginEligibility } from "./eligibility";
 import { matchSecretHmac } from "./hmac-match";
 import { parseChallengeId, parseSessionId, parseUserId, type SessionId, type UserId, type UuidSource } from "./ids";
-import { lookupChallenge } from "./challenges";
+import { loginCodeMessage, lookupChallenge } from "./challenges";
 import { toTimestamp } from "./pg-time";
 import {
   ensureUserWithDefaults,
@@ -28,8 +33,7 @@ export type RedeemResult =
   | { kind: "conflict"; reason?: "claim" | "email_taken" }
   | { kind: "forbidden" };
 
-export interface RedeemLoginInput {
-  credential: string;
+export interface RedemptionInput {
   redemptionId: string;
   nowMs: number;
   authRoot: AuthRoot;
@@ -42,6 +46,10 @@ export interface RedeemLoginInput {
   randomBytes?: RandomBytes;
   newUuid?: UuidSource;
 }
+
+export type RedeemLoginInput = RedemptionInput & { credential: string };
+
+export type RedeemCodeInput = RedemptionInput & { emailCanonical: string; code: string };
 
 export function parseRedemptionId(raw: string): string | null {
   const value = raw.trim();
@@ -79,6 +87,49 @@ async function redeemLocked(
     "magic_link",
   );
   if (!challenge || !match.ok) return { kind: "invalid" };
+  return claimAndComplete(db, challenge, input);
+}
+
+/**
+ * Sign in with the mailed code. It names no challenge, so it is tried against
+ * the address's one live login challenge, or the one this redemption already
+ * claimed (a retry after a lost response). The row lock makes each wrong guess
+ * count; the count is committed with the refusal, so this must not throw.
+ */
+export async function redeemLoginCode(db: ControlPlaneDb, input: RedeemCodeInput): Promise<RedeemResult> {
+  return db.transaction(async (tx) => {
+    const row = await tx.first<{ id: string }>(
+      `SELECT id FROM auth_challenges
+       WHERE email_canonical = ? AND purpose = ? AND (state IN ('issued', 'claimed') OR claim_id = ?)
+       ORDER BY issue_seq DESC
+       LIMIT 1`,
+      input.emailCanonical,
+      LOGIN_PURPOSE,
+      input.redemptionId,
+    );
+    const challenge = row ? await lookupChallenge(tx, row.id, { forUpdate: true }) : null;
+    if (challenge && challenge.code_attempts >= LOGIN_CODE_MAX_ATTEMPTS) return { kind: "invalid" };
+    const match = await matchSecretHmac(
+      loginCodeMessage(challenge?.id ?? "", input.code),
+      challenge?.code_hmac ?? null,
+      input.authRoot,
+      input.previousAuthRoot,
+      "login_code",
+    );
+    if (!challenge) return { kind: "invalid" };
+    if (!match.ok) {
+      await tx.run("UPDATE auth_challenges SET code_attempts = code_attempts + 1 WHERE id = ?", challenge.id);
+      return { kind: "invalid" };
+    }
+    return claimAndComplete(tx, challenge, input);
+  });
+}
+
+async function claimAndComplete(
+  db: ControlPlaneDb,
+  challenge: ChallengeRow,
+  input: RedemptionInput,
+): Promise<RedeemResult> {
   if (challenge.purpose !== LOGIN_PURPOSE && challenge.purpose !== EMAIL_CHANGE_PURPOSE) {
     return { kind: "invalid" };
   }
@@ -115,7 +166,7 @@ async function redeemLocked(
 async function resumeOrConflict(
   db: ControlPlaneDb,
   challenge: Awaited<ReturnType<typeof lookupChallenge>>,
-  input: RedeemLoginInput,
+  input: RedemptionInput,
 ): Promise<RedeemResult> {
   if (!challenge) return { kind: "invalid" };
   if (challenge.state === "revoked" || challengeExpired(challenge, input.nowMs)) return { kind: "invalid" };
@@ -129,7 +180,7 @@ async function resumeOrConflict(
 async function completeRedemption(
   db: ControlPlaneDb,
   challengeId: string,
-  input: RedeemLoginInput,
+  input: RedemptionInput,
 ): Promise<RedeemResult> {
   const challenge = await lookupChallenge(db, challengeId);
   if (!challenge) return { kind: "invalid" };
@@ -238,7 +289,7 @@ type ChallengeRow = NonNullable<Awaited<ReturnType<typeof lookupChallenge>>>;
 async function completeEmailChange(
   db: ControlPlaneDb,
   challenge: ChallengeRow,
-  input: RedeemLoginInput,
+  input: RedemptionInput,
 ): Promise<RedeemResult> {
   return db.transaction((tx) => completeEmailChangeLocked(tx, challenge, input));
 }
@@ -246,7 +297,7 @@ async function completeEmailChange(
 async function completeEmailChangeLocked(
   db: ControlPlaneDb,
   challenge: ChallengeRow,
-  input: RedeemLoginInput,
+  input: RedemptionInput,
 ): Promise<RedeemResult> {
   const gated = await requireEmailChangeSession(db, challenge, input);
   if (gated.kind !== "ok") return gated;
@@ -375,7 +426,7 @@ async function confirmingSessionForUser(
 async function requireEmailChangeSession(
   db: ControlPlaneDb,
   challenge: ChallengeRow,
-  input: RedeemLoginInput,
+  input: RedemptionInput,
 ): Promise<
   | { kind: "ok"; sessionId: SessionId }
   | { kind: "invalid" }

@@ -14,6 +14,12 @@ export function mintSecretHex(randomBytes: RandomBytes = defaultRandomBytes): st
   return bytesToHex(randomBytes(SECRET_BYTES));
 }
 
+export function mintDigitCode(digits: number, randomBytes: RandomBytes = defaultRandomBytes): string {
+  // 64 random bits reduced to at most nine digits: the modulo bias is below 1e-10.
+  const value = BigInt(`0x${bytesToHex(randomBytes(8))}`) % 10n ** BigInt(digits);
+  return value.toString().padStart(digits, "0");
+}
+
 export function formatCredential(selector: string, secretHex: string): string {
   return `${selector}.${secretHex}`;
 }

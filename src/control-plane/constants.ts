@@ -1,4 +1,10 @@
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
+/**
+ * The typed sign-in code (ADR 0001). Its guess budget is these two numbers
+ * times AuthRateGuard's sends per address, so change them together.
+ */
+export const LOGIN_CODE_DIGITS = 8;
+export const LOGIN_CODE_MAX_ATTEMPTS = 5;
 export const SESSION_IDLE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_ABSOLUTE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** Durable cookie lifetime: 90 days. Must be set so login survives browser restart. */

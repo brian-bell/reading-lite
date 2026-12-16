@@ -27,7 +27,7 @@ reading scopes.
 Apps that speak OAuth (ChatGPT, Claude) get the same kind of token without
 anyone pasting it; see [OAuth for MCP apps](#oauth-for-mcp-apps).
 
-`/health`, login options, challenge, and redeem are public entry points with
+`/health`, login options, challenge, redeem, and redeem-code are public entry points with
 their own guards. The local-only `/api/dev/mailbox?email=` also requires no
 principal, but only runs with the local mail sink on loopback. Logout handles
 its own session/CSRF checks. Other application routes require authentication.
@@ -39,8 +39,9 @@ its own session/CSRF checks. Other application routes require authentication.
 | `GET /health` | 200 `ok` |
 | `GET /api/whoami` | Tenant/user identity, principal type, tenant data-plane flag, email; session principals also receive `csrf_token` |
 | `GET /api/auth/login-options` | Same-origin, `no-store`; returns a Turnstile site key only for configured open signup, otherwise `null`; accepts origin-less same-origin GET through `Sec-Fetch-Site` |
-| `POST /api/auth/challenge` | `{ email, turnstile_token? }`; eligible mail contains a 15-minute, newest-only magic link. Open signup requires Turnstile on staging/production; eligibility and Turnstile no-send outcomes use `{ ok: true }` |
+| `POST /api/auth/challenge` | `{ email, turnstile_token? }`; eligible mail contains a 15-minute, newest-only magic link and an eight-digit code for the same challenge. Open signup requires Turnstile on staging/production; eligibility and Turnstile no-send outcomes use `{ ok: true }` |
 | `POST /api/auth/redeem` | `{ credential, redemption_id }`; sets the session cookie. A live same-user session refreshes recent-auth time |
+| `POST /api/auth/redeem-code` | `{ email, code, redemption_id }`; signs in the window that types the mail's code, with the same cookie behavior as redeem. One use, shared with the link; five wrong codes stop the code but not the link. Every refusal is the same 401; 429 past the per-network request limit |
 | `POST /api/auth/logout` | Revokes the session and clears its cookie; cookie CSRF required |
 | `GET /api/auth/sessions` | Lists caller sessions, marks current and usable states, and warns at the 10-session cap; expired rows remain visible |
 | `DELETE /api/auth/sessions/:id` | Revokes one session; clearing the current session also clears its cookie. No security mail |

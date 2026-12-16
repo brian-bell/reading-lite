@@ -129,6 +129,17 @@ export const AuthRedeemBodySchema = z.object({
 });
 export type AuthRedeemBody = z.infer<typeof AuthRedeemBodySchema>;
 
+export const AuthRedeemCodeBodySchema = z.object({
+  email: z.string().min(1),
+  // Typed or pasted, so spaces and hyphens between the digits are not a wrong code.
+  code: z
+    .string()
+    .transform((value) => value.replace(/[\s-]/g, ""))
+    .pipe(z.string().regex(/^[0-9]{8}$/)),
+  redemption_id: z.string().min(1),
+});
+export type AuthRedeemCodeBody = z.infer<typeof AuthRedeemCodeBodySchema>;
+
 export const AuthEmailChangeBodySchema = z.object({
   email: z.string().min(1),
 });

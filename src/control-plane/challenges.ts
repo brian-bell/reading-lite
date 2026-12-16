@@ -1,10 +1,11 @@
 import {
   EMAIL_CHANGE_PURPOSE,
+  LOGIN_CODE_DIGITS,
   LOGIN_PURPOSE,
   MAGIC_LINK_TTL_MS,
   type AuthChallengePurpose,
 } from "./constants";
-import { formatCredential, mintSecretHex, type RandomBytes } from "./credential";
+import { formatCredential, mintDigitCode, mintSecretHex, type RandomBytes } from "./credential";
 import { deriveHmacKey, hmacHex, type AuthRoot } from "./crypto";
 import { isUniqueConstraintError, lockKey, type ControlPlaneDb, type SqlStatement } from "./db";
 import { resolveLoginEligibility } from "./eligibility";
@@ -47,9 +48,19 @@ export interface IssueLoginChallengeInput {
   newUuid?: UuidSource;
 }
 
-export type IssueLoginChallengeResult =
+export type IssueChallengeResult =
   | { kind: "issued"; challengeId: ChallengeId; credential: string; deliveryEmail: string }
   | { kind: "skipped" };
+
+/** A login challenge's mail also carries a code to type where the link cannot be opened. */
+export type IssueLoginChallengeResult =
+  | (Extract<IssueChallengeResult, { kind: "issued" }> & { code: string })
+  | { kind: "skipped" };
+
+/** What the code's HMAC covers: the challenge id keeps one code's digest from matching another's. */
+export function loginCodeMessage(challengeId: string, code: string): string {
+  return `${challengeId}:${code}`;
+}
 
 export async function issueLoginChallenge(
   db: ControlPlaneDb,
@@ -72,6 +83,11 @@ export async function issueLoginChallenge(
   const challengeId = mintChallengeId(input.newUuid);
   const secret = mintSecretHex(input.randomBytes);
   const secretHmac = await hmacHex(await deriveHmacKey(input.authRoot, "magic_link"), secret);
+  const code = mintDigitCode(LOGIN_CODE_DIGITS, input.randomBytes);
+  const codeHmac = await hmacHex(
+    await deriveHmacKey(input.authRoot, "login_code"),
+    loginCodeMessage(challengeId, code),
+  );
   const expiresAtMs = input.nowMs + MAGIC_LINK_TTL_MS;
 
   const revoke = {
@@ -83,8 +99,8 @@ export async function issueLoginChallenge(
   const insert = {
     sql: `INSERT INTO auth_challenges (
             id, purpose, email_canonical, email_display, user_id,
-            secret_hmac, hash_key_version, issued_at, expires_at, state
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued')`,
+            secret_hmac, hash_key_version, issued_at, expires_at, state, code_hmac
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?)`,
     params: [
       challengeId,
       LOGIN_PURPOSE,
@@ -95,6 +111,7 @@ export async function issueLoginChallenge(
       input.authRoot.version,
       toTimestamp(input.nowMs),
       toTimestamp(expiresAtMs),
+      codeHmac,
     ],
   };
 
@@ -106,6 +123,7 @@ export async function issueLoginChallenge(
     challengeId,
     credential: formatCredential(challengeId, secret),
     deliveryEmail,
+    code,
   };
 }
 
@@ -123,7 +141,7 @@ export interface IssueEmailChangeChallengeInput {
 export async function issueEmailChangeChallenge(
   db: ControlPlaneDb,
   input: IssueEmailChangeChallengeInput,
-): Promise<IssueLoginChallengeResult> {
+): Promise<IssueChallengeResult> {
   const challengeId = mintChallengeId(input.newUuid);
   const secret = mintSecretHex(input.randomBytes);
   const secretHmac = await hmacHex(await deriveHmacKey(input.authRoot, "magic_link"), secret);
@@ -191,6 +209,8 @@ export interface ChallengeRow {
   consumed_at_ms: number | null;
   completed_user_id: string | null;
   completed_session_id: string | null;
+  code_hmac: string | null;
+  code_attempts: number;
 }
 
 type ChallengeDbRow = Omit<ChallengeRow, "issued_at_ms" | "expires_at_ms" | "claimed_at_ms" | "consumed_at_ms"> & {
@@ -211,7 +231,7 @@ export async function lookupChallenge(
   const row = await db.first<ChallengeDbRow>(
     `SELECT id, purpose, email_canonical, email_display, user_id, bound_session_id, secret_hmac, hash_key_version,
             issued_at, expires_at, state, claim_id, claimed_at, consumed_at,
-            completed_user_id, completed_session_id
+            completed_user_id, completed_session_id, code_hmac, code_attempts
      FROM auth_challenges WHERE id = ?${opts.forUpdate ? " FOR UPDATE" : ""}`,
     challengeId,
   );

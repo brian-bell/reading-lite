@@ -10,7 +10,9 @@ import { expect, test as base } from "@playwright/test";
 import { harnessBaseUrl } from "../harness";
 import { NEW_READER_SESSION } from "../sessions";
 import {
+  E2E_CONNECT_REQUEST,
   E2E_PROVIDER_API_KEY,
+  serveConnectInBrowser,
   serveProviderInBrowser,
   serveInboxInBrowser,
   serveReadingsInBrowser,
@@ -105,4 +107,57 @@ test("goes from the front door through the samples and a key to the first save",
     expect(headers["x-csrf-token"], `${name} carries the CSRF token`).toBeTruthy();
     expect(headers["x-expected-tenant"], `${name} carries the tenant pin`).toBeTruthy();
   }
+});
+
+// Signing in from a window inside another app (ADR 0001): the emailed link
+// opens in a different browser, so the person types the mail's code here and
+// must land back on the approval this window was opened for.
+test("signs in with the emailed code and returns to the app approval", async ({ page, baseURL }) => {
+  // The browser's identity read, which turns signed in once the code is accepted.
+  let signedIn = false;
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill(
+      signedIn
+        ? {
+            json: {
+              tenant_id: "usr_aaaaaaaa",
+              user_id: "usr_aaaaaaaa",
+              principal: "session",
+              tenant_data_plane: true,
+              email: "reader-a@example.com",
+              csrf_token: "csrf-token-for-a",
+            },
+          }
+        : { status: 401, json: { error: "unauthorized" } },
+    ),
+  );
+  await page.route("**/api/auth/login-options", (route) => route.fulfill({ json: { turnstile_site_key: null } }));
+  await page.route("**/api/auth/challenge", (route) => route.fulfill({ json: { ok: true } }));
+  const typed: unknown[] = [];
+  await page.route("**/api/auth/redeem-code", async (route) => {
+    typed.push(route.request().postDataJSON());
+    if (typed.length === 1) {
+      await route.fulfill({ status: 401, json: { error: "unauthorized" } });
+      return;
+    }
+    await signIn(page.context(), baseURL!);
+    signedIn = true;
+    await route.fulfill({ json: { email: "reader-a@example.com" } });
+  });
+  await serveConnectInBrowser(page);
+
+  await page.goto(`/login?next=${encodeURIComponent(`/connect?request=${E2E_CONNECT_REQUEST}`)}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("textbox", { name: "Email" }).fill("reader-a@example.com");
+  await page.getByRole("button", { name: "Email me a link" }).click();
+
+  const code = page.getByRole("textbox", { name: "Code from the email" });
+  await code.fill("1111 1111");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("That code didn’t work.");
+
+  await code.fill("2468 1357");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Connect ChatGPT to Reading Lite" })).toBeVisible();
+  expect(typed.at(-1)).toMatchObject({ email: "reader-a@example.com", code: "24681357" });
 });

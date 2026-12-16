@@ -23,7 +23,7 @@ export function LandingPage() {
           <h2 id={signInId} className="landing-section-title">
             Sign in
           </h2>
-          <p className="form-hint">We’ll email you a sign-in link. No password needed.</p>
+          <p className="form-hint">We’ll email you a sign-in link and code. No password needed.</p>
           <SignInForm next="/" />
           <p className="form-hint">
             After signing in you connect an OpenAI, Anthropic, or Gemini key, then

@@ -62,6 +62,7 @@ import {
   handleAuthChallenge,
   handleAuthLogout,
   handleAuthRedeem,
+  handleAuthRedeemCode,
   handleDevMailbox,
   handleEmailChangeRequest,
   handleLoginOptions,
@@ -204,6 +205,7 @@ export function createApp(opts: AppOptions = {}) {
   app.get("/api/auth/login-options", (c) => handleLoginOptions(c));
   app.post("/api/auth/challenge", (c) => handleAuthChallenge(c, authNowMs(), authRuntime));
   app.post("/api/auth/redeem", (c) => handleAuthRedeem(c, authNowMs(), authRuntime));
+  app.post("/api/auth/redeem-code", (c) => handleAuthRedeemCode(c, authNowMs(), authRuntime));
   app.post("/api/auth/logout", (c) => handleAuthLogout(c, authNowMs()));
   app.use("/api/auth/sessions", requirePrincipal(authNowMs), requireExpectedTenant());
   app.use("/api/auth/sessions/*", requirePrincipal(authNowMs), requireExpectedTenant());

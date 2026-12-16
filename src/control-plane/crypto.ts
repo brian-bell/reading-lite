@@ -2,6 +2,7 @@ export type AuthKeyDomain =
   | "session"
   | "api_token"
   | "magic_link"
+  | "login_code"
   | "csrf"
   | "rate_limit"
   | "oauth_client"
