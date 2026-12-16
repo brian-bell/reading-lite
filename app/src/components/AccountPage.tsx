@@ -80,7 +80,7 @@ import {
 //
 // Account deletion is the last section (acceptance matrix, Account deletion):
 // a typed `delete` in a modal, then DELETE /api/account. A stale sign-in is
-// told to request a fresh link; 403 and 412 are the page's shared states, as
+// told to request a fresh sign-in code; 403 and 412 are the page's shared states, as
 // for a revoke; offline and server errors stay in the section, and their
 // Retry reopens the dialog rather than sending another delete unasked.
 // Success drops the account and this tab alone shows the closing page.
@@ -204,7 +204,7 @@ export function AccountPage() {
       if (outcome.kind === "forbidden" || outcome.kind === "account-changed") {
         queryClient.setQueryData<SessionsResult>(sessionsKey, readRefusedBy(outcome));
       }
-      // step-up: the section shows the fresh-sign-in link from remove.data.
+      // step-up: the section shows the fresh-sign-in-code link from remove.data.
     },
   });
 
@@ -564,7 +564,7 @@ function pageFor(
               onClose={actions.onCloseConfirmHere}
               returnFocus={() => actions.hereRef.current}
             >
-              <p>This browser's session ends now. You'll need a new sign-in link to come back.</p>
+              <p>This browser's session ends now. You'll need a new sign-in code to come back.</p>
             </ConfirmDialog>
           ) : null}
         </div>

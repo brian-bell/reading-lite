@@ -8,7 +8,7 @@ import { actingTenantOf, messageOf } from "./reading";
 // same browser.
 //
 // The route needs a sign-in from the last ten minutes, so a 401 or 403 means
-// "sign in again", not "no access": the page offers a fresh sign-in link
+// "sign in again", not "no access": the page offers a fresh sign-in code
 // instead of the matrix's permission state.
 
 export type EmailChangeOutcome =

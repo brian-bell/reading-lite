@@ -272,8 +272,8 @@ detail, content, lookup, `q` text search, and similarity work against local
 Postgres with the [seeded fixture pack](docs/design/connected/fixture-pack.md)
 (`npm run seed:local`).
 The example provider keys are fake; integration tests cover the pipeline.
-For local login, request a magic link and read `/api/dev/mailbox?email=…` on
-loopback. Never enable `LOCAL_MAIL_SINK` in deployed environments.
+For local login, request a sign-in code and read it from
+`/api/dev/mailbox?email=…` on loopback. Never enable `LOCAL_MAIL_SINK` in deployed environments.
 
 ## Operations constraints
 

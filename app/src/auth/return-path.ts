@@ -1,21 +1,16 @@
 // Where sign-in returns to (acceptance matrix, Return paths). A return path is
 // a same-origin path on an allowlist, with only that path's own parameters;
 // anything else is refused, and unknown parameters and fragments are dropped.
-//
-// The path is remembered in localStorage when a link is requested, because the
-// emailed link opens in a new tab and never carries `next`. It is cleared when
-// a later request has no safe path and whenever it is consumed. The legacy SPA
-// remembered it whenever /login rendered, so a transient signed-out render
-// after redemption stored it again (#369).
+// The emailed code is typed in the window that asked for it, so `next` is
+// always on hand and nothing is remembered between tabs.
 
 import { KINDS, TERM_KINDS } from "../catalog";
 
-export const LOGIN_NEXT_STORAGE_KEY = "reading-lite.loginNext";
 export const ACCOUNT_SECURITY_PATH = "/account/security";
 export const ACCOUNT_PROVIDER_PATH = "/account/provider";
 export const CONNECT_PATH = "/connect";
 
-/** The step-up sign-in (email locked) that returns to `next` once the new link is opened. */
+/** The step-up sign-in (email locked) that returns to `next` once the new code is typed. */
 export function stepUpLoginHref(next: string = ACCOUNT_SECURITY_PATH): string {
   return `/login?step_up=1&next=${encodeURIComponent(next)}`;
 }
@@ -34,8 +29,8 @@ const BASE = "https://return-path.invalid";
 const LIBRARY_PARAMS = ["q", "tag", "offset"] as const;
 const CARDS_PARAMS = ["card"] as const;
 const CATALOG_PARAMS = ["kind", "q", "offset"] as const;
-// The approve page's signed request, carried through the emailed sign-in link
-// so the person lands back on the same approval.
+// The approve page's signed request, carried through sign-in so the person
+// lands back on the same approval.
 const CONNECT_PARAMS = ["request"] as const;
 
 function allowedParams(pathname: string): readonly string[] | undefined {
@@ -82,49 +77,8 @@ export function safeReturnPath(raw: string | null | undefined): string | undefin
   return search === "" ? url.pathname : `${url.pathname}?${search}`;
 }
 
-/** Sign-in link that returns to `current` when it is a path sign-in can return to. */
+/** The sign-in page's address, returning to `current` when it is a path sign-in can return to. */
 export function loginHref(current: string): string {
   const next = safeReturnPath(current);
   return next === undefined || next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
-}
-
-// Storage can be unavailable (private modes, blocked site data). Sign-in still
-// works; only the new-tab return falls back to the desk.
-function storage(): Storage | undefined {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** On a link request: remember a safe path, or forget any earlier one. */
-export function rememberReturnPath(raw: string | null | undefined): void {
-  const safe = safeReturnPath(raw);
-  try {
-    if (safe === undefined) storage()?.removeItem(LOGIN_NEXT_STORAGE_KEY);
-    else storage()?.setItem(LOGIN_NEXT_STORAGE_KEY, safe);
-  } catch {
-    // See storage().
-  }
-}
-
-export function clearReturnPath(): void {
-  try {
-    storage()?.removeItem(LOGIN_NEXT_STORAGE_KEY);
-  } catch {
-    // See storage().
-  }
-}
-
-/** After sign-in: the query path, else the stored one, else the desk. Always clears storage. */
-export function consumeReturnPath(queryNext?: string | null): string {
-  let stored: string | null = null;
-  try {
-    stored = storage()?.getItem(LOGIN_NEXT_STORAGE_KEY) ?? null;
-  } catch {
-    // See storage().
-  }
-  clearReturnPath();
-  return safeReturnPath(queryNext) ?? safeReturnPath(stored) ?? "/";
 }

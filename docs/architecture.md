@@ -224,7 +224,7 @@ PostgreSQL stores users, credentials, sessions, settings, limits, and deletion
 records ([ADR 0005](decisions/0005-postgresql-storage.md)). Each HTTP request
 shares one client between authentication and its handler. Each read-then-write
 locks, then acts, in one transaction (`SELECT … FOR UPDATE`, or `lockKey` for a
-row that may not exist yet): magic-link issue (advisory locks per address and
+row that may not exist yet): sign-in code and email-change issue (advisory locks per address and
 user), redeem (the challenge row), session issue and token creation (the user row), founder bootstrap, and
 teardown.
 `src/control-plane/` handles branded IDs, HKDF/HMAC credentials, eligibility,

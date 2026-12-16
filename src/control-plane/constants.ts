@@ -1,4 +1,5 @@
-export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
+/** How long a sign-in code or an email-change link works. */
+export const CHALLENGE_TTL_MS = 15 * 60 * 1000;
 /**
  * The typed sign-in code (ADR 0001). Its guess budget is these two numbers
  * times AuthRateGuard's sends per address, so change them together.
@@ -16,7 +17,7 @@ export const MAX_ACTIVE_SESSIONS = 10;
 export const MAX_ACTIVE_TOKENS = 10;
 /** Display name on minted API tokens. */
 export const TOKEN_NAME_MAX = 80;
-/** Fresh magic-link confirmation window for step-up before a login-email change or account deletion. */
+/** Fresh sign-in window for step-up before a login-email change or account deletion. */
 export const RECENT_AUTH_WINDOW_MS = 10 * 60 * 1000;
 /**
  * How old a sign-in may be to create an API token: NIST SP 800-63B-4's
@@ -27,7 +28,7 @@ export const SESSION_CAP_WARNING =
   "This account is at the 10-session limit. Signing in from another device will sign out the least recently used session.";
 
 export const SESSION_COOKIE_NAME = "__Host-session";
-/** Same-origin frontend path in the magic-link URL; app/ serves it. */
+/** Same-origin frontend path in the email-change link; app/ serves it. */
 export const MAGIC_LINK_VERIFY_PATH = "/auth/verify";
 
 export const LOGIN_PURPOSE = "login" as const;
@@ -37,13 +38,13 @@ export type AuthChallengePurpose = typeof LOGIN_PURPOSE | typeof EMAIL_CHANGE_PU
 export const REDEMPTION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 export const USER_AGENT_LABEL_MAX = 80;
 
-/** AuthRateGuard: per-email ceiling for actual magic-link sends. */
+/** AuthRateGuard: per-email ceiling for actual sign-in and email-change mail sends. */
 export const AUTH_RATE_EMAIL_WINDOW_MS = 15 * 60 * 1000;
 export const AUTH_RATE_EMAIL_MAX = 5;
 /** AuthRateGuard: per-coarse-IP ceiling for every challenge request (flood control). */
 export const AUTH_RATE_IP_WINDOW_MS = 15 * 60 * 1000;
 export const AUTH_RATE_IP_MAX = 20;
-/** AuthRateGuard: global ceiling for actual magic-link sends. */
+/** AuthRateGuard: global ceiling for actual sign-in and email-change mail sends. */
 export const AUTH_RATE_GLOBAL_WINDOW_MS = 60 * 60 * 1000;
 export const AUTH_RATE_GLOBAL_MAX = 200;
 export const AUTH_RATE_GUARD_NAME = "auth-rate-guard";

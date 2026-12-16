@@ -47,7 +47,7 @@ export interface RedemptionInput {
   newUuid?: UuidSource;
 }
 
-export type RedeemLoginInput = RedemptionInput & { credential: string };
+export type RedeemLinkInput = RedemptionInput & { credential: string };
 
 export type RedeemCodeInput = RedemptionInput & { emailCanonical: string; code: string };
 
@@ -60,23 +60,29 @@ function challengeExpired(challenge: { expires_at_ms: number }, nowMs: number): 
   return challenge.expires_at_ms <= nowMs;
 }
 
-// One transaction that locks the challenge row, then acts. D1's single writer
-// ran a claim and its completion as one serial sequence; the row lock gives
-// parallel redeems of one link the same order, so an idempotent retry of a
-// claim waits for the first to finish and then resumes it.
-export async function redeemLoginChallenge(
+/**
+ * Confirm an email change with its emailed link. Only email-change challenges
+ * have a link: a login challenge is redeemed by its code alone (ADR 0001), and
+ * one issued before that, whose mail still holds a link, is refused here.
+ *
+ * One transaction that locks the challenge row, then acts. D1's single writer
+ * ran a claim and its completion as one serial sequence; the row lock gives
+ * parallel redeems of one challenge the same order, so an idempotent retry of
+ * a claim waits for the first to finish and then resumes it.
+ */
+export async function redeemEmailChangeLink(
   db: ControlPlaneDb,
-  input: RedeemLoginInput,
+  input: RedeemLinkInput,
 ): Promise<RedeemResult> {
   const presented = parseCredential(input.credential, parseChallengeId);
   if (!presented) return { kind: "invalid" };
-  return db.transaction((tx) => redeemLocked(tx, presented, input));
+  return db.transaction((tx) => redeemLinkLocked(tx, presented, input));
 }
 
-async function redeemLocked(
+async function redeemLinkLocked(
   db: ControlPlaneDb,
   presented: { selector: string; secret: string },
-  input: RedeemLoginInput,
+  input: RedeemLinkInput,
 ): Promise<RedeemResult> {
   const challenge = await lookupChallenge(db, presented.selector, { forUpdate: true });
   const match = await matchSecretHmac(
@@ -86,7 +92,7 @@ async function redeemLocked(
     input.previousAuthRoot,
     "magic_link",
   );
-  if (!challenge || !match.ok) return { kind: "invalid" };
+  if (!challenge || !match.ok || challenge.purpose !== EMAIL_CHANGE_PURPOSE) return { kind: "invalid" };
   return claimAndComplete(db, challenge, input);
 }
 

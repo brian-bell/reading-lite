@@ -8,7 +8,7 @@ import {
 } from "../schemas/api";
 import { EMAIL_CHANGE_PURPOSE, LOGIN_PURPOSE, type AuthChallengePurpose } from "./constants";
 import { admitAuthIp, admitAuthSend, connectingIp } from "./auth-rate-guard";
-import { issueEmailChangeChallenge, issueLoginChallenge, lookupChallenge } from "./challenges";
+import { issueEmailChangeChallenge, issueLoginChallenge } from "./challenges";
 import { canonicalizeEmail } from "./email";
 import { loadSignupMode, resolveLoginEligibility } from "./eligibility";
 import { logAuthEvent } from "./auth-log";
@@ -19,29 +19,29 @@ import { fromSql, isUniqueConstraintError, type ControlPlaneDb } from "./db";
 import { toTimestamp } from "./pg-time";
 import { isAuthMailAllowed } from "./mail-allowlist";
 import {
-  buildMagicLinkVerifyUrl,
-  latestLocalMagicLink,
+  buildEmailChangeVerifyUrl,
+  latestLocalChallengeMail,
   publicWebBase,
   renderEmailChangeMagicLinkMail,
-  renderMagicLinkMail,
-  resolveMagicLinkDelivery,
-  storeLocalMagicLink,
-  type SendMagicLink,
-} from "./magic-link-mail";
-import { sendMagicLinkViaResend } from "./resend-magic-link";
+  renderLoginCodeMail,
+  resolveChallengeMailDelivery,
+  storeLocalChallengeMail,
+  type ChallengeMail,
+  type SendChallengeMail,
+} from "./challenge-mail";
 import { sendAuthMailViaResend } from "./resend-mail";
 import { cookieAuthAllowed, isLoopbackHost, isSameOriginRequest } from "./origin";
-import { parseRedemptionId, redeemLoginChallenge, redeemLoginCode, type RedeemResult } from "./redeem";
+import { parseRedemptionId, redeemEmailChangeLink, redeemLoginCode, type RedeemResult } from "./redeem";
 import { verifyCsrfToken } from "./csrf";
 import { authenticateSession, revokeSession } from "./sessions";
 import { deliverSecurityMail, type SendSecurityMail } from "./security-mail";
 import { sanitizeUserAgent } from "./user-agent";
-import { parseCredential, type RandomBytes } from "./credential";
-import { parseChallengeId, parseSessionId, type UuidSource } from "./ids";
+import type { RandomBytes } from "./credential";
+import { parseSessionId, type UuidSource } from "./ids";
 import type { AppBindings } from "../middleware";
 
 export interface AuthRuntime {
-  sendMagicLink?: SendMagicLink;
+  sendChallengeMail?: SendChallengeMail;
   sendSecurityMail?: SendSecurityMail;
   randomBytes?: RandomBytes;
   newUuid?: UuidSource;
@@ -191,24 +191,28 @@ export async function handleAuthChallenge(
     return jsonAuth({ ok: true }, 200);
   }
 
-  const verifyUrl = buildMagicLinkVerifyUrl(publicWebBase(c.env.WEB_BASE_URL, c.req.url), issued.credential);
-  const rendered = renderMagicLinkMail(verifyUrl, issued.code);
+  const rendered = renderLoginCodeMail(issued.code);
+  const mail: ChallengeMail = {
+    kind: "login",
+    to: issued.deliveryEmail,
+    subject: rendered.subject,
+    code: issued.code,
+  };
   try {
-    const delivery = resolveMagicLinkDelivery(c.env, runtime);
+    const delivery = resolveChallengeMailDelivery(c.env, runtime);
     if (delivery.kind === "injected") {
-      await delivery.send({ to: issued.deliveryEmail, subject: rendered.subject, verifyUrl, code: issued.code });
+      await delivery.send(mail);
     } else if (delivery.kind === "local_sink") {
-      await storeLocalMagicLink(db, {
+      await storeLocalChallengeMail(db, mail, nowMs);
+    } else if (delivery.kind === "resend") {
+      await sendAuthMailViaResend(c.env, {
         to: issued.deliveryEmail,
         subject: rendered.subject,
-        verifyUrl,
-        code: issued.code,
-        nowMs,
+        text: rendered.text,
+        html: rendered.html,
       });
-    } else if (delivery.kind === "resend") {
-      await sendMagicLinkViaResend(c.env, issued.deliveryEmail, verifyUrl, issued.code);
     } else {
-      throw new Error("magic-link delivery is not configured");
+      throw new Error("auth mail delivery is not configured");
     }
   } catch (error) {
     await restoreLiveChallenges(db, issued.challengeId, liveBeforeIssue);
@@ -235,6 +239,12 @@ export async function handleAuthChallenge(
   return jsonAuth({ ok: true }, 200);
 }
 
+/**
+ * Confirms an email change with its emailed link. Sign-in links are retired
+ * (ADR 0001), so every redemption here needs the signed-in browser that asked
+ * for the change: its session cookie, a live session and that session's CSRF
+ * token.
+ */
 export async function handleAuthRedeem(
   c: Context<AppBindings>,
   nowMs: number,
@@ -260,39 +270,31 @@ export async function handleAuthRedeem(
   }
 
   const cookieHeader = c.req.header("cookie");
-  const sessionCookiePresent = readSessionCookie(cookieHeader) !== null;
+  if (readSessionCookie(cookieHeader) === null) return jsonAuth({ error: "unauthorized" }, 401);
   const existing = await authenticateSession(db, {
     cookieHeader,
     authRoot: roots.authRoot,
     ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
     nowMs,
   });
+  if (existing.kind !== "ok") return jsonAuth({ error: "forbidden" }, 403);
+  const csrfOk = await verifyCsrfToken({
+    token: c.req.header(CSRF_HEADER),
+    sessionId: existing.principal.sessionId,
+    authRoot: roots.authRoot,
+    ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
+  });
+  if (!csrfOk) return jsonAuth({ error: "forbidden" }, 403);
 
-  const presented = parseCredential(parsed.data.credential, parseChallengeId);
-  if (presented) {
-    const preview = await lookupChallenge(db, presented.selector);
-    if (preview?.purpose === EMAIL_CHANGE_PURPOSE) {
-      if (!sessionCookiePresent) return jsonAuth({ error: "unauthorized" }, 401);
-      if (existing.kind !== "ok") return jsonAuth({ error: "forbidden" }, 403);
-      const csrfOk = await verifyCsrfToken({
-        token: c.req.header(CSRF_HEADER),
-        sessionId: existing.principal.sessionId,
-        authRoot: roots.authRoot,
-        ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
-      });
-      if (!csrfOk) return jsonAuth({ error: "forbidden" }, 403);
-    }
-  }
-
-  const result = await redeemLoginChallenge(db, {
+  const result = await redeemEmailChangeLink(db, {
     credential: parsed.data.credential,
     redemptionId,
     nowMs,
     authRoot: roots.authRoot,
     ...(roots.previousAuthRoot ? { previousAuthRoot: roots.previousAuthRoot } : {}),
     userAgentLabel: sanitizeUserAgent(c.req.header("user-agent")),
-    sessionCookiePresent,
-    ...(existing.kind === "ok" ? { stepUpSessionId: existing.principal.sessionId } : {}),
+    sessionCookiePresent: true,
+    stepUpSessionId: existing.principal.sessionId,
     randomBytes: runtime.randomBytes,
     newUuid: runtime.newUuid,
   });
@@ -301,9 +303,9 @@ export async function handleAuthRedeem(
 }
 
 /**
- * Sign in by typing the mailed code, for a window the link cannot reach (ADR
- * 0001). Unknown address, no live code, wrong code and a used-up code all
- * answer the same 401.
+ * Sign in by typing the mailed code, the only way to sign in (ADR 0001).
+ * Unknown address, no live code, wrong code and a used-up code all answer the
+ * same 401.
  */
 export async function handleAuthRedeemCode(
   c: Context<AppBindings>,
@@ -462,9 +464,9 @@ export async function handleDevMailbox(c: Context<AppBindings>): Promise<Respons
     return jsonAuth({ error: "invalid query" }, 400);
   }
   if (!c.env.HYPERDRIVE) return jsonAuth({ error: "auth misconfigured" }, 500);
-  const row = await latestLocalMagicLink(fromSql(c.get("sql")), emailCanonical);
+  const row = await latestLocalChallengeMail(fromSql(c.get("sql")), emailCanonical);
   if (!row) {
-    const byDisplay = await latestLocalMagicLink(fromSql(c.get("sql")), emailRaw.trim());
+    const byDisplay = await latestLocalChallengeMail(fromSql(c.get("sql")), emailRaw.trim());
     if (!byDisplay) return jsonAuth({ error: "not found" }, 404);
     return jsonAuth({ to: byDisplay.to_email, verify_url: byDisplay.verify_url, code: byDisplay.code }, 200);
   }
@@ -550,21 +552,15 @@ export async function handleEmailChangeRequest(
     return jsonAuth({ ok: true }, 200);
   }
 
-  const verifyUrl = buildMagicLinkVerifyUrl(publicWebBase(c.env.WEB_BASE_URL, c.req.url), issued.credential, {
-    purpose: EMAIL_CHANGE_PURPOSE,
-  });
+  const verifyUrl = buildEmailChangeVerifyUrl(publicWebBase(c.env.WEB_BASE_URL, c.req.url), issued.credential);
   const rendered = renderEmailChangeMagicLinkMail(verifyUrl);
+  const mail: ChallengeMail = { kind: "email_change", to: issued.deliveryEmail, subject: rendered.subject, verifyUrl };
   try {
-    const delivery = resolveMagicLinkDelivery(c.env, runtime);
+    const delivery = resolveChallengeMailDelivery(c.env, runtime);
     if (delivery.kind === "injected") {
-      await delivery.send({ to: issued.deliveryEmail, subject: rendered.subject, verifyUrl });
+      await delivery.send(mail);
     } else if (delivery.kind === "local_sink") {
-      await storeLocalMagicLink(db, {
-        to: issued.deliveryEmail,
-        subject: rendered.subject,
-        verifyUrl,
-        nowMs,
-      });
+      await storeLocalChallengeMail(db, mail, nowMs);
     } else if (delivery.kind === "resend") {
       await sendAuthMailViaResend(c.env, {
         to: issued.deliveryEmail,
@@ -573,7 +569,7 @@ export async function handleEmailChangeRequest(
         html: rendered.html,
       });
     } else {
-      throw new Error("magic-link delivery is not configured");
+      throw new Error("auth mail delivery is not configured");
     }
   } catch (error) {
     await restoreLiveChallenges(db, issued.challengeId, liveBeforeIssue);

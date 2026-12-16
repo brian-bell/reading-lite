@@ -402,8 +402,8 @@ Runtime Worker secrets (`wrangler secret put --env staging|production`):
 | `OPENAI_API_KEY` | only with deployment keys (`TENANT_PROVIDER_KEYS` off): the default OpenAI summarizer. Staging and production do not hold it; put it back before switching off |
 | `ANTHROPIC_API_KEY` | only with deployment keys, and then only when `SUMMARIZER_PROVIDER=anthropic` |
 | `X_API_BEARER_TOKEN` | only for `x.com` / `twitter.com` status URL imports |
-| `RESEND_API_KEY` | required on staging/production, magic-link auth mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
-| `TURNSTILE_SECRET_KEY` | required to send open-mode magic-link mail on staging/production. Cloudflare siteverify secret (**never** in `[vars]`). Local skip/fail-open when unset; staging/production fail-closed (missing secret, siteverify errors, or `success ≠ true` → no-send `{ok:true}`) |
+| `RESEND_API_KEY` | required on staging/production, sign-in code and email-change mail and per-reading notifications (recipient is `users.email_display`, never `EMAIL_TO`) |
+| `TURNSTILE_SECRET_KEY` | required to send open-mode sign-in code mail on staging/production. Cloudflare siteverify secret (**never** in `[vars]`). Local skip/fail-open when unset; staging/production fail-closed (missing secret, siteverify errors, or `success ≠ true` → no-send `{ok:true}`) |
 
 Each environment declares `TENANT_PROVIDER_KEYS` in its own `[vars]` in
 `wrangler.toml`, because vars are not inherited: `"1"` in staging and
@@ -859,8 +859,8 @@ Staging canonical host is `https://staging.readinglite.ai`;
 `https://staging.readinglite.app` also serves. Production canonical host
 is `https://readinglite.ai`; `https://readinglite.app` also serves the
 application (see "readinglite.ai / readinglite.app dual-serve" below). Both
-`bbell.dev` hosts are retired (S9). Magic-link mail prefers the recognized
-public host the sign-in request arrived on, and falls back to `WEB_BASE_URL`
+`bbell.dev` hosts are retired (S9). Email-change link mail prefers the recognized
+public host the request arrived on, and falls back to `WEB_BASE_URL`
 (`https://staging.readinglite.ai/` on staging, `https://readinglite.ai/` on
 production). Digest mail, reading-notification mail, and MCP `public_url`
 follow `WEB_BASE_URL`. Browser sessions are host-scoped (`__Host-` cookie);
@@ -895,9 +895,9 @@ Emitted links are the one place a host is *chosen* rather than observed.
 `WEB_BASE_URL` is `https://readinglite.ai/` in production and
 `https://staging.readinglite.ai/` in staging, so every queue-side link, digest
 mail, reading notification mail, MCP `public_url`, points at the canonical
-host. Magic-link mail is the exception: `publicWebBase` prefers the origin the
-sign-in request actually arrived on when that origin is a known public host, so
-a login started on `readinglite.ai` or `readinglite.app` (or the matching
+host. Email-change link mail is the exception: `publicWebBase` prefers the origin the
+request actually arrived on when that origin is a known public host, so
+an email change started on `readinglite.ai` or `readinglite.app` (or the matching
 staging pair) is still mailed back to that host, and only an unrecognised
 or spoofed `Host` — including a retired `bbell.dev` name — falls through to
 `WEB_BASE_URL`. `EMAIL_FROM` is
@@ -1046,10 +1046,11 @@ Host-behavior checks (code-level):
 
 1. `GET /api/whoami` returns the same `tenant_id` on the hosts that actually
    serve, the data plane does not branch on hostname and must not start to.
-2. A sign-in request resolves its base to the host it arrived on: from
-   `readinglite.ai` the mailed link is `https://readinglite.ai/auth/verify#…`,
+2. An email-change request resolves its base to the host it arrived on: from
+   `readinglite.ai` the mailed link is `https://readinglite.ai/auth/verify?purpose=email_change#…`,
    from `readinglite.app` it is that host's own `/auth/verify`
-   (`publicWebBase`, `src/control-plane/magic-link-mail.ts`). A retired
+   (`publicWebBase`, `src/control-plane/challenge-mail.ts`). Sign-in mail
+   carries a code and no link. A retired
    `bbell.dev` Host falls through to `WEB_BASE_URL`.
 
 #### S9 clean-break retirement (captain)
@@ -1122,8 +1123,8 @@ returns 404.
 **Retired preview hosts.** `next.readinglite.ai` (production) and
 `next-staging.readinglite.ai` (staging) served the frontend from Phase 3 until
 the apex cutover. reading-lite-gh335.2 removed their routes, allowlist entries,
-and smoke checks from the repository. Any magic link requested on either name
-now points at `WEB_BASE_URL`. That is harmless for a login, but an email change
+and smoke checks from the repository. Any email-change link requested on either name
+now points at `WEB_BASE_URL`, so an email change
 started there cannot be confirmed, because the preview host's session cookie
 does not reach the base host; start it again on the base host. The deploy token
 is zone-scoped, so Wrangler uses the per-zone route API, which never deletes
@@ -1310,7 +1311,7 @@ exact `/authorize` pattern would send real requests to the frontend's 404. The a
 - **Local run.** `npm run dev` and the frontend (`cd app && npm run dev`); the
   metadata is at `http://127.0.0.1:8787/.well-known/oauth-protected-resource`,
   and `/authorize` redirects to the frontend at `WEB_BASE_URL`. Sign in with the
-  link from `/api/dev/mailbox?email=…`.
+  code from `/api/dev/mailbox?email=…`.
 
 ### Staging lifecycle
 
@@ -1569,8 +1570,8 @@ Re-read the user and progress rows before resuming: the user must be active,
 That still is **not** a full rescue: `beginAccountDeletion` stamped
 `revoked_at` on every session and API token and nothing reverses that, so the
 account is `active` but cannot authenticate. Re-run
-`ops founder bootstrap --env staging --execute` for the founder, or issue a
-fresh magic link, before assuming staging works again.
+`ops founder bootstrap --env staging --execute` for the founder, or sign in
+with a fresh code, before assuming staging works again.
 
 Staging already has tenant mode enabled and its founder cutover is complete.
 Do not rerun that migration to rehearse deletion. For a rebuilt environment,

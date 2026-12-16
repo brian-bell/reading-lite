@@ -15,7 +15,7 @@ export const RECENT_AUTH_REQUIRED = "recent authentication required";
 
 /**
  * What DELETE /api/account answered. Step-up is its own outcome because the
- * reader can fix it with a fresh sign-in link; the other refusals are the
+ * reader can fix it with a fresh sign-in code; the other refusals are the
  * shared page states. A 401 and anything else throw: the 401 through the
  * mutation cache becomes the shell's expired-session page.
  */

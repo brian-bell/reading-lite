@@ -12,7 +12,7 @@ sessions are separate on each host.
 
 ## Using the app
 
-Sign in with an emailed magic link, or the code in the same email, then submit a URL. Processing runs in the
+Sign in with the one-time code emailed to you, then submit a URL. Processing runs in the
 background. The detail page shows the TL;DR, summary, tags, entities, connections,
 and captured content. Search matches titles, TL;DRs, URLs, and keywords; tag
 chips filter the list. While a reading is processing, its page and any library
@@ -54,8 +54,8 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5174`; its dev server proxies `/api` to the Worker.
-Request a magic link, then retrieve it from
-`http://127.0.0.1:8787/api/dev/mailbox?email=<your-email>` on loopback.
+Request a sign-in code, then read its `code` from
+`http://127.0.0.1:8787/api/dev/mailbox?email=<your-email>` on loopback and type it.
 `LOCAL_MAIL_SINK=1` keeps local login mail in that outbox. The
 [reading-lite-local](.agents/skills/reading-lite-local/SKILL.md) skill runs
 both for you.

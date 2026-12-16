@@ -1,56 +1,49 @@
-import { MAGIC_LINK_VERIFY_PATH } from "./constants";
+import { EMAIL_CHANGE_PURPOSE, MAGIC_LINK_VERIFY_PATH } from "./constants";
 import { isPublicWebOrigin, originOfUrl } from "./origin";
 import { fromTimestamp, toTimestamp } from "./pg-time";
 
-export interface MagicLinkMail {
-  to: string;
-  subject: string;
-  verifyUrl: string;
-  /** Sign-in mail only; the email-change mail has just the link. */
-  code?: string;
-}
+/**
+ * A challenge's mail as an injected sender receives it. A sign-in mail carries
+ * only its code (ADR 0001); an email-change mail carries only its link.
+ */
+export type ChallengeMail =
+  | { kind: "login"; to: string; subject: string; code: string }
+  | { kind: "email_change"; to: string; subject: string; verifyUrl: string };
 
-export type SendMagicLink = (message: MagicLinkMail) => Promise<void>;
+export type SendChallengeMail = (message: ChallengeMail) => Promise<void>;
 
-export type MagicLinkDelivery =
-  | { kind: "injected"; send: SendMagicLink }
+export type ChallengeMailDelivery =
+  | { kind: "injected"; send: SendChallengeMail }
   | { kind: "local_sink" }
   | { kind: "resend" }
   | { kind: "unavailable" };
 
-export function resolveMagicLinkDelivery(
+export function resolveChallengeMailDelivery(
   env: { APP_ENV?: string; LOCAL_MAIL_SINK?: string },
-  runtime: { sendMagicLink?: SendMagicLink },
-): MagicLinkDelivery {
-  if (runtime.sendMagicLink) return { kind: "injected", send: runtime.sendMagicLink };
+  runtime: { sendChallengeMail?: SendChallengeMail },
+): ChallengeMailDelivery {
+  if (runtime.sendChallengeMail) return { kind: "injected", send: runtime.sendChallengeMail };
   if (env.APP_ENV === "staging" || env.APP_ENV === "production") return { kind: "resend" };
   if (env.LOCAL_MAIL_SINK === "1") return { kind: "local_sink" };
   return { kind: "unavailable" };
 }
 
-export function buildMagicLinkVerifyUrl(
-  webBaseUrl: string,
-  credential: string,
-  query?: { purpose?: string },
-): string {
+export function buildEmailChangeVerifyUrl(webBaseUrl: string, credential: string): string {
   const base = webBaseUrl.replace(/\/+$/, "");
-  const params = new URLSearchParams();
-  if (query?.purpose) params.set("purpose", query.purpose);
-  const qs = params.toString() === "" ? "" : `?${params.toString()}`;
-  return `${base}${MAGIC_LINK_VERIFY_PATH}${qs}#${credential}`;
+  return `${base}${MAGIC_LINK_VERIFY_PATH}?purpose=${EMAIL_CHANGE_PURPOSE}#${credential}`;
 }
 
 /**
- * Base URL for the magic-link mail (both call sites are in `auth-handlers`).
+ * Base URL for the email-change link (`handleEmailChangeRequest`).
  * Notification and digest links are queue-side, have no inbound request to
  * read a host from, and go on using `WEB_BASE_URL` directly.
  *
- * The Worker answers on more than one public host, so a
- * login started on either one has to be answered on that same host: the session
- * cookie is `__Host-`-prefixed and therefore host-only, and a link back to the
- * other host would drop the user on a page they are not signed in on. The
- * request's own origin is preferred when it is a known public host, and
- * `WEB_BASE_URL` is the fallback for every other case.
+ * The Worker answers on more than one public host, so a change requested on
+ * either one has to be confirmed on that same host: the session cookie is
+ * `__Host-`-prefixed and therefore host-only, and the link is confirmed only in
+ * the signed-in browser that asked for it. The request's own origin is
+ * preferred when it is a known public host, and `WEB_BASE_URL` is the fallback
+ * for every other case.
  *
  * `requestUrl` derives from the inbound `Host` header, so it is not
  * trustworthy on its own — that is exactly what the allowlist is for. An
@@ -66,31 +59,23 @@ export function publicWebBase(webBaseUrl: string | undefined, requestUrl: string
   return requestOrigin ?? "";
 }
 
-export function renderMagicLinkMail(
-  verifyUrl: string,
-  code: string,
-): { subject: string; html: string; text: string } {
+export function renderLoginCodeMail(code: string): { subject: string; html: string; text: string } {
   const subject = "Sign in to reading-lite";
   // Two groups of four are easier to carry from one app to another.
   const shown = `${code.slice(0, 4)} ${code.slice(4)}`;
   const text = [
-    "Use this link to sign in to reading-lite.",
-    "It expires in 15 minutes and can be used once.",
+    "Type this code on the reading-lite sign-in page where you asked for it:",
     "",
-    verifyUrl,
-    "",
-    "Or type this code on the sign-in page where you asked for it:",
     shown,
+    "",
+    "It expires in 15 minutes and can be used once.",
     "",
     "Never send the code to anyone. If you did not request this, you can ignore this message.",
   ].join("\n");
   const html = [
-    "<p>Use this link to sign in to reading-lite.</p>",
-    "<p>It expires in 15 minutes and can be used once.</p>",
-    `<p><a href="${escapeAttr(verifyUrl)}">Sign in</a></p>`,
-    `<p>${escapeText(verifyUrl)}</p>`,
-    "<p>Or type this code on the sign-in page where you asked for it:</p>",
+    "<p>Type this code on the reading-lite sign-in page where you asked for it:</p>",
     `<p style="font-size:24px;letter-spacing:2px"><strong>${escapeText(shown)}</strong></p>`,
+    "<p>It expires in 15 minutes and can be used once.</p>",
     "<p>Never send the code to anyone. If you did not request this, you can ignore this message.</p>",
   ].join("\n");
   return { subject, html, text };
@@ -116,28 +101,35 @@ export function renderEmailChangeMagicLinkMail(verifyUrl: string): { subject: st
   return { subject, html, text };
 }
 
-export async function storeLocalMagicLink(
+export async function storeLocalChallengeMail(
   db: import("./db").ControlPlaneDb,
-  input: { to: string; subject: string; verifyUrl: string; code?: string; nowMs: number },
+  mail: ChallengeMail,
+  nowMs: number,
 ): Promise<void> {
   await db.run(
     "INSERT INTO dev_mail_outbox (to_email, subject, verify_url, code, sent_at) VALUES (?, ?, ?, ?, ?)",
-    input.to,
-    input.subject,
-    input.verifyUrl,
-    input.code ?? null,
-    toTimestamp(input.nowMs),
+    mail.to,
+    mail.subject,
+    mail.kind === "email_change" ? mail.verifyUrl : null,
+    mail.kind === "login" ? mail.code : null,
+    toTimestamp(nowMs),
   );
 }
 
-export async function latestLocalMagicLink(
+export async function latestLocalChallengeMail(
   db: import("./db").ControlPlaneDb,
   toEmail: string,
-): Promise<{ to_email: string; subject: string; verify_url: string; code: string | null; sent_at_ms: number } | null> {
+): Promise<{
+  to_email: string;
+  subject: string;
+  verify_url: string | null;
+  code: string | null;
+  sent_at_ms: number;
+} | null> {
   const row = await db.first<{
     to_email: string;
     subject: string;
-    verify_url: string;
+    verify_url: string | null;
     code: string | null;
     sent_at: string;
   }>(

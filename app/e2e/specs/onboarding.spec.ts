@@ -1,5 +1,5 @@
-// The magic link itself is mail, so the spec requests one and then holds the
-// session the link would have started: the stub's new reader, whose library is
+// The sign-in code itself is mail, so the spec requests one and then holds the
+// session the code would have started: the stub's new reader, whose library is
 // empty and who has no key. Every write after that is answered in the browser.
 // Requests and the path through the pages, so one viewport and theme. On the
 // way it checks what only a browser can: the session cookie is out of page
@@ -56,8 +56,8 @@ test("goes from the front door through the samples and a key to the first save",
   await page.getByRole("complementary", { name: "About the samples" }).getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole("textbox", { name: "Email" }).fill("new-reader@example.com");
-  await page.getByRole("button", { name: "Email me a link" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "we sent a short-lived link" })).toBeVisible();
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "we sent a short-lived code" })).toBeVisible();
   expect(challenges).toEqual(["new-reader@example.com"]);
 
   await page.unroute("**/api/whoami");
@@ -109,9 +109,9 @@ test("goes from the front door through the samples and a key to the first save",
   }
 });
 
-// Signing in from a window inside another app (ADR 0001): the emailed link
-// opens in a different browser, so the person types the mail's code here and
-// must land back on the approval this window was opened for.
+// Signing in from a window inside another app (ADR 0001): the person types the
+// mail's code here and must land back on the approval this window was opened
+// for.
 test("signs in with the emailed code and returns to the app approval", async ({ page, baseURL }) => {
   // The browser's identity read, which turns signed in once the code is accepted.
   let signedIn = false;
@@ -149,7 +149,7 @@ test("signs in with the emailed code and returns to the app approval", async ({ 
   await page.goto(`/login?next=${encodeURIComponent(`/connect?request=${E2E_CONNECT_REQUEST}`)}`);
   await page.waitForLoadState("networkidle");
   await page.getByRole("textbox", { name: "Email" }).fill("reader-a@example.com");
-  await page.getByRole("button", { name: "Email me a link" }).click();
+  await page.getByRole("button", { name: "Email me a code" }).click();
 
   const code = page.getByRole("textbox", { name: "Code from the email" });
   await code.fill("1111 1111");

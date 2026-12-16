@@ -1,6 +1,6 @@
 ---
 name: reading-lite-local
-description: Start, stop, or troubleshoot reading-lite's local app/ frontend and backend together, retrieve local sign-in links, and optionally seed the sample library. Use for running this repository locally, not deployment.
+description: Start, stop, or troubleshoot reading-lite's local app/ frontend and backend together, retrieve local sign-in codes, and optionally seed the sample library. Use for running this repository locally, not deployment.
 ---
 
 # reading-lite local development
@@ -18,7 +18,7 @@ Work in the current reading-lite checkout. Read its `AGENTS.md` and `app/README.
    npm run dev
    ```
 
-   This starts and migrates local Postgres (`docker compose up -d --wait postgres`, host port **54329**), applies the PostgreSQL migrations, and bootstraps the local founder. Docker must be running; if `READING_LITE_DATABASE_URL` is set in the shell or `.dev.vars`, setup starts nothing and migrates that server instead. Local magic links point at the frontend on 5174 (`WEB_BASE_URL` in `wrangler.toml`).
+   This starts and migrates local Postgres (`docker compose up -d --wait postgres`, host port **54329**), applies the PostgreSQL migrations, and bootstraps the local founder. Docker must be running; if `READING_LITE_DATABASE_URL` is set in the shell or `.dev.vars`, setup starts nothing and migrates that server instead. Local email-change links point at the frontend on 5174 (`WEB_BASE_URL` in `wrangler.toml`).
 5. Start the frontend in a separate persistent exec session with working directory `app/`:
 
    ```sh
@@ -37,13 +37,13 @@ Work in the current reading-lite checkout. Read its `AGENTS.md` and `app/README.
 
 ## Sign in and seed
 
-Request a magic link through the frontend login page. Fetch the local inbox with the email actually used (URL-encode it); the example founder is `founder@localhost`:
+Request a sign-in code through the frontend login page. Fetch the local inbox with the email actually used (URL-encode it); the example founder is `founder@localhost`:
 
 ```sh
 curl -s 'http://127.0.0.1:8787/api/dev/mailbox?email=founder%40localhost' | jq
 ```
 
-Open the returned `verify_url`. Do not print local credentials unless the user requests the link, and never put bearer material in browser storage.
+Type the returned `code` into the same login page (a sign-in mail has no `verify_url`; only an email-change mail does). Do not print local credentials unless the user requests the code, and never put bearer material in browser storage.
 
 When the user wants sample readings, read `docs/design/connected/fixture-pack.md`, then run from the repository root:
 

@@ -5,8 +5,9 @@ info:
   summary: Personal reading corpus on Cloudflare Workers
   description: |
     Submit a URL (or import Markdown), get a structured summary, and search the
-    corpus. Health, login options, and magic-link challenge/redeem are public
-    entry points with their own guards. Logout handles its own session checks.
+    corpus. Health, login options, and the sign-in code challenge/redeem-code
+    are public entry points with their own guards. Logout and email-change
+    confirmation (`/api/auth/redeem`) handle their own session checks.
     The local-only development mailbox is outside this contract. So are the MCP
     server at `/mcp` with its `/api/mcp` alias, which docs/api.md documents, and
     the `/api/auth/*` fallback, which answers 405 when no route here matches. Other
@@ -105,7 +106,7 @@ paths:
       operationId: deleteAccount
       summary: Start account deletion (credential and write suppression)
       description: |
-        Session cookie plus `X-CSRF-Token`. Requires recent magic-link
+        Session cookie plus `X-CSRF-Token`. Requires recent sign-in
         authentication (10 minutes). Bearer 403. Body must be
         `{ "confirm": "delete" }`. Optional `X-Expected-Tenant` mismatch
         returns 412 after CSRF and before the recent-authentication check.
@@ -336,11 +337,11 @@ paths:
     post:
       tags: [identity]
       operationId: requestAuthChallenge
-      summary: Request a magic-link login challenge
+      summary: Request a sign-in code
       security: []
       description: |
         Same-origin. Always returns a generic `{ ok: true }` so callers cannot
-        enumerate users or invites. Existing active users can request a link in
+        enumerate users or invites. Existing active users can request a code in
         every signup mode. Unknown addresses are eligible when current policy
         is `open`, or when policy is `invite_only` and a live `signup_invites`
         row allows provisioning. `closed` never provisions unknown addresses
@@ -352,9 +353,9 @@ paths:
         returns `{ ok: true }` and skips send (`magic_link_turnstile_rejected`).
         invite_only and closed ignore an extra token. Issuing a new login
         challenge revokes any prior unconsumed challenge for that canonical
-        email. The 15-minute secret is delivered out of band and lives in the
-        frontend URL fragment, not this response. The same mail carries an
-        eight-digit code for `POST /api/auth/redeem-code`.
+        email. The mail carries a 15-minute eight-digit code for
+        `POST /api/auth/redeem-code` and no link; the code is never in this
+        response.
       requestBody:
         required: true
         content:
@@ -377,28 +378,25 @@ paths:
     post:
       tags: [identity]
       operationId: redeemAuthChallenge
-      summary: Redeem a magic-link challenge into a host-only session cookie
-      security: []
+      summary: Confirm an email change with its emailed link
+      security:
+        - sessionCookie: []
       description: |
-        Same-origin POST of the fragment secret after an explicit user
-        gesture. Idempotent for the same `redemption_id`; a competing claimant
-        fails. Sets a durable host-only `__Host-session` cookie
-        (`Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=7776000`) so login
-        survives browser restart. The control plane still enforces a 30-day inactivity
-        timeout and 90-day absolute expiry. If the request already carries a
-        live session cookie for the same user, login redemption refreshes
-        `authenticated_at_ms` on that row instead of inserting another session.
+        Same-origin POST of the email-change link's fragment secret after an
+        explicit user gesture. Idempotent for the same `redemption_id`; a
+        competing claimant fails. It completes a verified email swap and
+        issues no session: it does not provision users or consult signup
+        eligibility. Confirm requires the live browser session that called
+        `POST /api/auth/email-change`. Cookie-less redeem returns 401 and does
+        not swap, consume, revoke, or send security mail. A cookie that is not
+        that confirming session (other device, other session, expired, or
+        revoked) returns 403 with the same no-commit behavior. The confirming
+        session must also send `Origin` and `X-CSRF-Token` (403 on CSRF
+        failure).
 
-        Challenges with `purpose=email_change` complete a verified email swap
-        instead of issuing a session: they do not provision users or consult
-        signup eligibility. Confirm requires the live browser session that
-        called `POST /api/auth/email-change`. Cookie-less redeem returns 401
-        and does not swap, consume, revoke, or send security mail. A cookie
-        that is not that confirming session (other device, other session,
-        expired, or revoked) returns 403 with the same no-commit behavior.
-        A matching live confirming session must also send `Origin` and
-        `X-CSRF-Token` (403 on CSRF failure). Login redeem does not require
-        CSRF and still mints a session when no cookie is present.
+        A login challenge is refused with 401: signing in takes the code
+        (`POST /api/auth/redeem-code`), so a sign-in link mailed before the
+        code became the only sign-in does nothing.
 
         The unique canonical email is swapped atomically; a uniqueness race
         fails closed. Other sessions and all `api_tokens` are revoked; the
@@ -413,11 +411,7 @@ paths:
               $ref: "#/components/schemas/AuthRedeemBody"
       responses:
         "200":
-          description: Session issued
-          headers:
-            Set-Cookie:
-              schema:
-                type: string
+          description: Email changed; the confirming session is kept and no cookie is set
           content:
             application/json:
               schema:
@@ -442,15 +436,20 @@ paths:
       summary: Sign in with the eight-digit code from the login mail
       security: []
       description: |
-        Same-origin. Signs in the window that types the code, for a window the
-        emailed link cannot reach. The code and the link belong to one login
-        challenge: 15 minutes, one use, replaced by the next request. Spaces
-        and hyphens in `code` are ignored. After five wrong codes the
-        challenge's code stops working; its link does not. An unknown address,
+        Same-origin. The only way to sign in: signs in the window that types
+        the code. A code works for 15 minutes, once, and is replaced by the
+        next request. Spaces and hyphens in `code` are ignored. The fifth
+        wrong code stops it; the owner requests a new one. An unknown address,
         no live challenge, a wrong code and a used-up code all return the same
         401. Retrying with the same `redemption_id` is idempotent. Email-change
-        challenges have no code. Cookie and step-up behavior match
-        `POST /api/auth/redeem`.
+        challenges have no code.
+
+        Sets a durable host-only `__Host-session` cookie
+        (`Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=7776000`) so login
+        survives browser restart. The control plane still enforces a 30-day
+        inactivity timeout and 90-day absolute expiry. If the request already
+        carries a live session cookie for the same user, it refreshes
+        `authenticated_at_ms` on that row instead of inserting another session.
       requestBody:
         required: true
         content:
@@ -652,7 +651,7 @@ paths:
       operationId: createAuthToken
       summary: Mint a standard API token
       description: |
-        Session cookie plus `X-CSRF-Token`. Requires recent magic-link
+        Session cookie plus `X-CSRF-Token`. Requires recent sign-in
         authentication (24 hours). Bearer 403. Body `{ name, scopes,
         expires_at_ms? }`. Mints `format=standard` HMAC material and returns
         the `tok_{uuid}.{hex}` credential once. Default expiry is 90 days;
@@ -748,7 +747,7 @@ paths:
       operationId: requestEmailChange
       summary: Request a verified login-email change
       description: |
-        Session cookie plus `X-CSRF-Token`. Requires recent magic-link
+        Session cookie plus `X-CSRF-Token`. Requires recent sign-in
         authentication (10 minutes). Body `{ email }` is the new address.
         Always returns a generic `{ ok: true }` so callers cannot enumerate
         whether that address is already taken. Issues a 15-minute

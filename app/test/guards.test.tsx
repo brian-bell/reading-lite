@@ -9,7 +9,7 @@ import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CSRF_HEADER, apiFetch } from "../src/api/client";
 import { ApiError } from "../src/api/errors";
-import { LOGIN_NEXT_STORAGE_KEY, consumeReturnPath, rememberReturnPath, safeReturnPath } from "../src/auth/return-path";
+import { safeReturnPath } from "../src/auth/return-path";
 import { catalogEmptyCopy, catalogSearchOf, catalogViewOf } from "../src/catalog";
 import { createQueryClient, sessionEndedQueryKey } from "../src/auth/session";
 import { ReadingSummary } from "../src/components/ReadingSummary";
@@ -75,9 +75,9 @@ describe("frontend guards", () => {
     expect(calls, "nothing sent off-origin").toHaveLength(4);
   });
 
-  // Sign-in returns the reader to `next` or a remembered path; neither may
-  // leave this origin or reach a page outside the allowlist.
-  it("returns only to allowlisted same-origin paths, from the query or storage", () => {
+  // Sign-in returns the reader to `next`, which may not leave this origin or
+  // reach a page outside the allowlist.
+  it("returns only to allowlisted same-origin paths", () => {
     for (const [raw, expected] of [
       ["/readings/rd_ONE?view=source", "/readings/rd_ONE?view=source"],
       ["/library?q=a+b&tag=ai&offset=20", "/library?q=a+b&tag=ai&offset=20"],
@@ -99,7 +99,7 @@ describe("frontend guards", () => {
         "/catalog?kind=hosts&q=focus&offset=20&person=Ada",
       ],
       ["/catalog?keyword=Attention&host=example.com", "/catalog?keyword=Attention"],
-      // The approve page's signed request must survive the emailed link; nothing else rides along.
+      // The approve page's signed request must survive sign-in; nothing else rides along.
       ["/connect?request=rlr1.abc_-.0f&state=x&next=https://evil.example", "/connect?request=rlr1.abc_-.0f"],
       ["/connect", "/connect"],
     ]) {
@@ -121,12 +121,6 @@ describe("frontend guards", () => {
     ]) {
       expect(safeReturnPath(raw), raw).toBeUndefined();
     }
-
-    rememberReturnPath("//evil.example");
-    expect(localStorage.getItem(LOGIN_NEXT_STORAGE_KEY), "an unsafe path is never stored").toBeNull();
-    localStorage.setItem(LOGIN_NEXT_STORAGE_KEY, "https://evil.example");
-    expect(consumeReturnPath("https://evil.example"), "a tampered stored path goes home").toBe("/");
-    expect(localStorage.getItem(LOGIN_NEXT_STORAGE_KEY), "and is cleared").toBeNull();
   });
 
   it("reads a catalog URL as one view and writes that view back", () => {

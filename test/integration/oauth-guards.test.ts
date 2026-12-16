@@ -9,7 +9,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "../../src/control-plane/constants";
 import { parseAuthRootSecret } from "../../src/control-plane/crypto";
-import type { MagicLinkMail } from "../../src/control-plane/magic-link-mail";
+import type { ChallengeMail } from "../../src/control-plane/challenge-mail";
 import { toTimestamp } from "../../src/control-plane/pg-time";
 import { scanResidue } from "../../scripts/account-lib/residue";
 import type { SecurityMail } from "../../src/control-plane/security-mail";
@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 interface Sent {
-  mail: MagicLinkMail[];
+  mail: ChallengeMail[];
   security: SecurityMail[];
 }
 
@@ -63,7 +63,7 @@ async function send(
       newId: mintReadingId,
     },
     auth: {
-      sendMagicLink: async (message) => void init.sent?.mail.push(message),
+      sendChallengeMail: async (message) => void init.sent?.mail.push(message),
       sendSecurityMail: async (message) => void init.sent?.security.push(message),
     },
   });
@@ -96,15 +96,23 @@ async function signIn(redemptionId: string): Promise<Session> {
   const sent: Sent = { mail: [], security: [] };
   const origin = { origin: BASE };
   await send("/api/auth/challenge", { method: "POST", json: { email: EMAIL }, headers: origin, sent });
-  const redeemed = await send("/api/auth/redeem", {
+  const mail = sent.mail[0];
+  if (mail?.kind !== "login") throw new Error("expected a sign-in mail");
+  const redeemed = await send("/api/auth/redeem-code", {
     method: "POST",
-    json: { credential: sent.mail[0]!.verifyUrl.split("#")[1], redemption_id: redemptionId },
+    json: { email: EMAIL, code: mail.code, redemption_id: redemptionId },
     headers: origin,
   });
   expect(redeemed.status, "sign in").toBe(200);
   const cookie = `${SESSION_COOKIE_NAME}=${new RegExp(`${SESSION_COOKIE_NAME}=([^;]+)`).exec(redeemed.headers.get("set-cookie") ?? "")![1]}`;
   const who = (await (await send("/api/whoami", { headers: { cookie } })).json()) as { csrf_token: string; tenant_id: string };
   return { cookie, csrf: who.csrf_token, tenant: who.tenant_id };
+}
+
+function emailChangeCredential(sent: Sent): string {
+  const mail = sent.mail[0];
+  if (mail?.kind !== "email_change") throw new Error("expected an email-change mail");
+  return mail.verifyUrl.split("#")[1]!;
 }
 
 async function pkce() {
@@ -322,7 +330,7 @@ describe("oauth: approve and exchange", () => {
     expect(change.status).toBe(200);
     const redeemed = await send("/api/auth/redeem", {
       method: "POST",
-      json: { credential: sent.mail[0]!.verifyUrl.split("#")[1], redemption_id: "clm_oauth_emailchange_redeem" },
+      json: { credential: emailChangeCredential(sent), redemption_id: "clm_oauth_emailchange_redeem" },
       headers: sessionHeaders(session),
     });
     expect(redeemed.status, "email change completes").toBe(200);
@@ -480,7 +488,7 @@ describe("oauth: consent", () => {
       if (call === 1) {
         const redeemed = await send("/api/auth/redeem", {
           method: "POST",
-          json: { credential: sent.mail[0]!.verifyUrl.split("#")[1], redemption_id: "clm_oauth_race_redeem" },
+          json: { credential: emailChangeCredential(sent), redemption_id: "clm_oauth_race_redeem" },
           headers: sessionHeaders(confirming),
         });
         expect(redeemed.status, "email change completes").toBe(200);

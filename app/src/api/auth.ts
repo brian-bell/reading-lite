@@ -3,7 +3,7 @@ import { parseTurnstileSiteKey } from "../auth/turnstile";
 import { apiFetch } from "./client";
 import { apiErrorOf } from "./errors";
 
-// Magic-link sign-in and sign-out. Browser only.
+// Sign-in by emailed code, email-change confirmation, and sign-out. Browser only.
 
 export interface LoginOptions {
   turnstile_site_key: string | null;
@@ -37,7 +37,7 @@ export async function getLoginOptions(queryClient: QueryClient): Promise<LoginOp
   return { turnstile_site_key: parseTurnstileSiteKey((body as { turnstile_site_key: unknown }).turnstile_site_key) };
 }
 
-export async function requestLoginLink(
+export async function requestLoginCode(
   queryClient: QueryClient,
   email: string,
   turnstileToken?: string | null,
@@ -48,17 +48,21 @@ export async function requestLoginLink(
     "/api/auth/challenge",
     jsonPost(token ? { email, turnstile_token: token } : { email }),
   );
-  if (!response.ok) throw await apiErrorOf(response, "failed to request sign-in link");
+  if (!response.ok) throw await apiErrorOf(response, "failed to request sign-in code");
 }
 
-/** Sets the session cookie on success. The caller reloads identity. */
-export async function redeemLoginLink(queryClient: QueryClient, credential: string, redemptionId: string): Promise<void> {
+/** Confirms an email change with its emailed link, in the signed-in browser that asked for it. */
+export async function confirmEmailChangeLink(
+  queryClient: QueryClient,
+  credential: string,
+  redemptionId: string,
+): Promise<void> {
   const response = await apiFetch(
     queryClient,
     "/api/auth/redeem",
     jsonPost({ credential, redemption_id: redemptionId }),
   );
-  if (!response.ok) throw await apiErrorOf(response, "failed to complete sign-in");
+  if (!response.ok) throw await apiErrorOf(response, "failed to confirm the email change");
 }
 
 /** Sign in by typing the emailed code. Sets the session cookie on success; the caller reloads identity. */

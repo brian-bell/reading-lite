@@ -27,7 +27,6 @@ import { Route as AuthedLibraryRouteImport } from './routes/_authed/library'
 import { Route as AuthedSaveRouteImport } from './routes/_authed/save'
 import { Route as AuthedThreadsRouteImport } from './routes/_authed/threads'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
-import { Route as LoginVerifyRouteImport } from './routes/login_.verify'
 import { Route as SamplesIdRouteImport } from './routes/samples_.$id'
 import { Route as AuthedAccountProviderRouteImport } from './routes/_authed/account.provider'
 import { Route as AuthedAccountSecurityRouteImport } from './routes/_authed/account.security'
@@ -124,11 +123,6 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/auth/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LoginVerifyRoute = LoginVerifyRouteImport.update({
-  id: '/login_/verify',
-  path: '/login/verify',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SamplesIdRoute = SamplesIdRouteImport.update({
   id: '/samples_/$id',
   path: '/samples/$id',
@@ -178,7 +172,6 @@ export interface FileRoutesByFullPath {
   '/save': typeof AuthedSaveRoute
   '/threads': typeof AuthedThreadsRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/login/verify': typeof LoginVerifyRoute
   '/samples/$id': typeof SamplesIdRoute
   '/account/provider': typeof AuthedAccountProviderRoute
   '/account/security': typeof AuthedAccountSecurityRoute
@@ -204,7 +197,6 @@ export interface FileRoutesByTo {
   '/save': typeof AuthedSaveRoute
   '/threads': typeof AuthedThreadsRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/login/verify': typeof LoginVerifyRoute
   '/samples/$id': typeof SamplesIdRoute
   '/account/provider': typeof AuthedAccountProviderRoute
   '/account/security': typeof AuthedAccountSecurityRoute
@@ -232,7 +224,6 @@ export interface FileRoutesById {
   '/_authed/save': typeof AuthedSaveRoute
   '/_authed/threads': typeof AuthedThreadsRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/login_/verify': typeof LoginVerifyRoute
   '/samples_/$id': typeof SamplesIdRoute
   '/_authed/account/provider': typeof AuthedAccountProviderRoute
   '/_authed/account/security': typeof AuthedAccountSecurityRoute
@@ -260,7 +251,6 @@ export interface FileRouteTypes {
     | '/save'
     | '/threads'
     | '/auth/verify'
-    | '/login/verify'
     | '/samples/$id'
     | '/account/provider'
     | '/account/security'
@@ -286,7 +276,6 @@ export interface FileRouteTypes {
     | '/save'
     | '/threads'
     | '/auth/verify'
-    | '/login/verify'
     | '/samples/$id'
     | '/account/provider'
     | '/account/security'
@@ -313,7 +302,6 @@ export interface FileRouteTypes {
     | '/_authed/save'
     | '/_authed/threads'
     | '/auth/verify'
-    | '/login_/verify'
     | '/samples_/$id'
     | '/_authed/account/provider'
     | '/_authed/account/security'
@@ -332,7 +320,6 @@ export interface RootRouteChildren {
   SamplesRoute: typeof SamplesRoute
   TermsRoute: typeof TermsRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
-  LoginVerifyRoute: typeof LoginVerifyRoute
   SamplesIdRoute: typeof SamplesIdRoute
 }
 
@@ -464,13 +451,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/login_/verify': {
-      id: '/login_/verify'
-      path: '/login/verify'
-      fullPath: '/login/verify'
-      preLoaderRoute: typeof LoginVerifyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/samples_/$id': {
       id: '/samples_/$id'
       path: '/samples/$id'
@@ -563,7 +543,6 @@ const rootRouteChildren: RootRouteChildren = {
   SamplesRoute: SamplesRoute,
   TermsRoute: TermsRoute,
   AuthVerifyRoute: AuthVerifyRoute,
-  LoginVerifyRoute: LoginVerifyRoute,
   SamplesIdRoute: SamplesIdRoute,
 }
 export const routeTree = rootRouteImport
