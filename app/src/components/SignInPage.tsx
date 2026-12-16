@@ -1,19 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { getLoginOptions, redeemLoginCode, requestLoginLink } from "../api/auth";
+import { getLoginOptions, redeemLoginCode, requestLoginCode } from "../api/auth";
 import { ApiError } from "../api/errors";
-import { consumeReturnPath, rememberReturnPath } from "../auth/return-path";
+import { safeReturnPath } from "../auth/return-path";
 import { completeSignIn } from "../auth/session";
 import { whoamiQueryOptions } from "../identity-query";
 import { LoginLegalLinks } from "./LegalPages";
 import { PageHeading } from "./PageHeading";
 import { TurnstileWidget } from "./TurnstileWidget";
 
-// Magic-link request (acceptance matrix, `/login`): Turnstile when configured,
-// `next` remembered for the tab that opens the link, and step-up with the
-// signed-in email locked. Once the mail is sent, its code can be typed here: a
-// window inside another app cannot receive the link, which opens elsewhere.
+// Sign-in by emailed code (acceptance matrix, `/login`): Turnstile when
+// configured, and step-up with the signed-in email locked. Once the mail is
+// sent, its code is typed here and this same window goes on to `next`. The
+// mail has no link (ADR 0001).
 
 const loginOptionsQueryKey = ["login-options"] as const;
 
@@ -40,9 +40,9 @@ export function SignInPage({ next, stepUp }: { next?: string; stepUp?: boolean }
     <div className="page auth-page">
       <PageHeading>Sign in</PageHeading>
       {lockedEmail ? (
-        <p className="auth-lede">Confirm it’s you. We’ll email a fresh sign-in link and code to this address.</p>
+        <p className="auth-lede">Confirm it’s you. We’ll email a fresh sign-in code to this address.</p>
       ) : (
-        <p className="auth-lede">We’ll email you a sign-in link and code. No password needed.</p>
+        <p className="auth-lede">We’ll email you a sign-in code. No password needed.</p>
       )}
       <SignInForm next={next} lockedEmail={lockedEmail} />
       <LoginLegalLinks />
@@ -81,21 +81,19 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
     event.preventDefault();
     if (submittingRef.current || optionsBlocked || widgetError != null) return;
     if (siteKey != null && !turnstileToken) {
-      setError("Complete the check before requesting a link.");
+      setError("Complete the check before requesting a code.");
       return;
     }
     submittingRef.current = true;
     setSubmitting(true);
     setError(null);
-    // Before the request, so a link opened quickly in a new tab still finds it.
-    rememberReturnPath(next);
     try {
-      await requestLoginLink(queryClient, emailValue, turnstileToken);
+      await requestLoginCode(queryClient, emailValue, turnstileToken);
       setSentTo(emailValue);
       setSendCount((count) => count + 1);
     } catch (e) {
       setSentTo(null);
-      setError(e instanceof Error ? e.message : "failed to request sign-in link");
+      setError(e instanceof Error ? e.message : "failed to request sign-in code");
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -143,7 +141,7 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
             className={sentTo === null ? "button button-primary" : "button"}
             disabled={submitBlocked}
           >
-            Email me a link
+            Email me a code
           </button>
           {options.isPending ? <span className="form-hint">Loading sign-in options…</span> : null}
         </div>
@@ -162,7 +160,7 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
         />
       ) : null}
       <p className="form-status" role="status">
-        {sentTo !== null ? "If that address can sign in, we sent a short-lived link and code." : null}
+        {sentTo !== null ? "If that address can sign in, we sent a short-lived code." : null}
       </p>
       {error ? (
         <p className="form-error" role="alert">
@@ -175,7 +173,7 @@ export function SignInForm({ next, lockedEmail }: { next?: string; lockedEmail?:
 }
 
 const CODE_REFUSED =
-  "That code didn’t work. A code stops working after 15 minutes, after five wrong tries, or once its link is used.";
+  "That code didn’t work. A code works once and stops after 15 minutes, after five wrong tries, or when a newer one is sent.";
 
 function SignInCodeForm({ email, next }: { email: string; next?: string }) {
   const queryClient = useQueryClient();
@@ -204,7 +202,7 @@ function SignInCodeForm({ email, next }: { email: string; next?: string }) {
       redemptionId.current ??= `clm_${crypto.randomUUID()}`;
       await redeemLoginCode(queryClient, { email, code: digits, redemptionId: redemptionId.current });
       if (!(await completeSignIn(queryClient))) throw new Error("failed to complete sign-in");
-      await router.navigate({ href: consumeReturnPath(next), replace: true });
+      await router.navigate({ href: safeReturnPath(next) ?? "/", replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setError(CODE_REFUSED);
       else if (e instanceof ApiError && e.status === 429) setError("Too many tries. Wait a few minutes, then try again.");

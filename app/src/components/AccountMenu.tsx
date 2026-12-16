@@ -16,7 +16,7 @@ export type AccountState =
   | { status: "signed-out" }
   | { status: "unknown" };
 
-const SIGN_IN_PATHS = new Set(["/login", "/login/verify", "/auth/verify"]);
+const SIGN_IN_PATHS = new Set(["/login", "/auth/verify"]);
 
 export function AccountArea({
   account,

@@ -26,11 +26,10 @@ reading-lite-gh340.4); staging deploys to `staging.readinglite.ai` and
 `staging.readinglite.app` by manual dispatch. See
 [New-frontend hosts](../docs/operations.md#new-frontend-hosts).
 
-To sign in locally, request a link at `http://127.0.0.1:5174/login` and open
-`verify_url` from `/api/dev/mailbox?email=…` on the backend. The backend builds
-that link from `WEB_BASE_URL`, which `wrangler.toml` points at this dev server
-(`http://127.0.0.1:5174`). The session cookie ignores the port, but the stored
-return path is per origin.
+To sign in locally, request a code at `http://127.0.0.1:5174/login` and type
+the `code` from `/api/dev/mailbox?email=…` on the backend. An email-change
+mail's `verify_url` there is built from `WEB_BASE_URL`, which `wrangler.toml`
+points at this dev server (`http://127.0.0.1:5174`).
 
 ## Rules this package enforces
 
@@ -77,20 +76,21 @@ return path is per origin.
   token from the caller's QueryClient, never from module state. Local
   `npm run dev` reaches the backend's `npm run dev` for both paths; the smoke
   tests bind a stub entrypoint (`smoke/backend-stub.js`).
-- **Sign-in.** `/login` requests a magic link (Turnstile when login-options
+- **Sign-in.** `/login` requests a sign-in code (Turnstile when login-options
   returns a site key; `?step_up=1` locks the signed-in email). After sending,
-  the same form takes the mail's eight-digit code and signs in this window, for
-  a window inside another app that the link cannot reach. `/auth/verify`,
-  the mailed path, and its `/login/verify` alias redeem the fragment credential
-  only on Continue. Return paths go through `src/auth/return-path.ts`: an
+  the same form takes the mail's eight-digit code and signs in this window;
+  the code is the only way to sign in. `/auth/verify` is the email-change
+  link's page and redeems its fragment credential only on Continue; opened
+  without `purpose=email_change`, as an old sign-in link would be, it strips
+  the fragment and points to `/login`. Return paths go through
+  `src/auth/return-path.ts`: an
   allowlist of `/`, `/library` (`q`, `tag`, `offset`), `/readings/:id`
   (`view`), `/save`, `/inbox`, `/inbox/:id`, `/threads`, `/threads/:id`,
   `/catalog` (`kind`, `q`, `offset`, and one facet), `/digest`,
   `/account/security`, and `/account/provider`, with other parameters
-  dropped; a stored `/` with library parameters is rewritten to `/library`.
-  The path is stored in
-  localStorage when a link is requested, for the tab that opens the link, and
-  cleared whenever it is consumed. Pages under `src/routes/_authed` redirect a
+  dropped; a `/` with library parameters is rewritten to `/library`. The code
+  is typed in the window that holds `?next=`, so nothing is stored. Pages
+  under `src/routes/_authed` redirect a
   signed-out reader to `/login?next=<URL>`; signed out, the landing renders in
   place.
 - **Session state.** `src/auth/session.ts` builds the request's QueryClient.
@@ -132,7 +132,7 @@ return path is per origin.
   time zone. Email change posts `/api/auth/email-change` (pinned; the backend
   checks the pin before recent-auth) and shows the SPA's generic "check your
   inbox". Its 401 or 403 is the recent-auth gate, so the section offers a
-  fresh sign-in link (`/login?step_up=1&next=/account/security`) instead of
+  fresh sign-in code (`/login?step_up=1&next=/account/security`) instead of
   the permission page; a 403 whose whoami re-read finds another account is
   the account-changed page. Offline and 5xx keep the typed address and retry
   it. The emailed link (`/auth/verify?purpose=email_change`, no `next`)
@@ -142,7 +142,7 @@ return path is per origin.
   `DELETE /api/account` with `{ "confirm": "delete" }` once the reader types
   `delete` in the modal (`ConfirmDialog`'s `confirmPhrase`). The request is
   pinned with `x-expected-tenant`, which the backend checks before recent
-  authentication. A step-up 403 shows the fresh-sign-in link
+  authentication. A step-up 403 links to a fresh sign-in code
   (`/login?step_up=1&next=/account/security`); 403 and 412 are the shared
   state pages; offline and 5xx stay in the section, where Retry reopens the
   dialog instead of resending. Success calls `closeAccount`

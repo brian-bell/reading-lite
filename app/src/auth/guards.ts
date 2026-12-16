@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 import type { Identity } from "../identity";
 import { whoamiQueryOptions } from "../identity-query";
-import { clearReturnPath, loginHref, safeReturnPath } from "./return-path";
+import { loginHref, safeReturnPath } from "./return-path";
 
 // Route beforeLoad checks. Identity comes from the request's whoami query:
 // cached after the first read, through the backend entrypoint on the server
@@ -55,7 +55,5 @@ export async function redirectSignedInFromLogin({
   // Signed out (null) shows the form; unavailable (undefined) shows its own
   // retryable state on the page. Neither is a reason to redirect.
   if (!(await identityOf(context.queryClient))) return;
-  // This path is consumed here, so an older stored one must not outlive it.
-  clearReturnPath();
   throw redirect({ href: safeReturnPath(search.next) ?? "/", replace: true });
 }

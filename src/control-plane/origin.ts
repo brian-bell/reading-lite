@@ -2,8 +2,9 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 /**
  * Public origins this project serves. Production dual-serves the two public
- * apexes; staging dual-serves its two public subdomains. A login started on
- * any of them must mail its magic link back to that host — see `publicWebBase`.
+ * apexes; staging dual-serves its two public subdomains. An email change
+ * requested on any of them must mail its link back to that host — see
+ * `publicWebBase`.
  * Deliberately a code constant rather than the operator-set
  * `MCP_ALLOWED_ORIGINS`: widening which browsers may call `/mcp` should not
  * also widen where auth mail can point. Matching is whole-origin, so `www.`

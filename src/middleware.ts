@@ -74,7 +74,7 @@ export const requirePrincipal = (nowMs: () => number): MiddlewareHandler<AppBind
 };
 
 /**
- * Session principals only. Fresh magic-link confirmation within `windowMs`
+ * Session principals only. A fresh sign-in within `windowMs`
  * (10 minutes unless the route passes its own). Not mounted on corpus routes.
  */
 export const requireRecentAuth = (nowMs: () => number, windowMs?: number): MiddlewareHandler<AppBindings> => {

@@ -325,6 +325,16 @@ user gestures remain a residual risk; the one-time 15-minute window bounds it.
 > into a lure in a way a link fragment is not, so the mail says never to send
 > it to anyone.
 
+> **Amended again 2026-12-15:** the emailed sign-in link is retired; the code
+> is the only way to sign in. A login challenge stores no link secret, the
+> login mail carries the code and no link, and `POST /api/auth/redeem` refuses
+> a login challenge, so a link mailed before the change stops working (the
+> migration clears stored login secrets). After five wrong guesses the owner
+> requests a new code; the per-address send limit still bounds guessing at 25
+> per 15 minutes. `/auth/verify` stays for the email-change link, which needs
+> the signed-in browser and is not a way to sign in, and tells anyone who
+> opens an old sign-in link to request a code.
+
 Session cookies are host-only `__Host-` cookies with `Secure`, `HttpOnly`,
 `Path=/`, and `SameSite=Lax`. A new session is issued after redemption; no
 pre-auth session is promoted. Session-authenticated mutations additionally

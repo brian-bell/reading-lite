@@ -1,7 +1,7 @@
 import { isCloudAuthEnv } from "./auth-rate-guard";
 
 /**
- * Cloudflare Turnstile siteverify for open-mode magic-link challenges.
+ * Cloudflare Turnstile siteverify for open-mode sign-in challenges.
  *
  * Local (and tests) skip verification when `TURNSTILE_SECRET_KEY` is unset
  * (fail-open). Staging/production fail-closed: missing secret, siteverify

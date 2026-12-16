@@ -1,8 +1,8 @@
 import {
+  CHALLENGE_TTL_MS,
   EMAIL_CHANGE_PURPOSE,
   LOGIN_CODE_DIGITS,
   LOGIN_PURPOSE,
-  MAGIC_LINK_TTL_MS,
   type AuthChallengePurpose,
 } from "./constants";
 import { formatCredential, mintDigitCode, mintSecretHex, type RandomBytes } from "./credential";
@@ -48,13 +48,14 @@ export interface IssueLoginChallengeInput {
   newUuid?: UuidSource;
 }
 
-export type IssueChallengeResult =
-  | { kind: "issued"; challengeId: ChallengeId; credential: string; deliveryEmail: string }
+/** A login challenge is redeemed only by the code its mail carries; it has no link (ADR 0001). */
+export type IssueLoginChallengeResult =
+  | { kind: "issued"; challengeId: ChallengeId; code: string; deliveryEmail: string }
   | { kind: "skipped" };
 
-/** A login challenge's mail also carries a code to type where the link cannot be opened. */
-export type IssueLoginChallengeResult =
-  | (Extract<IssueChallengeResult, { kind: "issued" }> & { code: string })
+/** An email-change challenge is confirmed by the link its mail carries. */
+export type IssueEmailChangeChallengeResult =
+  | { kind: "issued"; challengeId: ChallengeId; credential: string; deliveryEmail: string }
   | { kind: "skipped" };
 
 /** What the code's HMAC covers: the challenge id keeps one code's digest from matching another's. */
@@ -81,14 +82,12 @@ export async function issueLoginChallenge(
   const deliveryEmail = emailDisplay;
 
   const challengeId = mintChallengeId(input.newUuid);
-  const secret = mintSecretHex(input.randomBytes);
-  const secretHmac = await hmacHex(await deriveHmacKey(input.authRoot, "magic_link"), secret);
   const code = mintDigitCode(LOGIN_CODE_DIGITS, input.randomBytes);
   const codeHmac = await hmacHex(
     await deriveHmacKey(input.authRoot, "login_code"),
     loginCodeMessage(challengeId, code),
   );
-  const expiresAtMs = input.nowMs + MAGIC_LINK_TTL_MS;
+  const expiresAtMs = input.nowMs + CHALLENGE_TTL_MS;
 
   const revoke = {
     sql: `UPDATE auth_challenges
@@ -99,15 +98,14 @@ export async function issueLoginChallenge(
   const insert = {
     sql: `INSERT INTO auth_challenges (
             id, purpose, email_canonical, email_display, user_id,
-            secret_hmac, hash_key_version, issued_at, expires_at, state, code_hmac
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?)`,
+            hash_key_version, issued_at, expires_at, state, code_hmac
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?)`,
     params: [
       challengeId,
       LOGIN_PURPOSE,
       input.emailCanonical,
       emailDisplay,
       userId,
-      secretHmac,
       input.authRoot.version,
       toTimestamp(input.nowMs),
       toTimestamp(expiresAtMs),
@@ -118,13 +116,7 @@ export async function issueLoginChallenge(
   if (!(await issueNewestOnly(db, [challengeAddressKey(LOGIN_PURPOSE, input.emailCanonical)], [revoke, insert]))) {
     throw new Error("failed to persist login challenge");
   }
-  return {
-    kind: "issued",
-    challengeId,
-    credential: formatCredential(challengeId, secret),
-    deliveryEmail,
-    code,
-  };
+  return { kind: "issued", challengeId, code, deliveryEmail };
 }
 
 export interface IssueEmailChangeChallengeInput {
@@ -141,11 +133,11 @@ export interface IssueEmailChangeChallengeInput {
 export async function issueEmailChangeChallenge(
   db: ControlPlaneDb,
   input: IssueEmailChangeChallengeInput,
-): Promise<IssueChallengeResult> {
+): Promise<IssueEmailChangeChallengeResult> {
   const challengeId = mintChallengeId(input.newUuid);
   const secret = mintSecretHex(input.randomBytes);
   const secretHmac = await hmacHex(await deriveHmacKey(input.authRoot, "magic_link"), secret);
-  const expiresAtMs = input.nowMs + MAGIC_LINK_TTL_MS;
+  const expiresAtMs = input.nowMs + CHALLENGE_TTL_MS;
 
   const revoke = {
     sql: `UPDATE auth_challenges
@@ -199,7 +191,8 @@ export interface ChallengeRow {
   email_display: string;
   user_id: string | null;
   bound_session_id: string | null;
-  secret_hmac: string;
+  /** The link's secret: email-change challenges only. */
+  secret_hmac: string | null;
   hash_key_version: number;
   issued_at_ms: number;
   expires_at_ms: number;
@@ -209,6 +202,7 @@ export interface ChallengeRow {
   consumed_at_ms: number | null;
   completed_user_id: string | null;
   completed_session_id: string | null;
+  /** The typed code's: login challenges only. */
   code_hmac: string | null;
   code_attempts: number;
 }
@@ -221,8 +215,8 @@ type ChallengeDbRow = Omit<ChallengeRow, "issued_at_ms" | "expires_at_ms" | "cla
 };
 
 // `forUpdate` locks the row for the caller's transaction: redeem holds it
-// from its first read to its last write, so parallel redeems of one link run
-// one after the other, as they did on D1's single writer.
+// from its first read to its last write, so parallel redeems of one challenge
+// run one after the other, as they did on D1's single writer.
 export async function lookupChallenge(
   db: ControlPlaneDb,
   challengeId: string,

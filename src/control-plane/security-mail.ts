@@ -34,7 +34,7 @@ export function renderSecurityMail(content: SecurityMailContent): { subject: str
     const lines = [
       `An API key for ${name} was saved to your reading-lite account.`,
       "If you did this, no action is needed.",
-      "If you did not, replace or remove the key on the Provider page, revoke other browser sessions, and request a new sign-in link immediately.",
+      "If you did not, replace or remove the key on the Provider page, revoke other browser sessions, and request a new sign-in code immediately.",
     ];
     return {
       subject: "reading-lite: provider key saved",
@@ -48,12 +48,12 @@ export function renderSecurityMail(content: SecurityMailContent): { subject: str
     const text = [
       "The login email for your reading-lite account was changed.",
       "If you did this, no action is needed.",
-      "If you did not, request a new sign-in link immediately.",
+      "If you did not, request a new sign-in code immediately.",
     ].join("\n");
     const html = [
       "<p>The login email for your reading-lite account was changed.</p>",
       "<p>If you did this, no action is needed.</p>",
-      "<p>If you did not, request a new sign-in link immediately.</p>",
+      "<p>If you did not, request a new sign-in code immediately.</p>",
     ].join("\n");
     return { subject, html, text };
   }
@@ -62,12 +62,12 @@ export function renderSecurityMail(content: SecurityMailContent): { subject: str
     const text = [
       "A new API key was created for your reading-lite account.",
       "If you did this, no action is needed.",
-      "If you did not, revoke unused keys, revoke other browser sessions, and request a new sign-in link immediately.",
+      "If you did not, revoke unused keys, revoke other browser sessions, and request a new sign-in code immediately.",
     ].join("\n");
     const html = [
       "<p>A new API key was created for your reading-lite account.</p>",
       "<p>If you did this, no action is needed.</p>",
-      "<p>If you did not, revoke unused keys, revoke other browser sessions, and request a new sign-in link immediately.</p>",
+      "<p>If you did not, revoke unused keys, revoke other browser sessions, and request a new sign-in code immediately.</p>",
     ].join("\n");
     return { subject, html, text };
   }
@@ -92,12 +92,12 @@ export function renderSecurityMail(content: SecurityMailContent): { subject: str
   const text = [
     "All browser sessions for your reading-lite account were revoked.",
     "If you did this, no action is needed.",
-    "If you did not, request a new sign-in link immediately.",
+    "If you did not, request a new sign-in code immediately.",
   ].join("\n");
   const html = [
     "<p>All browser sessions for your reading-lite account were revoked.</p>",
     "<p>If you did this, no action is needed.</p>",
-    "<p>If you did not, request a new sign-in link immediately.</p>",
+    "<p>If you did not, request a new sign-in code immediately.</p>",
   ].join("\n");
   return { subject, html, text };
 }
@@ -134,7 +134,7 @@ export async function deliverSecurityMail(
     } else if (env.APP_ENV === "staging" || env.APP_ENV === "production") {
       await sendAuthMailViaResend(env, message);
     } else if (env.LOCAL_MAIL_SINK === "1") {
-      // Do not write into dev_mail_outbox: that table is the magic-link mailbox.
+      // Do not write into dev_mail_outbox: that table is the sign-in and email-change mailbox.
       logAuthEvent("security_mail_local", { email: input.emailDisplay, kind: input.kind });
     } else {
       logAuthEvent("security_mail_skipped", { email: input.emailDisplay, kind: input.kind });

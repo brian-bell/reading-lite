@@ -1,37 +1,34 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { redeemLoginLink } from "../api/auth";
+import { confirmEmailChangeLink } from "../api/auth";
 import { fetchIdentity } from "../api/client";
 import { ApiError } from "../api/errors";
-import { ACCOUNT_SECURITY_PATH, consumeReturnPath } from "../auth/return-path";
+import { ACCOUNT_SECURITY_PATH } from "../auth/return-path";
 import { completeSignIn } from "../auth/session";
 import { whoamiQueryKey } from "../identity";
 import { PageHeading } from "./PageHeading";
 
-// Magic-link redemption on /auth/verify (the emailed link) and /login/verify
-// (acceptance matrix). The credential is in the fragment, which never reaches
-// the server, so the server renders the page with Continue held; the browser
-// captures the fragment, removes it from the address bar, and redeems only on
-// Continue. Afterwards the reader goes to `next`, or the path remembered by the
-// tab that requested the link, or the library.
+// The emailed link on /auth/verify. Only an email change mails one
+// (purpose=email_change); sign-in mails a code instead (ADR 0001), so any other
+// link here is an old sign-in link and the page sends the reader to /login.
+// The credential is in the fragment, which never reaches the server, so the
+// server renders the page with Continue held; the browser captures the
+// fragment, removes it from the address bar, and redeems only on Continue.
+// Confirming returns to the account page the change was asked for on.
 
 const EMAIL_CHANGE_PURPOSE = "email_change";
 const EMAIL_CHANGE_HINT = "Open this link in the signed-in browser that requested the email change.";
 
 export interface VerifySearch {
-  next?: string;
   purpose?: string;
 }
 
 export function validateVerifySearch(search: Record<string, unknown>): VerifySearch {
-  return {
-    next: typeof search.next === "string" ? search.next : undefined,
-    purpose: typeof search.purpose === "string" ? search.purpose : undefined,
-  };
+  return { purpose: typeof search.purpose === "string" ? search.purpose : undefined };
 }
 
-export function VerifyPage({ next, purpose }: { next?: string; purpose?: string }) {
+export function VerifyPage({ purpose }: { purpose?: string }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const navigate = useNavigate();
@@ -42,11 +39,10 @@ export function VerifyPage({ next, purpose }: { next?: string; purpose?: string 
   const redemptionId = useRef<string | null>(null);
   // The credential lives here and not in module state: this module is loaded
   // during server renders too, where a module-level value is shared by every
-  // request, and single-use sign-in material must never outlive one (#384
-  // review). A ref survives the cleanup and re-run of a StrictMode remount,
-  // which is the reason the captured value outlives the URL at all.
+  // request, and single-use material must never outlive one (#384 review). A
+  // ref survives the cleanup and re-run of a StrictMode remount, which is the
+  // reason the captured value outlives the URL at all.
   const held = useRef("");
-  const emailChange = purpose === EMAIL_CHANGE_PURPOSE;
 
   useEffect(() => {
     const { pathname, search, hash, state } = router.history.location;
@@ -59,39 +55,46 @@ export function VerifyPage({ next, purpose }: { next?: string; purpose?: string 
     router.history.replace(`${pathname}${search}`, state);
   }, [router]);
 
+  if (purpose !== EMAIL_CHANGE_PURPOSE) {
+    return (
+      <div className="page auth-page">
+        <PageHeading>Sign in</PageHeading>
+        <p className="auth-lede">Sign-in links no longer work. We email you a code to type instead.</p>
+        <div className="form-actions">
+          <a className="button button-primary" href="/login">
+            Get a sign-in code
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   async function onContinue() {
     if (!credential) return;
     setBusy(true);
     setError(null);
     try {
-      if (emailChange) {
-        // An email change is the one redemption the backend gates on CSRF, and
-        // apiFetch takes that token from the cached identity. Cache what this
-        // read returns rather than reading past the cache, or a cold or errored
-        // whoami sends no token and the backend answers 403 (#384 review).
-        const identity = await fetchIdentity();
-        queryClient.setQueryData(whoamiQueryKey, identity);
-        if (!identity) {
-          setError(EMAIL_CHANGE_HINT);
-          return;
-        }
-      }
-      redemptionId.current ??= `clm_${crypto.randomUUID()}`;
-      await redeemLoginLink(queryClient, credential, redemptionId.current);
-      held.current = "";
-      if (!(await completeSignIn(queryClient))) throw new Error("failed to complete sign-in");
-      // The emailed email-change link carries no `next`; it was asked for on
-      // the account page, so that is where confirming it returns.
-      await navigate({
-        href: consumeReturnPath(next ?? (emailChange ? ACCOUNT_SECURITY_PATH : undefined)),
-        replace: true,
-      });
-    } catch (e) {
-      if (emailChange && e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+      // An email change is gated on CSRF, and apiFetch takes that token from
+      // the cached identity. Cache what this read returns rather than reading
+      // past the cache, or a cold or errored whoami sends no token and the
+      // backend answers 403 (#384 review).
+      const identity = await fetchIdentity();
+      queryClient.setQueryData(whoamiQueryKey, identity);
+      if (!identity) {
         setError(EMAIL_CHANGE_HINT);
         return;
       }
-      setError(e instanceof Error ? e.message : "failed to complete sign-in");
+      redemptionId.current ??= `clm_${crypto.randomUUID()}`;
+      await confirmEmailChangeLink(queryClient, credential, redemptionId.current);
+      held.current = "";
+      if (!(await completeSignIn(queryClient))) throw new Error("failed to confirm the email change");
+      await navigate({ href: ACCOUNT_SECURITY_PATH, replace: true });
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setError(EMAIL_CHANGE_HINT);
+        return;
+      }
+      setError(e instanceof Error ? e.message : "failed to confirm the email change");
     } finally {
       setBusy(false);
     }
@@ -99,14 +102,14 @@ export function VerifyPage({ next, purpose }: { next?: string; purpose?: string 
 
   return (
     <div className="page auth-page">
-      <PageHeading>Complete sign-in</PageHeading>
+      <PageHeading>Confirm email change</PageHeading>
       {credential === "" ? (
         <p className="auth-lede">
-          This sign-in link is missing its secret. <a href="/login">Request a new link.</a>
+          This link is missing its secret. <a href={ACCOUNT_SECURITY_PATH}>Request the change again.</a>
         </p>
       ) : (
         <>
-          <p className="auth-lede">Confirm to finish signing in. This does nothing until you continue.</p>
+          <p className="auth-lede">Confirm to finish changing your sign-in email. This does nothing until you continue.</p>
           <div className="form-actions">
             <button
               type="button"

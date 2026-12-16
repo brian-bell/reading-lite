@@ -6,7 +6,7 @@ import { STEP_UP_LOGIN_HREF, stepUpLoginHref } from "../auth/return-path";
 // backend's `requireRecentAuth`: ten minutes for email change and account
 // deletion, 24 hours for API token create). The link is the SPA's step-up:
 // sign-in with the email locked, and back to /account/security once the new
-// link is opened (auth/return-path.ts), or at `next` when a page gives one.
+// code is typed (auth/return-path.ts), or at `next` when a page gives one.
 
 export function StepUpNotice({
   lead,
@@ -15,14 +15,14 @@ export function StepUpNotice({
 }: {
   lead?: ReactNode;
   className?: string;
-  /** Where the fresh link returns to; the account page when absent. */
+  /** Where signing in with the fresh code returns to; the account page when absent. */
   next?: string;
 }) {
   return (
     <p className={className} role="alert">
       {lead}
       {lead ? " " : null}
-      <Link to={next === undefined ? STEP_UP_LOGIN_HREF : stepUpLoginHref(next)}>Request a fresh sign-in link</Link> to confirm a sensitive change.
+      <Link to={next === undefined ? STEP_UP_LOGIN_HREF : stepUpLoginHref(next)}>Request a fresh sign-in code</Link> to confirm a sensitive change.
     </p>
   );
 }

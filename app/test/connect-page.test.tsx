@@ -169,7 +169,7 @@ describe("connect page", () => {
   it("offers a fresh sign-in that returns to this request when the sign-in is older than 24 hours", async () => {
     const backend = serve({ status: 200, json: { ...READ, recent_auth: false } });
     await renderPage();
-    const link = await screen.findByRole("link", { name: "Request a fresh sign-in link" });
+    const link = await screen.findByRole("link", { name: "Request a fresh sign-in code" });
     expect(link.getAttribute("href")).toBe(`/login?step_up=1&next=${encodeURIComponent(`/connect?request=${REQUEST}`)}`);
     expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(true);
     expect(backend.consents).toEqual([]);

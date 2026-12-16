@@ -240,7 +240,7 @@ export async function tearDownAccount(
   // (4) The rows, in one transaction that locks, re-checks, then deletes.
   return db.transaction(async (tx) => {
     // Challenges before the user row, because that is the order a login takes:
-    // `redeemLoginChallenge` locks the challenge and only then locks `users`
+    // `redeemLoginCode` locks the challenge and only then locks `users`
     // (`issueSessionForClaim`). Locking `users` first here would make the two
     // transactions a cycle, and PostgreSQL would resolve it by aborting one of
     // them — a login or this teardown, at random. `ORDER BY id` keeps two
@@ -463,10 +463,10 @@ function accountChallenges(
  *
  * - `AuthRateGuard` (a Durable Object, not a table) is a singleton of hashed,
  *   TTL-windowed email/IP counters with no tenant key to purge by.
- * - `dev_mail_outbox` holds `to_email` and magic-link URLs, but it is the
- *   local-only sink: `LOCAL_MAIL_SINK` is never enabled on staging or
- *   production, so the table is empty in every environment an account can
- *   actually be deleted in.
+ * - `dev_mail_outbox` holds `to_email`, sign-in codes and email-change links,
+ *   but it is the local-only sink: `LOCAL_MAIL_SINK` is never enabled on
+ *   staging or production, so the table is empty in every environment an
+ *   account can actually be deleted in.
  *
  * The audit row and both Durable Object purges have already run by the time
  * the transaction can refuse. A reactivated account therefore comes back with
