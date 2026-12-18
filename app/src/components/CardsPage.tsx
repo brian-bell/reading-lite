@@ -10,11 +10,11 @@ import { libraryQueryOptions } from "../library-query";
 import { originReturnState } from "../library-return";
 import { snapOffset } from "../library-search";
 import { libraryViewOf } from "../library-state";
-import { hostnameOf, noveltyLabel, savedOn } from "../reading-presentation";
+import { noveltyLabel, savedOn } from "../reading-presentation";
 import { readingQueryOptions } from "../reading-query";
 import { librarySchedule } from "../status-refresh";
 import { relationshipCount } from "../threads";
-import { ExternalLink } from "./ExternalLink";
+import { OriginalPageLink } from "./ExternalLink";
 import { Icon } from "./Icon";
 import { EmptyLibrary, libraryWatchKeyOf, useGraphRefreshOnSettle } from "./LibraryPage";
 import { PageHeading, PageStateFocus } from "./PageHeading";
@@ -283,15 +283,7 @@ function ReadingCard({ row }: { row: LibraryRow }) {
           </p>
         ) : null}
         <p className="reading-meta cards-meta">
-          {/^https?:\/\//i.test(row.url) ? (
-            <ExternalLink href={row.url} className="cards-source">
-              {hostnameOf(row.url)}
-              <Icon name="external" size={14} />
-              <span className="visually-hidden"> original page</span>
-            </ExternalLink>
-          ) : (
-            <span>{hostnameOf(row.url)}</span>
-          )}
+          <OriginalPageLink url={row.url} />
           {saved ? <span>{saved}</span> : null}
         </p>
         <h2 className="cards-title">

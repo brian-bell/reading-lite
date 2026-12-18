@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DESK_QUERY_ROOT } from "../desk";
 import { whoamiQueryKey, type Identity } from "../identity";
-import { hostnameOf, publishedOn, savedOn, sourceLabel } from "../reading-presentation";
+import { publishedOn, savedOn, sourceLabel } from "../reading-presentation";
 import { readingQueryOptions } from "../reading-query";
 import { catalogIndexQueryKey, catalogSearchOf } from "../catalog";
 import { THREADS_QUERY_ROOT, type Thread } from "../threads";
@@ -26,6 +26,7 @@ import { ContextJump, ReadingContext } from "./ReadingContext";
 import { ReadingDetails } from "./ReadingDetails";
 import { ReadingSource, type ImportCopyAction, type LoadedImages } from "./ReadingSource";
 import { BackToLibrary } from "./BackToLibrary";
+import { OriginalPageLink } from "./ExternalLink";
 import { ImportCopyDialog } from "./ImportCopyDialog";
 import {
   AccountChanged,
@@ -55,9 +56,9 @@ import { ViewTabs, tabId, type TabItem } from "./ViewTabs";
 // content, the novelty panel below either view, then the collapsed Details
 // section (#373). Connections and tensions sit beside the column on desktop
 // and after it on phones (#371). A ready reading's Reprocess sits in the
-// heading row (#410); Open original URL is still to come. Import a copy (#411)
-// is offered where the Worker could not read the page: a failed reading's
-// status card, and the Source view of a reading whose source is unavailable.
+// heading row (#410). Import a copy (#411) is offered where the Worker could
+// not read the page: a failed reading's status card, and the Source view of a
+// reading whose source is unavailable.
 
 export function ReadingPage({ id, view = "summary" }: { id: string; view?: ReadingView }) {
   // The route component is reused when a connection or history leads to
@@ -259,7 +260,9 @@ function ReadingSurface({
         <div className={reading.status === "ready" ? "reading-head reading-head-actions" : "reading-head"}>
           <PageHeading>{reading.title ?? reading.url}</PageHeading>
           <p className="reading-meta">
-            <span>{hostnameOf(reading.url)}</span>
+            <span>
+              <OriginalPageLink url={reading.url} />
+            </span>
             {published ? <span>{published}</span> : null}
             {saved ? <span>{saved}</span> : null}
             {source ? <span>{source}</span> : null}

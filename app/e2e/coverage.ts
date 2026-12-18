@@ -285,6 +285,11 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     // (reading-lite-kl7y.5), so the page is measured with both in place.
     stub: (page) => serveReadingsInBrowser(page),
     prepare: async (page) => {
+      // The site name links to the original page, as a card's does (cards.spec.ts owns how it opens).
+      await expect(page.getByRole("link", { name: "fieldnotes.example original page" })).toHaveAttribute(
+        "href",
+        "https://fieldnotes.example/2026/a-quieter-internet",
+      );
       const strip = page.getByRole("navigation", { name: "Thread" });
       await expect(strip.getByRole("link", { name: /^Earlier/ })).toBeVisible();
       await expect(strip.getByRole("link", { name: /^Later/ })).toBeVisible();
