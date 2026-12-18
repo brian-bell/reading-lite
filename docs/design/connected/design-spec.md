@@ -244,11 +244,11 @@ reading rows. Proposed shape, final name in the Phase 3 PR:
 
 ### Reading surface
 
-Order in the reading column: title, metadata line (hostname, saved date,
-"Imported Markdown" when applicable), tags, status card
+Order in the reading column: title, metadata line (hostname linking to the
+original page, saved date, "Imported Markdown" when applicable), tags, status card
 when active or failed, Summary/Source tabs, view content, novelty panel, then
-Details. Actions (Reprocess, Open original URL) sit in the heading row; on phones
-they move below the metadata.
+Details. Reprocess sits in the heading row; on phones it moves below the
+metadata.
 
 Details is one collapsed disclosure holding keywords, people, organizations,
 similarity numbers, "Open as file" for extracted and raw content, attempts, and

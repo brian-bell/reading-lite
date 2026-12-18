@@ -250,7 +250,8 @@ points at this dev server (`http://127.0.0.1:5174`).
   Opening the header and leaving through one of its links collapses it again;
   moving to another card first leaves it open. The site name in a card's meta
   line links to the reading's original page (`ExternalLink`: new tab, no
-  referrer, http and https only, a 44 px tap area that stops above the title). Above 650 px the header is the side column and there is no
+  referrer, http and https only, a 44 px tap area that stops above the title);
+  the reading page's metadata line has the same link. Above 650 px the header is the side column and there is no
   button. Signed in, `/` redirects once to `/cards` (with the saved card), or
   to `/desk` for a reader with no key and no readings; the Desk lives at
   `/desk`, and sign-in and the logo lead to Cards.
