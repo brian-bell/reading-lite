@@ -16,12 +16,13 @@ import { digestEnvelopeV1 } from "../../src/control-plane/digest-envelope";
 import { claimPendingDigestDelivery, getDigestDelivery } from "../../src/control-plane/digest-ledger";
 import { admitProcessReadingEnvelope, type ProcessReadingEnvelopeV1 } from "../../src/control-plane/envelope";
 import { archiveExportEnvelopeV1 } from "../../src/control-plane/export-envelope";
-import { parseUserId, type TenantContext } from "../../src/control-plane/ids";
+import { parseTenantId, parseUserId, type TenantContext } from "../../src/control-plane/ids";
 import { toTimestamp } from "../../src/control-plane/pg-time";
 import { accountWipeEnvelopeV1 } from "../../src/control-plane/wipe-envelope";
 import { readWipeProgress } from "../../src/control-plane/wipe-progress";
 import worker, { type Env } from "../../src/index";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
+import { pgModelCallStoreFor } from "../../src/modules/stores/postgres/model-call-store";
 import { tenantKeyRoot } from "../../src/modules/stores/tenant-root";
 import type { ListIndexItem } from "../../src/schemas/api";
 import type { Manifest } from "../../src/schemas/manifest";
@@ -36,6 +37,7 @@ import {
   insertSecondTenant,
   otherTenant,
 } from "../helpers/tenant-fixtures";
+import { testSql } from "../helpers/pg-fixtures";
 import { testReadingsFor } from "../helpers/test-readings";
 
 const NOW_MS = Date.parse("2026-09-03T12:00:00.000Z");
@@ -392,6 +394,28 @@ async function job() {
 async function readingEnvelope(claimed: TenantContext, tokenId: string): Promise<ProcessReadingEnvelopeV1> {
   return { version: 1, tenant: claimed, actor: { kind: "api_token", credentialId: tokenId }, job: await job() };
 }
+
+// Goal (REL-95 piece 1): a model call that finishes after an account is marked
+// for deletion leaves no row, through the real recorder rather than a staged insert.
+describe("model call records during account deletion", () => {
+  const record = (tenantId: string) =>
+    pgModelCallStoreFor(testSql(), { tenantId: parseTenantId(tenantId)! }).record({
+      id: crypto.randomUUID(), calledAtMs: NOW_MS, step: "summarize", readingId: ID_A,
+      partnerReadingId: null, attemptId: "at_late", provider: "openai", model: "gpt-5.6-luna", payer: "tenant",
+      tokens: null, chargedMicrodollars: 100,
+    });
+  const rows = async (tenantId: string) =>
+    (await db().all<{ id: string }>("SELECT id FROM model_calls WHERE tenant_id = ?", tenantId)).length;
+
+  it("records for an active account and refuses once the account is deleting", async () => {
+    await insertSecondTenant(env as unknown as Env);
+    await record(OTHER_TENANT_ID);
+    expect(await rows(OTHER_TENANT_ID), "active account").toBe(1);
+    await markDeleting(OTHER_TENANT_ID, NOW_MS);
+    await record(OTHER_TENANT_ID);
+    expect(await rows(OTHER_TENANT_ID), "deleting account").toBe(1);
+  });
+});
 
 describe("saved jobs after hard teardown", () => {
   const PREFIX = rootOf(otherTenant());

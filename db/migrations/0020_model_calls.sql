@@ -38,3 +38,5 @@ CREATE TABLE model_calls (
 
 CREATE INDEX model_calls_called_at ON model_calls (tenant_id, called_at);
 CREATE INDEX model_calls_reading ON model_calls (tenant_id, reading_id);
+-- Diagnostics also match a tension pair's partner.
+CREATE INDEX model_calls_partner ON model_calls (tenant_id, partner_reading_id) WHERE partner_reading_id IS NOT NULL;

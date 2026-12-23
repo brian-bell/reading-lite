@@ -502,6 +502,48 @@ describe("tenant guards", () => {
     expect((await read(founder)).rows).toMatchObject([{ input_tokens: 4242, calls: 1 }]);
   });
 
+  // Goal (REL-95 piece 1): a reading's Details count only the owner's calls, even
+  // where another tenant's reading has the same id, and a partner-side call counts too.
+  it("a reading's diagnostics count only its owner's model calls, its own side and its partner's", async () => {
+    await insertSecondTenant(workerEnv);
+    const app = createApp({ services: makeServices(makeStubFetch()) });
+    const created = "2026-09-28T00:00:00.000Z";
+    const item = (id: string) => ({
+      id, key_prefix: `readings/${id}`, url: `https://example.com/${id}`, title: id, tldr: `${id} tldr`,
+      status: "ready" as const, created_at: created, updated_at: created,
+    });
+    for (const tenant of [founderTenant(), otherTenant()]) {
+      await testReadingsFor(tenant).seedListItems([item("rd_shared"), item("rd_pair")]);
+    }
+    let n = 0;
+    const insert = (tenantId: string, readingId: string, partner: string | null, step: string, input: number) =>
+      testControlPlane(workerEnv).run(
+        `INSERT INTO model_calls (tenant_id, id, called_at, step, reading_id, partner_reading_id, attempt_id, provider, model, payer,
+           input_tokens, cached_input_tokens, cache_write_tokens, output_tokens, reasoning_tokens, charged_microdollars)
+         VALUES (?, ?, ?, ?, ?, ?, 'at_1', 'openai', 'gpt-5.6-luna', 'tenant', ?, 0, 0, 10, 0, 100)`,
+        tenantId, `op-diag-${++n}`, created, step, readingId, partner, input,
+      );
+    await insert(FOUNDER_TENANT_ID, "rd_shared", null, "summarize", 1_000);
+    await insert(FOUNDER_TENANT_ID, "rd_shared", null, "summarize", 20);
+    await insert(OTHER_TENANT_ID, "rd_shared", null, "summarize", 7_000_000);
+    await insert(FOUNDER_TENANT_ID, "rd_shared", "rd_pair", "judge_tension", 300);
+    await insert(OTHER_TENANT_ID, "rd_pair", "rd_shared", "judge_tension", 5);
+    const calls = async (token: string, id: string) =>
+      ((await (await bearer(app, token, `/api/readings/${id}/diagnostics`)).json()) as {
+        model_calls: Array<{ step: string; calls: number; input_tokens: number }>;
+      }).model_calls.map(({ step, calls, input_tokens }) => ({ step, calls, input_tokens }));
+    expect(await calls(TOKEN, "rd_shared")).toEqual([
+      { step: "judge_tension", calls: 1, input_tokens: 300 },
+      { step: "summarize", calls: 2, input_tokens: 1_020 },
+    ]);
+    // The founder's partner side matches the pair's reading_id as well.
+    expect(await calls(TOKEN, "rd_pair")).toEqual([{ step: "judge_tension", calls: 1, input_tokens: 300 }]);
+    expect(await calls(OTHER_TOKEN_SECRET, "rd_shared")).toEqual([
+      { step: "judge_tension", calls: 1, input_tokens: 5 },
+      { step: "summarize", calls: 1, input_tokens: 7_000_000 },
+    ]);
+  });
+
   it("one tenant's credentials cannot list, revoke or delete another tenant's sessions, tokens, provider key or account", async () => {
     await insertSecondTenant(workerEnv);
     const founder = await signIn(FOUNDER_EMAIL, "clm_guards_a");

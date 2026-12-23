@@ -236,7 +236,7 @@ npm run ops -- account residue-scan --all-deleted --bucket reading-lite-staging
 ```
 
 The scan prints JSON findings separately for tenant R2 and PostgreSQL rows.
-The `pg.*` sources cover readings, embeddings, inbox items, corpus refresh state, relationship
+The `pg.*` sources cover readings, embeddings, inbox items, model calls, corpus refresh state, relationship
 refresh jobs, users, sessions, tokens/scopes, settings, limits, digests, wipe
 progress, archive exports, challenges and attributable invites. Reading children cascade from
 `readings`; embeddings also have their own observation. A failed source stays

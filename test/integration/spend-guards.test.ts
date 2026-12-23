@@ -10,7 +10,7 @@
 // shared within an `it`, so charges are read as deltas.
 
 import { createExecutionContext, env } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GLOBAL_USAGE_GUARD_NAME } from "../../src/control-plane/constants";
 import { parseProviderKeySecret } from "../../src/control-plane/crypto";
 import { parseTenantId, type TenantContext } from "../../src/control-plane/ids";
@@ -33,6 +33,8 @@ import { buildSummarizeRequestBody as buildGeminiBody, GEMINI_INTERACTIONS_URL }
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
 import { pgModelCallStoreFor } from "../../src/modules/stores/postgres/model-call-store";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
+import { processRelationshipJudge } from "../../src/relationship-judge";
+import { processTensionJudge } from "../../src/tension-judge";
 import { createApp } from "../../src/router";
 import { GetWhoamiResponseSchema } from "../../src/schemas/api";
 import type { Manifest } from "../../src/schemas/manifest";
@@ -767,6 +769,9 @@ describe("spend guards", () => {
         events: ["acquire_lease", "renew_lease", "reserve_spend", "mark_spend_dispatched", "settle_spend", "release_lease"],
       });
       expect(fetchFn, "no provider fetch for a question").not.toHaveBeenCalled();
+      expect(await testControlPlane(env).all<Record<string, unknown>>(
+        "SELECT step, reading_id, payer, input_tokens FROM model_calls WHERE tenant_id = ?", tenantId,
+      )).toEqual([{ step: "embed_query", reading_id: null, payer: "operator", input_tokens: null }]);
     } finally {
       restore();
     }
@@ -1023,6 +1028,28 @@ describe("model call records", () => {
       expect(embeds[0]!.charged_microdollars, step).toBeGreaterThan(0);
     }
     expect(rows).toHaveLength(4);
+    // The rows state what the guard counted against the tenant, no more and no less.
+    expect(rows.reduce((sum, row) => sum + Number(row.charged_microdollars), 0)).toBe((await charged(tenantId)).tenant);
+  });
+
+  it("records the held maximum when the guard's settlement does not land", async () => {
+    const { tenantId } = await newTenant();
+    const recorded: Awaited<ReturnType<typeof modelCalls>> = [];
+    await paidEmbed(tenantId, async () => ({ data: [] }), [], (rpc) => async (body) =>
+      body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : rpc(body));
+    // paidEmbed has no recorder, so read the guard: the maximum stays held.
+    const held = (await charged(tenantId)).tenant;
+    expect(held).toBeGreaterThan(0);
+    const paid = createPaidAi({
+      tenantId, attemptId: crypto.randomUUID(), stage: "embed_source", readingId: "rd_hold",
+      ai: { run: async () => ({ data: [] }) }, now: Date.now,
+      rpc: async (body) => body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : spendRpcFor(env as unknown as Env)(body),
+      recordCall: (call) => pgModelCallStoreFor(testSql(), tenantOf(tenantId)).record(call),
+    });
+    await paid.run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT);
+    recorded.push(...await modelCalls(tenantId));
+    expect(recorded).toHaveLength(1);
+    expect(Number(recorded[0]!.charged_microdollars)).toBe((await charged(tenantId)).tenant - held);
   });
 
   it("records Anthropic and Gemini usage in the provider-neutral columns", async () => {
@@ -1046,9 +1073,10 @@ describe("model call records", () => {
       usage: { total_input_tokens: 10_000, total_cached_tokens: 4_000, total_output_tokens: 500, total_thought_tokens: 1_500 },
     });
     const rows = await modelCalls(tenantId);
-    // Anthropic's input excludes its cache buckets; the stored input adds them back.
+    // Anthropic's input excludes its cache buckets; the stored input adds them back. It reports
+    // no reasoning count, so the column stays null rather than claiming zero.
     expect(rows.find((row) => row.provider === "anthropic")).toMatchObject({
-      input_tokens: 2_800, cached_input_tokens: 2_000, cache_write_tokens: 300, output_tokens: 600, reasoning_tokens: 0,
+      input_tokens: 2_800, cached_input_tokens: 2_000, cache_write_tokens: 300, output_tokens: 600, reasoning_tokens: null,
     });
     // Gemini's output beside its thought tokens is stored whole; thought tokens are the reasoning part.
     expect(rows.find((row) => row.provider === "gemini")).toMatchObject({
@@ -1069,5 +1097,75 @@ describe("model call records", () => {
     await expect(paid.run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT)).resolves.toEqual({ data: [[0.1]], shape: [1, 1] });
     expect(errors.map((line) => JSON.parse(line)).filter((entry) => entry.event === "model_call_record_failed"))
       .toEqual([expect.objectContaining({ tenant_id: tenantId, message: "database unavailable" })]);
+  });
+  describe("hosted judges", () => {
+    const judgeEnv = (): Env => ({ ...keysOn(), RELATIONSHIP_REFRESH: "1" }) as Env;
+    const founder = { tenantId: parseTenantId(FOUNDER_TENANT_ID)! };
+    const RUN_AT = "2026-09-28T00:00:02.000Z";
+    const reply = (value: unknown) =>
+      Response.json({
+        id: "resp_judge", object: "response", status: "completed",
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(value) }] }],
+        usage: { input_tokens: 700, output_tokens: 90, input_tokens_details: { cached_tokens: 128 }, output_tokens_details: { reasoning_tokens: 30 } },
+      });
+    beforeEach(() => storeKey(FOUNDER_TENANT_ID, "sk-founder-judge-1111"));
+    const seedReady = async (id: string, extra: Record<string, unknown> = {}) => {
+      const readings = testReadingsFor(founder);
+      const url = `https://judge.example/${id}`;
+      const keyPrefix = await readings.seed({
+        id, url, url_hash: await sha256Hex(url), source_type: "url", status: "ready",
+        content_type: "text/html", content_status: "captured", content_bytes: 0, content_sha256: "0".repeat(64),
+        created_at: CREATED_AT, updated_at: CREATED_AT, title: `Reading ${id}`, tldr: `About ${id}.`,
+        summary_markdown: `Summary of ${id}.`, tags: ["quiet"], keywords: ["quiet", "tools", "attention"],
+        people: ["Ada Lovelace"], orgs: [], connections: [], ...extra,
+      } as Manifest);
+      await readings.putEmbedding(id, new Array(1024).fill(0.1));
+      return keyPrefix;
+    };
+    const idsInRows = async () =>
+      (await testControlPlane(env).all<Record<string, unknown>>(
+        "SELECT step, reading_id, partner_reading_id, payer, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens FROM model_calls WHERE tenant_id = ?",
+        FOUNDER_TENANT_ID,
+      ));
+
+    it("records a judge_connections call against the judged reading", async () => {
+      const aPrefix = await seedReady("rd_judge_a");
+      await seedReady("rd_judge_b");
+      const fetchFn = vi.fn<typeof fetch>(async () => reply({ novelty_verdict: "novel", connections: [{ id: "rd_judge_b", reason: "Both are about quiet tools." }] }));
+      await processRelationshipJudge(
+        { version: 1, kind: "judge", tenantId: FOUNDER_TENANT_ID, runAt: RUN_AT, readingId: "rd_judge_a", keyPrefix: aPrefix },
+        judgeEnv(), services(fetchFn),
+      );
+      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(await idsInRows()).toEqual([
+        expect.objectContaining({
+          step: "judge_connections", reading_id: "rd_judge_a", partner_reading_id: null,
+          input_tokens: 700, cached_input_tokens: 128, output_tokens: 90, reasoning_tokens: 30,
+        }),
+      ]);
+    });
+
+    it("records a judge_tension call against both readings of the pair", async () => {
+      const aPrefix = await seedReady("rd_tension_a");
+      const bPrefix = await seedReady("rd_tension_b");
+      const fetchFn = vi.fn<typeof fetch>(async () => reply({ verdict: "none", side: null, reason: "They agree." }));
+      await processTensionJudge(
+        {
+          version: 1, kind: "tension", tenantId: FOUNDER_TENANT_ID, runAt: RUN_AT,
+          a: { id: "rd_tension_a", key_prefix: aPrefix }, b: { id: "rd_tension_b", key_prefix: bPrefix },
+        },
+        judgeEnv(), services(fetchFn),
+      );
+      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(await idsInRows()).toEqual([
+        expect.objectContaining({
+          step: "judge_tension", reading_id: "rd_tension_a", partner_reading_id: "rd_tension_b", input_tokens: 700, output_tokens: 90,
+        }),
+      ]);
+      const store = pgModelCallStoreFor(testSql(), founder);
+      for (const id of ["rd_tension_a", "rd_tension_b"]) {
+        expect(await store.usageForReading(id), id).toMatchObject([{ step: "judge_tension", calls: 1, input_tokens: 700 }]);
+      }
+    });
   });
 });

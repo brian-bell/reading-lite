@@ -210,14 +210,16 @@ function isWorkersAiEmbeddingInput(input: Record<string, unknown>): boolean {
  * What a provider reply states it used, in the provider-neutral shape
  * `model_calls` stores. `input` counts all input including `cachedInput` and
  * `cacheWrite`; `output` includes `reasoning`. A provider that does not report
- * a category (Anthropic reports no reasoning tokens) states 0 for it.
+ * a category states 0 for it, except reasoning, which is null when the provider
+ * does not report it (Anthropic).
  */
 export interface PaidTokens {
   input: number;
   cachedInput: number;
   cacheWrite: number;
   output: number;
-  reasoning: number;
+  /** Null when the provider does not report reasoning separately (Anthropic). */
+  reasoning: number | null;
 }
 
 export interface PaidUsage {
@@ -383,7 +385,7 @@ function anthropicMessageUsage(quote: PaidQuote, json: Record<string, unknown>):
   ], ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_NUMERATOR, ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_DENOMINATOR);
   // input_tokens excludes the cache buckets; the stored input includes them.
   return cost === null ? null : {
-    tokens: { input: input + cacheRead + cacheWrite, cachedInput: cacheRead, cacheWrite, output, reasoning: 0 },
+    tokens: { input: input + cacheRead + cacheWrite, cachedInput: cacheRead, cacheWrite, output, reasoning: null },
     microdollars: cost,
   };
 }

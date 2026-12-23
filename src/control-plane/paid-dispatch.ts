@@ -236,13 +236,18 @@ async function dispatchPaid<T>(deps: PaidDispatchDeps, request: PaidCall<T>): Pr
     throw error;
   }
   const actual = sent.actualMicrodollars;
-  await recordCall(sent.tokens ?? null, actual);
+  // What counts against the limit: the settled amount, or the held maximum
+  // when usage was unknown or settlement did not land.
+  let charged: number | null = null;
   if (actual !== null) {
     const settled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: actual });
-    if (settled.ok) report("settled", {actual_microdollars: actual});
-    else report("unresolved", {reason: "settlement_unavailable"});
+    if (settled.ok) {
+      report("settled", {actual_microdollars: actual});
+      charged = actual;
+    } else report("unresolved", {reason: "settlement_unavailable"});
     if (!settled.ok) console.warn(JSON.stringify({ event: "paid_spend_settlement_held", op_id: opId, reason: settled.reason }));
   } else report("unresolved", {reason: "missing_valid_usage"});
+  await recordCall(sent.tokens ?? null, charged);
   return sent.result;
 }
 

@@ -14,10 +14,14 @@ export function diagnosticsQueryOptions(queryClient: QueryClient, id: string, id
   return queryOptions({
     queryKey: diagnosticsQueryKey(id),
     queryFn: (): Promise<DiagnosticsResult> => fetchDiagnostics(queryClient, id, expectedTenant),
-    // Diagnostics change when an attempt runs; Phase 4's status contract
-    // invalidates what a reprocess touches, and closing and reopening the
-    // section is not a reason to ask again.
-    staleTime: Infinity,
+    // Diagnostics change when an attempt runs or a judgement spends tokens, and
+    // neither announces itself. The section asks once when it is first opened
+    // on each visit (a cached answer from an earlier visit is stale), and never
+    // again on toggling, focus, reconnect or a timer; a finished watched
+    // attempt still invalidates it (ReadingPage).
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     // Failure shows inside the section with its own Retry.
     retry: false,
   });

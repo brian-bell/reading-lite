@@ -292,9 +292,8 @@ export async function tearDownAccount(
 /**
  * The tenant rows teardown refuses over (`rows_remain`): reading rows, inbox
  * items and model calls, none of which names a `users` row (ADR 0005,
- * db/migrations/0008, 0020). A model call is recorded outside any `users`
- * lock, so a late one can land after the sweep; counting it reopens the wipe
- * instead of leaving an orphaned row. Single-homed because three callers ask it — the wipe's
+ * db/migrations/0008, 0020). A model call takes `users` FOR SHARE and
+ * requires `active` in its own insert transaction, like the other two. Single-homed because three callers ask it — the wipe's
  * completion guard, the wipe's reopen check and teardown's under-lock count —
  * and a table counted by one but not the others either records a completion
  * teardown refuses, or bounces the tenant between teardown and fan-out

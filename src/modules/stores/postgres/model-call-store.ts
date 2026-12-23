@@ -2,7 +2,7 @@
 // model request, written by dispatchPaid after the send and read back as
 // per-step totals. Nothing here is read by spend admission or settlement.
 //
-// Every query is `WHERE tenant_id = $1`. The row names a reading and its
+// Every query is `WHERE tenant_id = $1`; the one write needs an active account (record). The row names a reading and its
 // partner by id only, with no foreign key, so a row outlives a dropped
 // reading; only the account wipe deletes it.
 
@@ -54,9 +54,19 @@ const TOTALS = `
 export class PgModelCallStore {
   constructor(private readonly sql: Sql, private readonly tenantId: string) {}
 
+  /**
+   * Writes nothing unless the account is active. A provider reply can arrive
+   * after the account was fenced for deletion, and `model_calls` has no foreign
+   * key to `users`, so the insert takes `users` FOR SHARE in its own
+   * transaction as `claimUrl` and inbox stage do: teardown's FOR UPDATE then
+   * waits for an insert in flight, and a later one finds no active account.
+   */
   async record(call: ModelCallRecord): Promise<void> {
     const t = call.tokens;
-    await this.sql.execute(
+    await this.sql.transaction(async (tx) => {
+      const [user] = await tx.query<{ status: string }>("SELECT status FROM users WHERE id = $1 FOR SHARE", [this.tenantId]);
+      if (user?.status !== "active") return;
+      await tx.execute(
       `INSERT INTO model_calls (
          tenant_id, id, called_at, step, reading_id, partner_reading_id, attempt_id, provider, model, payer,
          input_tokens, cached_input_tokens, cache_write_tokens, output_tokens, reasoning_tokens, charged_microdollars
@@ -68,7 +78,8 @@ export class PgModelCallStore {
         t?.input ?? null, t?.cachedInput ?? null, t?.cacheWrite ?? null, t?.output ?? null, t?.reasoning ?? null,
         call.chargedMicrodollars,
       ],
-    );
+      );
+    });
   }
 
   /** The UTC days from `sinceDay` (inclusive, YYYY-MM-DD) on, by step, provider and model. */

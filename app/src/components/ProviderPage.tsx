@@ -67,12 +67,13 @@ type PageView =
   | { kind: "offline"; settings?: ProviderSettings }
   | { kind: "ready"; settings: ProviderSettings };
 
-/** A refusal from either read is the page's; so is a failed settings read. */
-function pageViewOf(settings: AccountView<ProviderSettings>, usage: AccountView<ProviderUsage>): PageView {
-  for (const view of [settings, usage]) {
+/** A refusal from any read is the page's; so is a failed settings read. */
+function pageViewOf(settings: AccountView<ProviderSettings>, ...others: AccountView<unknown>[]): PageView {
+  const reads: AccountView<unknown>[] = [settings, ...others];
+  for (const view of reads) {
     if (view.kind === "forbidden") return { kind: "forbidden" };
   }
-  for (const view of [settings, usage]) {
+  for (const view of reads) {
     if (view.kind === "account-changed") return view;
   }
   if (settings.kind === "offline") {
@@ -104,7 +105,7 @@ export function ProviderPage() {
     error: tokensQuery.error,
     fetchStatus: tokensQuery.fetchStatus,
   });
-  const view = pageViewOf(settingsView, usageView);
+  const view = pageViewOf(settingsView, usageView, tokensView);
   const retry = () => void settingsQuery.refetch();
 
   switch (view.kind) {
