@@ -40,7 +40,7 @@
  * objects phase ends by sweeping rows once more — a publisher that passed its
  * tenant check before the account was fenced may have committed in between,
  * and the sweep is idempotent — and the terminal write is then gated on a
- * count of the tenant's remaining `readings` and `inbox_items`. A non-zero
+ * count of the tenant's remaining `readings`, `inbox_items` and `model_calls`. A non-zero
  * count throws
  * `AccountWipeRowsRemainingError` instead of recording a completion, because
  * a completion is what control-plane teardown hard-deletes the account on.
@@ -128,6 +128,7 @@ import { tenantDataPlaneEnabled, tenantKeyRoot } from "./modules/stores/tenant-r
 import { sqlSessionFor, withSqlSession, type Sql } from "./modules/db/sql";
 import { deleteTenantReadings } from "./modules/stores/postgres/manifest-rows";
 import { deleteTenantInboxItems } from "./modules/stores/postgres/inbox-store";
+import { deleteTenantModelCalls } from "./modules/stores/postgres/model-call-store";
 import { RateLimitedError } from "./modules/http-retry";
 
 export { AccountWipeProgressConflictError } from "./control-plane/wipe-progress";
@@ -591,9 +592,10 @@ async function runAccountWipeJob(
   const deleteRows = async (advance?: WipePhase) => {
     const next = advance === undefined ? null : { ...progress, phase: advance, updatedAtMs: now() };
     rowsDeleted += await sql.transaction(async (tx) => {
-      // `rows_deleted` reports reading rows only; inbox items are not counted.
+      // `rows_deleted` reports reading rows only; inbox items and model calls are not counted.
       const deleted = await deleteTenantReadings(tx, tenantId);
       await deleteTenantInboxItems(tx, tenantId);
+      await deleteTenantModelCalls(tx, tenantId);
       await tx.execute("DELETE FROM relationship_refresh_jobs WHERE tenant_id = $1", [tenantId]);
       await tx.execute("DELETE FROM tension_refresh_jobs WHERE tenant_id = $1", [tenantId]);
       if (next) await writer.write(next, fromSql(tx));

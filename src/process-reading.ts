@@ -65,6 +65,8 @@ import {
   type ProcessingLeaseHold,
 } from "./control-plane/processing-leases";
 import { recoverProcessingLeases } from "./control-plane/processing-lease-recovery";
+import { pgModelCallStoreFor } from "./modules/stores/postgres/model-call-store";
+import type { ModelCallRecord } from "./modules/stores/postgres/model-call-store";
 import { createPaidAi, createPaidFetch, ProviderAccountError, spendRpcFor } from "./control-plane/paid-dispatch";
 import { PROCESSING_DEFER_MAX_AGE_MS } from "./control-plane/constants";
 import type { TenantContext } from "./control-plane/ids";
@@ -210,8 +212,10 @@ async function runAttempt(
 
     const controlPlane = fromSql(sql);
     const authorization = paidAuthorizationFor(env, controlPlane, tenantId);
+    const modelCalls = pgModelCallStoreFor(sql, tenant);
     const paidDispatch = (stage: "embed_source" | "summarize" | "embed_summary") => ({
-      tenantId, attemptId: opId, stage,
+      tenantId, attemptId: opId, stage, readingId: args.id,
+      recordCall: (call: ModelCallRecord) => modelCalls.record(call),
       // Spend admission uses wall time even when artifact timestamps are injected.
       rpc: spendRpcFor(env), now: Date.now,
       beforeDispatch: () => presentLeaseBeforePaidDispatch(env, acquired, clock),

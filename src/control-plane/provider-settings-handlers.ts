@@ -4,9 +4,11 @@ import { DEFAULT_OPENAI_SUMMARIZATION_MODEL } from "../modules/summarizer";
 import {
   PostProviderKeyBodySchema,
   PostProviderPreferencesBodySchema,
+  ProviderTokenUsageResponseSchema,
   ProviderUsageResponseSchema,
   type ProviderSettingsError,
 } from "../schemas/api";
+import { pgModelCallStoreFor } from "../modules/stores/postgres/model-call-store";
 import type { AppBindings } from "../middleware";
 import { jsonAuth, type AuthRuntime } from "./auth-handlers";
 import { fromSql, type ControlPlaneDb } from "./db";
@@ -138,6 +140,14 @@ export async function handleGetProviderUsage(c: Context<AppBindings>): Promise<R
     reset_at_ms: status.resetAtMs,
     observed_at_ms: status.observedAtMs,
   }), 200);
+}
+
+/** The tenant's last 30 UTC days (today included) of model tokens, by step, provider and model. */
+export async function handleGetProviderTokenUsage(c: Context<AppBindings>, nowMs: number): Promise<Response> {
+  const throughDay = new Date(nowMs).toISOString().slice(0, 10);
+  const sinceDay = new Date(nowMs - 29 * 86_400_000).toISOString().slice(0, 10);
+  const rows = await pgModelCallStoreFor(c.get("sql"), c.get("principal")).usageSince(sinceDay);
+  return jsonAuth(ProviderTokenUsageResponseSchema.parse({ since_day: sinceDay, through_day: throughDay, rows }), 200);
 }
 
 export async function handleConnectProviderKey(

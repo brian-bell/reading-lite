@@ -182,7 +182,7 @@ run exits 1 with every test passing, or the run dies on an EPIPE.
   ledger failed, wipe DLQ logs and acks, and export DLQ marks the export failed
   and deletes its parts.
 - No tenant, including founders and staging fixtures, is exempt from deletion.
-  Wipes delete the tenant's reading rows, embeddings and inbox items before its
+  Wipes delete the tenant's reading rows, embeddings, inbox items and model calls before its
   R2 objects, sweep rows again after, and fail closed on a database error. Teardown
   requires current wipe completion and a confirmed-empty prefix immediately
   before its final transaction, which locks the `users` and `wipe_progress`

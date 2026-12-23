@@ -13,6 +13,8 @@ import type { Context } from "hono";
 import type { AppBindings } from "./middleware";
 import type { Services } from "./services";
 import type { ProviderName } from "./control-plane/provider-credentials";
+import { pgModelCallStoreFor } from "./modules/stores/postgres/model-call-store";
+import type { ModelCallRecord } from "./modules/stores/postgres/model-call-store";
 import {
   createPaidAi,
   ProviderAccountError,
@@ -85,6 +87,7 @@ export async function handleMeaningSearch(c: AppContext, services: Services): Pr
     tenantId,
     attemptId,
     stage: "embed_query" as const,
+    recordCall: (call: ModelCallRecord) => pgModelCallStoreFor(sql, { tenantId: principal.tenantId }).record(call),
     // Spend admission uses wall time even when the request clock is injected.
     rpc: spendRpcFor(env),
     now: Date.now,

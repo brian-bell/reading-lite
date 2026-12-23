@@ -114,8 +114,16 @@ describe("account wipe", () => {
   }
 
   // What the live system leaves a tenant: ready readings with embeddings,
-  // bytes, a staged inbox item, and refresh and tension checkpoints. The last
-  // three name no reading row, so nothing cascades them away.
+  // bytes, a staged inbox item, model call records, and refresh and tension
+  // checkpoints. The last four name no reading row, so nothing cascades them away.
+  const insertModelCall = (tenantId: string, id: string) =>
+    db().run(
+      `INSERT INTO model_calls (tenant_id, id, called_at, step, reading_id, attempt_id, provider, model, payer,
+         input_tokens, output_tokens, charged_microdollars)
+       VALUES (?, ?, ?, 'summarize', ?, 'at_1', 'openai', 'gpt-5.6-luna', 'tenant', 100, 50, 900)`,
+      tenantId, id, toTimestamp(NOW_MS), ID_A,
+    );
+
   async function seedTenantData(tenant: TenantContext): Promise<void> {
     const tenantId = String(tenant.tenantId);
     const readings = testReadingsFor(tenant);
@@ -130,6 +138,7 @@ describe("account wipe", () => {
        VALUES (?, 'in_A', ?, ?, '# staged', ?, ?)`,
       tenantId, url, await sha256Hex(url), toTimestamp(NOW_MS), toTimestamp(NOW_MS),
     );
+    await insertModelCall(tenantId, "mc_A");
     await db().run(
       `INSERT INTO relationship_refresh_jobs (tenant_id, reading_id, run_at, owner, source_etag)
        VALUES (?, ?, ?, 'owner', 'etag')`,
@@ -149,6 +158,7 @@ describe("account wipe", () => {
       readings: await ids("SELECT id FROM readings WHERE tenant_id = ? ORDER BY id"),
       embeddings: await ids("SELECT reading_id AS id FROM reading_embeddings WHERE tenant_id = ? ORDER BY 1"),
       inbox: await ids("SELECT id FROM inbox_items WHERE tenant_id = ? ORDER BY id"),
+      modelCalls: await ids("SELECT id FROM model_calls WHERE tenant_id = ? ORDER BY id"),
       refresh: await ids("SELECT reading_id AS id FROM relationship_refresh_jobs WHERE tenant_id = ? ORDER BY 1"),
       tension: await ids(
         "SELECT reading_a || '|' || reading_b AS id FROM tension_refresh_jobs WHERE tenant_id = ? ORDER BY 1",
@@ -161,11 +171,12 @@ describe("account wipe", () => {
     readings: [ID_A, ID_B],
     embeddings: [ID_A, ID_B],
     inbox: ["in_A"],
+    modelCalls: ["mc_A"],
     refresh: [ID_A],
     tension: [`${ID_A}|${ID_B}`],
     objects: 2,
   };
-  const GONE = { readings: [], embeddings: [], inbox: [], refresh: [], tension: [], objects: 0 };
+  const GONE = { readings: [], embeddings: [], inbox: [], modelCalls: [], refresh: [], tension: [], objects: 0 };
   const COMPLETE = { kind: "complete", rows_deleted: 2, objects_deleted: 2 };
 
   // Watches the R2 list and delete calls the wipe makes.
@@ -267,6 +278,51 @@ describe("account wipe", () => {
         progress: { phase: "objects", completedAtMs: null },
       },
     },
+    {
+      // A call recorded after the rows phase, outside any users lock, is
+      // removed by the sweep that closes the objects phase.
+      name: "sweeps a model call recorded after the rows phase",
+      target: "other",
+      arrange: (victim) => {
+        let recorded = false;
+        return {
+          afterList: async () => {
+            if (recorded) return;
+            recorded = true;
+            await insertModelCall(String(victim.tenantId), "mc_late");
+          },
+        };
+      },
+      expected: {
+        outcome: COMPLETE,
+        readingsAtFirstR2Delete: [],
+        victim: GONE,
+        progress: { phase: "done", completedAtMs: NOW_MS },
+      },
+    },
+    {
+      // Teardown refuses over a model call too, so a completion over a
+      // surviving one is refused before it can orphan the row.
+      name: "refuses to record completion while a model call survives the sweep",
+      target: "other",
+      arrange: (victim) => {
+        interceptSql(/DELETE FROM model_calls WHERE tenant_id/, (call) => (call === 1 ? "pass" : []));
+        let recorded = false;
+        return {
+          afterList: async () => {
+            if (recorded) return;
+            recorded = true;
+            await insertModelCall(String(victim.tenantId), "mc_late");
+          },
+        };
+      },
+      expected: {
+        outcome: /rows_remaining/,
+        readingsAtFirstR2Delete: [],
+        victim: { ...GONE, modelCalls: ["mc_late"] },
+        progress: { phase: "objects", completedAtMs: null },
+      },
+    },
   ];
 
   // "%s" rather than "$name", which truncates the name in the runner's output.
@@ -277,9 +333,11 @@ describe("account wipe", () => {
     await markDeleting(String(victim.tenantId), NOW_MS - ACCOUNT_WIPE_GRACE_MS);
     const hooks = arrange?.(victim) ?? {};
     let readingsAtFirstR2Delete: string[] | undefined;
+    let modelCallsAtFirstR2Delete: string[] | undefined;
     const bucket = watchedBucket({
       beforeDelete: async () => {
         readingsAtFirstR2Delete ??= await testReadingsFor(victim).ids();
+        modelCallsAtFirstR2Delete ??= (await tenantData(victim)).modelCalls.filter((id) => id !== "mc_late");
       },
       afterList: hooks.afterList,
     });
@@ -299,6 +357,10 @@ describe("account wipe", () => {
     else expect(outcome, "wipe result").toEqual(expected.outcome);
     expect(readingsAtFirstR2Delete, "victim's reading rows at the first R2 delete").toEqual(
       expected.readingsAtFirstR2Delete,
+    );
+    // mc_late is recorded after the rows phase, so only the seeded call must be gone.
+    expect(modelCallsAtFirstR2Delete, "victim's model calls at the first R2 delete").toEqual(
+      expected.readingsAtFirstR2Delete === undefined ? undefined : [],
     );
     expect(await tenantData(victim), "victim's data").toEqual(expected.victim);
     expect(await readWipeProgress(db(), victim.tenantId), "victim's wipe progress").toMatchObject(expected.progress);

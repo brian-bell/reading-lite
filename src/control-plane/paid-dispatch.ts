@@ -1,15 +1,17 @@
 import type { Env } from "../index";
 import {
-  actualPaidCost,
+  parsePaidUsage,
   quotePaidRequest,
   quoteWorkersAiRequest,
   type PaidProvider,
   type PaidQuote,
+  type PaidTokens,
 } from "../modules/paid-pricing";
 import type { AiRunner } from "../modules/ai-runner";
 import { geminiErrorMessage, isGeminiKeyRejection } from "../modules/gemini";
 import { GLOBAL_USAGE_GUARD_NAME } from "./constants";
 import { DeferPaidWorkError } from "./processing-leases";
+import type { ModelCallRecorder, ModelCallStep } from "../modules/stores/postgres/model-call-store";
 import type { SpendPayer } from "./spend-ledger";
 
 // The only paid-dispatch seam, for provider HTTP requests and Workers AI
@@ -83,7 +85,14 @@ export interface PaidFetchDeps {
   attemptId: string;
   // "operator" labels offline operator commands, which have no pipeline stage.
   // "embed_query" is a reader's meaning search, which has no reading.
-  stage: "embed_source" | "summarize" | "embed_summary" | "embed_query" | "operator";
+  stage: ModelCallStep;
+  // What the call was for, kept on its model_calls row. A tension judgement
+  // names both readings of its pair.
+  readingId?: string;
+  partnerReadingId?: string;
+  // Called once per send, outside any transaction; omitted by callers that do
+  // not record (operator tools until they pass one).
+  recordCall?: ModelCallRecorder;
   fetch: typeof fetch;
   rpc: SpendRpc;
   now: () => number;
@@ -126,6 +135,7 @@ function isUnfollowedRedirect(response: Response): boolean {
 type PaidDispatchDeps = Pick<
   PaidFetchDeps,
   "tenantId" | "attemptId" | "stage" | "rpc" | "now" | "newDispatchId" | "beforeDispatch" | "onAuthorizedDispatch"
+  | "readingId" | "partnerReadingId" | "recordCall"
 >;
 
 interface PaidCall<T> {
@@ -135,7 +145,7 @@ interface PaidCall<T> {
   /** Attaches whatever the send needs, after permission and again after onAuthorizedDispatch. */
   attachKey?: () => Promise<void>;
   /** The one provider request, and its charge when the answer states usage. */
-  send: () => Promise<{ result: T; actualMicrodollars: number | null }>;
+  send: () => Promise<{ result: T; actualMicrodollars: number | null; tokens?: PaidTokens | null }>;
 }
 
 // One paid request, however it reaches its provider: reserve, mark, run,
@@ -178,6 +188,25 @@ async function dispatchPaid<T>(deps: PaidDispatchDeps, request: PaidCall<T>): Pr
     report("blocked", {reason: permission.reason ?? "dispatch_uncertain"});
     throw new SpendAdmissionError(permission.reason ?? "dispatch_uncertain");
   }
+  // A lost row never fails or retries the work: the provider already ran and
+  // answered, and spend settles on its own record. Unknown usage records no
+  // tokens and the maximum the guard keeps held.
+  const recordCall = async (tokens: PaidTokens | null, actual: number | null) => {
+    if (!deps.recordCall) return;
+    try {
+      await deps.recordCall({
+        id: opId, calledAtMs: nowMs, step: deps.stage,
+        readingId: deps.readingId ?? null, partnerReadingId: deps.partnerReadingId ?? null,
+        attemptId: deps.attemptId, provider: quote.provider, model: quote.model, payer,
+        tokens, chargedMicrodollars: actual ?? quote.maxMicrodollars,
+      });
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "model_call_record_failed", tenant_id: deps.tenantId, op_id: opId,
+        message: error instanceof Error ? error.message : String(error),
+      }));
+    }
+  };
   const attachKey = async () => {
     try {
       await request.attachKey?.();
@@ -198,14 +227,16 @@ async function dispatchPaid<T>(deps: PaidDispatchDeps, request: PaidCall<T>): Pr
     throw error;
   }
   await attachKey();
-  let sent: { result: T; actualMicrodollars: number | null };
+  let sent: { result: T; actualMicrodollars: number | null; tokens?: PaidTokens | null };
   try {
     sent = await request.send();
   } catch (error) {
     report("unresolved", {reason: "transport_error"});
+    await recordCall(null, null);
     throw error;
   }
   const actual = sent.actualMicrodollars;
+  await recordCall(sent.tokens ?? null, actual);
   if (actual !== null) {
     const settled = await call({ ...identity, kind: "settle_spend", actualMicrodollars: actual });
     if (settled.ok) report("settled", {actual_microdollars: actual});
@@ -256,9 +287,15 @@ export function createPaidFetch(deps: PaidFetchDeps): typeof fetch {
           throw new TypeError(`paid dispatch refused redirect (${response.status})`);
         }
         let actualMicrodollars: number | null = null;
-        try { if (response.ok) actualMicrodollars = actualPaidCost(quote, await response.clone().json()); }
-        catch { /* Invalid/missing usage leaves the maximum charged. */ }
-        return { result: response, actualMicrodollars };
+        let tokens: PaidTokens | null = null;
+        try {
+          const usage = response.ok ? parsePaidUsage(quote, await response.clone().json()) : null;
+          if (usage) {
+            tokens = usage.tokens;
+            if (usage.microdollars <= quote.maxMicrodollars) actualMicrodollars = usage.microdollars;
+          }
+        } catch { /* Invalid/missing usage leaves the maximum charged. */ }
+        return { result: response, actualMicrodollars, tokens };
       },
     });
     await throwIfAccountFailure(response, deps, provider, sentCredentialVersion);

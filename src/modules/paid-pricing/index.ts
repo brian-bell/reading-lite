@@ -207,30 +207,51 @@ function isWorkersAiEmbeddingInput(input: Record<string, unknown>): boolean {
 }
 
 /**
- * Returns a reconciliable actual charge only for a fully valid provider usage
- * envelope. `null` means the reservation must remain at its maximum because
- * the response is missing, malformed, from the wrong endpoint, or exceeds the
- * original conservative quote, or because the quote came from another catalog
- * version.
+ * What a provider reply states it used, in the provider-neutral shape
+ * `model_calls` stores. `input` counts all input including `cachedInput` and
+ * `cacheWrite`; `output` includes `reasoning`. A provider that does not report
+ * a category (Anthropic reports no reasoning tokens) states 0 for it.
  */
-export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
+export interface PaidTokens {
+  input: number;
+  cachedInput: number;
+  cacheWrite: number;
+  output: number;
+  reasoning: number;
+}
+
+export interface PaidUsage {
+  tokens: PaidTokens;
+  /** The charge at the catalog price, before the quote's maximum is applied. */
+  microdollars: number;
+}
+
+/**
+ * The one reader of a provider usage envelope. `null` means the response is
+ * missing usage, malformed, from the wrong endpoint, or the quote came from
+ * another catalog version; Workers AI returns no usage at all.
+ */
+export function parsePaidUsage(quote: PaidQuote, json: unknown): PaidUsage | null {
   if (quote.catalogVersion !== PAID_PRICE_CATALOG_VERSION || !isRecord(json)) return null;
-  let cost: number | null;
   switch (quote.kind) {
     case "embedding":
-      // Workers AI returns no usage, so an embedding keeps its reservation at the maximum.
-      cost = null;
-      break;
+      return null;
     case "responses":
-      cost = actualOpenAIResponseCost(quote, json);
-      break;
+      return openAIResponseUsage(quote, json);
     case "messages":
-      cost = actualAnthropicMessageCost(quote, json);
-      break;
+      return anthropicMessageUsage(quote, json);
     case "interactions":
-      cost = actualGeminiInteractionCost(quote, json);
-      break;
+      return geminiInteractionUsage(quote, json);
   }
+}
+
+/**
+ * Returns a reconciliable actual charge only for a fully valid provider usage
+ * envelope. `null` means the reservation must remain at its maximum because
+ * the usage is unreadable, or exceeds the original conservative quote.
+ */
+export function actualPaidCost(quote: PaidQuote, json: unknown): number | null {
+  const cost = parsePaidUsage(quote, json)?.microdollars ?? null;
   return cost !== null && cost <= quote.maxMicrodollars ? cost : null;
 }
 
@@ -287,7 +308,7 @@ function quoteGeminiInteraction(body: Record<string, unknown>, inputTokens: numb
     : { catalogVersion: PAID_PRICE_CATALOG_VERSION, provider: "gemini", kind: "interactions", model, maxMicrodollars };
 }
 
-function actualGeminiInteractionCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
+function geminiInteractionUsage(quote: PaidQuote, json: Record<string, unknown>): PaidUsage | null {
   if (quote.provider !== "gemini") return null;
   const rates = GEMINI_INTERACTION_RATES[quote.model];
   const usage = recordValue(json.usage);
@@ -298,14 +319,18 @@ function actualGeminiInteractionCost(quote: PaidQuote, json: Record<string, unkn
   const thought = optionalNonnegativeSafeInteger(usage.total_thought_tokens);
   // total_cached_tokens is part of total_input_tokens, not beside it.
   if (input === null || output === null || cached === null || thought === null || cached > input) return null;
-  return microdollars([
+  const cost = microdollars([
     { tokens: input - cached, rate: rates.input },
     { tokens: cached, rate: rates.cached },
     { tokens: output + thought, rate: rates.output },
   ]);
+  return cost === null ? null : {
+    tokens: { input, cachedInput: cached, cacheWrite: 0, output: output + thought, reasoning: thought },
+    microdollars: cost,
+  };
 }
 
-function actualOpenAIResponseCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
+function openAIResponseUsage(quote: PaidQuote, json: Record<string, unknown>): PaidUsage | null {
   if (quote.provider !== "openai" || !responseModelMatches(quote, json)) return null;
   const rates = OPENAI_RESPONSE_RATES[quote.model];
   const usage = recordValue(json.usage);
@@ -320,16 +345,24 @@ function actualOpenAIResponseCost(quote: PaidQuote, json: Record<string, unknown
   if (input === null || output === null || cached === null || cacheWrite === null || cached + cacheWrite > input) return null;
   if (usage.total_tokens !== undefined && nonnegativeSafeInteger(usage.total_tokens) !== input + output) return null;
   const tier = openAIPriceTier(rates, input);
-  return microdollars([
+  const cost = microdollars([
     { tokens: input - cached - cacheWrite, rate: tier.input },
     { tokens: cached, rate: tier.cached },
     { tokens: cacheWrite, rate: tier.cacheWrite },
     // Reasoning tokens are included in output_tokens by the Responses API.
     { tokens: output, rate: tier.output },
   ]);
+  if (cost === null) return null;
+  // Reasoning is informational: a reply that omits or garbles it still settles.
+  const reasoningRaw = recordValue(usage.output_tokens_details)?.reasoning_tokens;
+  const reasoning = reasoningRaw === undefined ? 0 : nonnegativeSafeInteger(reasoningRaw);
+  return {
+    tokens: { input, cachedInput: cached, cacheWrite, output, reasoning: reasoning !== null && reasoning <= output ? reasoning : 0 },
+    microdollars: cost,
+  };
 }
 
-function actualAnthropicMessageCost(quote: PaidQuote, json: Record<string, unknown>): number | null {
+function anthropicMessageUsage(quote: PaidQuote, json: Record<string, unknown>): PaidUsage | null {
   if (quote.provider !== "anthropic" || !responseModelMatches(quote, json)) return null;
   const rates = ANTHROPIC_MESSAGE_RATES[quote.model];
   const usage = recordValue(json.usage);
@@ -342,12 +375,17 @@ function actualAnthropicMessageCost(quote: PaidQuote, json: Record<string, unkno
   // Anthropic reports the cache buckets separately from input_tokens.
   // Omitted inference_geo inherits the workspace default.  Do not send an
   // override: reserve and settle at the documented maximum US multiplier.
-  return microdollars([
+  const cost = microdollars([
     { tokens: input, rate: rates.input },
     { tokens: cacheRead, rate: rates.cacheRead },
     { tokens: cacheWrite, rate: quote.anthropicCacheWriteRate ?? rates.cacheWrite },
     { tokens: output, rate: rates.output },
   ], ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_NUMERATOR, ANTHROPIC_MAX_GEOGRAPHY_MULTIPLIER_DENOMINATOR);
+  // input_tokens excludes the cache buckets; the stored input includes them.
+  return cost === null ? null : {
+    tokens: { input: input + cacheRead + cacheWrite, cachedInput: cacheRead, cacheWrite, output, reasoning: 0 },
+    microdollars: cost,
+  };
 }
 
 function microdollars(

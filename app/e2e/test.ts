@@ -118,6 +118,11 @@ export async function serveReadingsInBrowser(
     const body = pack.thread[id as keyof typeof pack.thread];
     await route.fulfill(body ? { status: 200, json: body } : { status: 404, json: { error: "not found" } });
   });
+  await page.route("**/api/readings/*/diagnostics", async (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) ?? "");
+    const body = pack.diagnostics[id as keyof typeof pack.diagnostics];
+    await route.fulfill(body ? { status: 200, json: body } : { status: 404, json: { error: "not found" } });
+  });
   await page.route("**/api/readings/*", async (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1) ?? "");
     if (id === "terms") {
@@ -601,6 +606,28 @@ const E2E_PROVIDER_LIMITS = {
  * (reading-lite-gh341.8), and one each with Anthropic (gh341.15.5) and Gemini
  * writing summaries beside an OpenAI key.
  */
+/** The last 30 UTC days of model tokens a reader with one OpenAI summary step and local embeddings would see. */
+export const E2E_TOKEN_USAGE = {
+  since_day: "2026-08-13",
+  through_day: "2026-09-11",
+  rows: [
+    {
+      step: "embed_source", provider: "workers_ai", model: "@cf/qwen/qwen3-embedding-0.6b", calls: 42, unreported_calls: 42,
+      input_tokens: 0, cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 0, reasoning_tokens: 0, charged_microdollars: 84,
+    },
+    {
+      step: "summarize", provider: "openai", model: "gpt-5.6-terra", calls: 42, unreported_calls: 0,
+      input_tokens: 538_000, cached_input_tokens: 387_000, cache_write_tokens: 0, output_tokens: 60_144, reasoning_tokens: 25_620,
+      charged_microdollars: 311_640,
+    },
+    {
+      step: "judge_connections", provider: "openai", model: "gpt-5.6-terra", calls: 9, unreported_calls: 0,
+      input_tokens: 41_200, cached_input_tokens: 30_000, cache_write_tokens: 0, output_tokens: 3_900, reasoning_tokens: 1_100,
+      charged_microdollars: 22_050,
+    },
+  ],
+};
+
 export const E2E_PROVIDER = {
   missing: { ...E2E_PROVIDER_LIMITS, credential: null },
   connected: { ...E2E_PROVIDER_LIMITS, credential: E2E_PROVIDER_KEY },
@@ -654,6 +681,7 @@ export async function serveProviderInBrowser(
     connect?: { status: number; json: unknown };
     remove?: { status: number; json: unknown };
     usage?: { status: number; json: unknown };
+    tokenUsage?: { status: number; json: unknown };
   } = {},
 ): Promise<{ connects: Request[]; removes: Request[]; saves: Request[] }> {
   const connects: Request[] = [];
@@ -676,6 +704,10 @@ export async function serveProviderInBrowser(
           },
         },
       );
+      return;
+    }
+    if (path === "/api/auth/provider/token-usage" && request.method() === "GET") {
+      await route.fulfill(answer.tokenUsage ?? { status: 200, json: E2E_TOKEN_USAGE });
       return;
     }
     if (path === "/api/auth/provider/preferences" && request.method() === "POST") {

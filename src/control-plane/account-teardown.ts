@@ -290,9 +290,11 @@ export async function tearDownAccount(
 }
 
 /**
- * The tenant rows teardown refuses over (`rows_remain`): reading rows and
- * inbox items, neither of which names a `users` row (ADR 0005,
- * db/migrations/0008). Single-homed because three callers ask it — the wipe's
+ * The tenant rows teardown refuses over (`rows_remain`): reading rows, inbox
+ * items and model calls, none of which names a `users` row (ADR 0005,
+ * db/migrations/0008, 0020). A model call is recorded outside any `users`
+ * lock, so a late one can land after the sweep; counting it reopens the wipe
+ * instead of leaving an orphaned row. Single-homed because three callers ask it — the wipe's
  * completion guard, the wipe's reopen check and teardown's under-lock count —
  * and a table counted by one but not the others either records a completion
  * teardown refuses, or bounces the tenant between teardown and fan-out
@@ -301,7 +303,9 @@ export async function tearDownAccount(
 export async function countTenantDataRows(db: ControlPlaneDb, tenantId: string): Promise<number | null> {
   const row = await db.first<{ remaining: number }>(
     `SELECT (SELECT count(*) FROM readings WHERE tenant_id = ?)
-          + (SELECT count(*) FROM inbox_items WHERE tenant_id = ?) AS remaining`,
+          + (SELECT count(*) FROM inbox_items WHERE tenant_id = ?)
+          + (SELECT count(*) FROM model_calls WHERE tenant_id = ?) AS remaining`,
+    tenantId,
     tenantId,
     tenantId,
   );

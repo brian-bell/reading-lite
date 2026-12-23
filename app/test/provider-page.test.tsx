@@ -56,6 +56,9 @@ const OPENAI_ONLY: ProviderSettings = {
 const NO_KEYS: ProviderSettings = { ...OPENAI_ONLY, credential: null };
 const BOTH_KEYS: ProviderSettings = { ...OPENAI_ONLY, anthropic_credential: ANTHROPIC_KEY };
 
+// The 30-day token read (GET /api/auth/provider/token-usage) the page makes on mount, beside USAGE.
+const TOKEN_USAGE = { since_day: "2026-08-14", through_day: "2026-09-12", rows: [] };
+
 const USAGE = {
   day_key: "2026-09-11",
   charged_microdollars: 0,
@@ -104,6 +107,7 @@ function serveProvider(
         return Response.json(stored);
       }
       if (request.method === "GET" && path === "/api/auth/provider/usage") return Response.json(USAGE);
+      if (request.method === "GET" && path === "/api/auth/provider/token-usage") return Response.json(TOKEN_USAGE);
       if (request.method === "GET" && path === "/api/whoami") return Response.json(IDENTITY);
       backend.sent.push(entry);
       const given = answer(entry);

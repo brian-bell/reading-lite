@@ -92,8 +92,8 @@ The phases run in order:
    name readings but hold no foreign key to one and so cascade from nothing. A leftover checkpoint cannot
    spend — the refresh writes require an `active` users row — but removing the
    account's data is the wipe's job rather than teardown's. It deletes the
-   tenant's `inbox_items` for the same reason: they name no reading, and
-   teardown refuses while any remain. The deletes and the advance to `objects` are one
+   tenant's `inbox_items` and `model_calls` for the same reason: they name no
+   reading, and teardown refuses while any remain. The deletes and the advance to `objects` are one
    transaction, with the lease compare-and-set last, so no tenant is recorded
    past `rows` while its rows stand and a lost lease rolls the deletes back. A
    database error fails the delivery before any object is deleted, and the
@@ -102,7 +102,7 @@ The phases run in order:
    sweeping rows once more, for a publisher that passed its tenant check before
    the account was fenced and committed after the rows phase.
 3. `done` writes the completion record — but only after counting the tenant's
-   remaining `readings` and `inbox_items` and finding none. A non-zero count throws
+   remaining `readings`, `inbox_items` and `model_calls` and finding none. A non-zero count throws
    `AccountWipeRowsRemainingError` and the delivery retries: a completion is
    what teardown hard-deletes the account on, so it has to mean the rows are
    gone rather than that a DELETE reported a count.
@@ -113,7 +113,7 @@ completion updates persist whenever a later delivery needs them.
 stalled wipe cannot reset its retry budget forever. Exceeding that bound throws
 and eventually reaches the wipe DLQ, which logs and acks without touching the
 tenant. A finished wipe whose prefix gains objects again, or whose tenant has
-reading rows or inbox items again, is reopened from `rows` with a fresh
+reading rows, inbox items or model calls again, is reopened from `rows` with a fresh
 continuation count.
 
 Embeddings are rows, so there is no vector ledger, ledger seed, `deleteByIds`,
@@ -148,9 +148,9 @@ residue flags to the audit record.
    for retry.
 4. In one transaction, lock this account's `auth_challenges` rows, then the
    `users` and `wipe_progress` rows, re-check that the account is still
-   `deleting` and the wipe still complete, and count the tenant's `readings`
-   and `inbox_items`. Any remaining row answers `rows_remain` and deletes
-   nothing: neither table names a `users` row, so PostgreSQL would not refuse
+   `deleting` and the wipe still complete, and count the tenant's `readings`,
+   `inbox_items` and `model_calls`. Any remaining row answers `rows_remain` and deletes
+   nothing: none of these tables names a `users` row, so PostgreSQL would not refuse
    the delete, and once
    the users row is gone cron stops enumerating the tenant and those rows can
    never be found again. Only then delete child rows before parents: token

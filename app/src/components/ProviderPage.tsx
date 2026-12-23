@@ -19,9 +19,16 @@ import {
   type ProviderSettings,
   type ProviderUsage,
 } from "../provider";
-import { providerQueryOptions, providerUsageQueryOptions, useProviderStore } from "../provider-query";
+import {
+  providerQueryOptions,
+  providerTokenUsageQueryOptions,
+  providerUsageQueryOptions,
+  useProviderStore,
+} from "../provider-query";
 import { expectedLayoutOf } from "../reading";
 import { formatSessionTime } from "../sessions";
+import type { TokenUsage } from "../token-usage";
+import { TokenUsageList } from "./TokenUsageList";
 import { BackToLibrary } from "./BackToLibrary";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { KEY_CONNECTED_SENTENCE, KeyTerms, ProviderKeySection, failureOf, isRefusal } from "./ProviderKey";
@@ -80,6 +87,7 @@ export function ProviderPage() {
   const identity = queryClient.getQueryData<Identity | null>(whoamiQueryKey);
   const settingsQuery = useQuery(providerQueryOptions(queryClient, identity));
   const usageQuery = useQuery(providerUsageQueryOptions(queryClient, identity));
+  const tokensQuery = useQuery(providerTokenUsageQueryOptions(queryClient, identity));
 
   const settingsView = accountViewOf({
     data: settingsQuery.data,
@@ -90,6 +98,11 @@ export function ProviderPage() {
     data: usageQuery.data,
     error: usageQuery.error,
     fetchStatus: usageQuery.fetchStatus,
+  });
+  const tokensView = accountViewOf({
+    data: tokensQuery.data,
+    error: tokensQuery.error,
+    fetchStatus: tokensQuery.fetchStatus,
   });
   const view = pageViewOf(settingsView, usageView);
   const retry = () => void settingsQuery.refetch();
@@ -143,6 +156,7 @@ export function ProviderPage() {
               usage={usageView}
               onRetryUsage={() => void usageQuery.refetch()}
             />
+            <TokenUsageSection tokens={tokensView} onRetry={() => void tokensQuery.refetch()} />
           </div>
         ) : null}
       </div>
@@ -509,6 +523,47 @@ function SpendingSection({
       <p className="form-status" role="status">
         {saved ? `Daily limit saved: ${formatUsd(effective)}.` : null}
       </p>
+    </section>
+  );
+}
+
+const TOKEN_USAGE_HEADING_ID = "provider-token-usage-heading";
+
+/** Last 30 UTC days of model tokens, by step and model; read once on open. */
+function TokenUsageSection({ tokens, onRetry }: { tokens: AccountView<TokenUsage>; onRetry: () => void }) {
+  let body: React.ReactNode = null;
+  switch (tokens.kind) {
+    case "loading":
+      body = <LoadingRegion />;
+      break;
+    case "server-error":
+      body = <InlineNotice message="Token usage isn't available right now." onAction={onRetry} />;
+      break;
+    case "ready":
+    case "offline":
+      if (tokens.value === undefined) break;
+      body =
+        tokens.value.rows.length === 0 ? (
+          <p className="provider-text">No model calls in the last 30 days.</p>
+        ) : (
+          <TokenUsageList rows={tokens.value.rows} label="Token usage by step and model" />
+        );
+      break;
+    default:
+      // A refusal is the page's (pageViewOf).
+      break;
+  }
+  return (
+    <section className="account-section" aria-labelledby={TOKEN_USAGE_HEADING_ID}>
+      <h2 id={TOKEN_USAGE_HEADING_ID} className="account-section-title" tabIndex={-1}>
+        Token usage
+      </h2>
+      <p className="provider-text">
+        Tokens your readings used in the last 30 days (UTC days), by step and model, as providers reported them.
+        Local embeddings report no tokens. Charged is what counts against your limit, which can read higher than a
+        provider's bill.
+      </p>
+      {body}
     </section>
   );
 }

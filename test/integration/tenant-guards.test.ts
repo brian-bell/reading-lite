@@ -477,6 +477,31 @@ describe("tenant guards", () => {
     expect(prompts.filter((body) => body.match(READING_ID) !== null).length, "prompts naming a reading").toBe(1);
   });
 
+  // Goal (REL-95 piece 1): each reader sees only their own model tokens.
+  it("another tenant's model calls stay out of the token usage read", async () => {
+    await insertSecondTenant(workerEnv);
+    const founder = await signIn(FOUNDER_EMAIL, "clm_guards_tokens_a");
+    const other = await signIn(OTHER_EMAIL, "clm_guards_tokens_b");
+    const calledAt = new Date().toISOString();
+    const insert = (tenantId: string, id: string, inputTokens: number) =>
+      testControlPlane(workerEnv).run(
+        `INSERT INTO model_calls (tenant_id, id, called_at, step, reading_id, attempt_id, provider, model, payer,
+           input_tokens, cached_input_tokens, cache_write_tokens, output_tokens, reasoning_tokens, charged_microdollars)
+         VALUES (?, ?, ?, 'summarize', 'rd_foreign', 'at_1', 'openai', 'gpt-5.6-luna', 'tenant', ?, 0, 0, 10, 0, 500)`,
+        tenantId, id, calledAt, inputTokens,
+      );
+    await insert(FOUNDER_TENANT_ID, "op-founder", 4242);
+    const read = async (session: { cookie: string }) =>
+      (await (await call("/api/auth/provider/token-usage", { cookie: session.cookie })).res.json()) as {
+        rows: Array<{ input_tokens: number; calls: number }>;
+      };
+    expect((await read(founder)).rows).toMatchObject([{ input_tokens: 4242, calls: 1 }]);
+    expect((await read(other)).rows).toEqual([]);
+    await insert(OTHER_TENANT_ID, "op-other", 7);
+    expect((await read(other)).rows).toMatchObject([{ input_tokens: 7, calls: 1 }]);
+    expect((await read(founder)).rows).toMatchObject([{ input_tokens: 4242, calls: 1 }]);
+  });
+
   it("one tenant's credentials cannot list, revoke or delete another tenant's sessions, tokens, provider key or account", async () => {
     await insertSecondTenant(workerEnv);
     const founder = await signIn(FOUNDER_EMAIL, "clm_guards_a");
