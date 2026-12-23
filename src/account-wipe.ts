@@ -692,7 +692,7 @@ async function runAccountWipeJob(
   // `beginAccountDeletion`'s status UPDATE therefore waited on every insert
   // already in flight, and every later one reads `deleting` and gives up. Do
   // not read the shared transaction as doing that job — under READ COMMITTED
-  // the count takes no lock on either table and would not fence an inserter
+  // the count takes no lock on any of those tables and would not fence an inserter
   // on its own.
   //
   // What the shared transaction does buy is a sibling delivery: `complete` is

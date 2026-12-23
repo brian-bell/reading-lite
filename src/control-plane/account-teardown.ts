@@ -270,7 +270,7 @@ export async function tearDownAccount(
     // UPDATE until it commits, so this count sees its row and answers
     // `rows_remain`; one arriving later blocks until this transaction commits
     // and then finds no active `users` row. The same fence is why teardown's
-    // statements below need no delete for either table: it could only ever
+    // statements below need no delete for readings, inbox items or model calls: it could only ever
     // delete nothing. Unlike the prefix verdict above, which is taken before
     // the lock, this one cannot be raced.
     const remaining = await countTenantDataRows(tx, tenantId);
