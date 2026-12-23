@@ -1032,24 +1032,27 @@ describe("model call records", () => {
     expect(rows.reduce((sum, row) => sum + Number(row.charged_microdollars), 0)).toBe((await charged(tenantId)).tenant);
   });
 
-  it("records the held maximum when the guard's settlement does not land", async () => {
+  it("records the held maximum, not the smaller actual cost, when the guard's settlement does not land", async () => {
     const { tenantId } = await newTenant();
-    const recorded: Awaited<ReturnType<typeof modelCalls>> = [];
-    await paidEmbed(tenantId, async () => ({ data: [] }), [], (rpc) => async (body) =>
-      body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : rpc(body));
-    // paidEmbed has no recorder, so read the guard: the maximum stays held.
-    const held = (await charged(tenantId)).tenant;
-    expect(held).toBeGreaterThan(0);
-    const paid = createPaidAi({
-      tenantId, attemptId: crypto.randomUUID(), stage: "embed_source", readingId: "rd_hold",
-      ai: { run: async () => ({ data: [] }) }, now: Date.now,
-      rpc: async (body) => body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : spendRpcFor(env as unknown as Env)(body),
+    const real = spendRpcFor(env as unknown as Env);
+    const paid = createPaidFetch({
+      tenantId, attemptId: crypto.randomUUID(), stage: "summarize", readingId: "rd_hold",
+      fetch: async () => Response.json({ model: "claude-sonnet-5-5", usage: { input_tokens: 100, output_tokens: 50 } }), now: Date.now,
+      rpc: async (body) => (body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : real(body)),
       recordCall: (call) => pgModelCallStoreFor(testSql(), tenantOf(tenantId)).record(call),
     });
-    await paid.run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT);
-    recorded.push(...await modelCalls(tenantId));
-    expect(recorded).toHaveLength(1);
-    expect(Number(recorded[0]!.charged_microdollars)).toBe((await charged(tenantId)).tenant - held);
+    const source = { url: "https://example.com", extractedText: "An article.", similarReadings: [] };
+    const res = await paid("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildAnthropicBody(source, "claude-sonnet-5-5", "medium")),
+    });
+    expect(res.ok).toBe(true);
+    const [row] = await modelCalls(tenantId);
+    // The reply stated usage, so the actual cost is far below the hold the guard keeps.
+    expect(row).toMatchObject({ input_tokens: 100, output_tokens: 50, provider: "anthropic" });
+    const held = (await charged(tenantId)).tenant;
+    expect(held).toBeGreaterThan(0);
+    expect(Number(row!.charged_microdollars)).toBe(held);
   });
 
   it("records Anthropic and Gemini usage in the provider-neutral columns", async () => {
