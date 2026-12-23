@@ -10,12 +10,12 @@
 // shared within an `it`, so charges are read as deltas.
 
 import { createExecutionContext, env } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GLOBAL_USAGE_GUARD_NAME } from "../../src/control-plane/constants";
 import { parseProviderKeySecret } from "../../src/control-plane/crypto";
 import { parseTenantId, type TenantContext } from "../../src/control-plane/ids";
 import { OperatorSpend } from "../../src/control-plane/operator-spend";
-import { createPaidAi, spendRpcFor, type SpendRpc } from "../../src/control-plane/paid-dispatch";
+import { createPaidAi, createPaidFetch, spendRpcFor, type SpendRpc } from "../../src/control-plane/paid-dispatch";
 import { DeferPaidWorkError } from "../../src/control-plane/processing-leases";
 import {
   deleteProviderCredential,
@@ -28,13 +28,19 @@ import { updateProviderPreferences } from "../../src/control-plane/provider-sett
 import type { Env } from "../../src/index";
 import { PAID_PRICE_CATALOG_VERSION, quoteWorkersAiRequest } from "../../src/modules/paid-pricing";
 import { WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { buildSummarizeRequestBody as buildAnthropicBody } from "../../src/modules/anthropic";
+import { buildSummarizeRequestBody as buildGeminiBody, GEMINI_INTERACTIONS_URL } from "../../src/modules/gemini";
 import { buildKeyPrefix } from "../../src/modules/stores/layout";
+import { pgModelCallStoreFor } from "../../src/modules/stores/postgres/model-call-store";
 import { processReading, type ProcessReadingArgs } from "../../src/process-reading";
+import { processRelationshipJudge } from "../../src/relationship-judge";
+import { processTensionJudge } from "../../src/tension-judge";
 import { createApp } from "../../src/router";
 import { GetWhoamiResponseSchema } from "../../src/schemas/api";
 import type { Manifest } from "../../src/schemas/manifest";
 import { mintReadingId, sha256Hex, type Services } from "../../src/services";
 import { testControlPlane } from "../helpers/control-plane-db";
+import { testSql } from "../helpers/pg-fixtures";
 import { testReadingsFor } from "../helpers/test-readings";
 import { FOUNDER_TENANT_ID, insertQuotaTenant, PUBLIC_LOOKUP, reserveReadingSlot } from "../helpers/tenant-fixtures";
 import { clearBucket, embeddingAi, installQueueStub } from "./readings-harness";
@@ -763,6 +769,9 @@ describe("spend guards", () => {
         events: ["acquire_lease", "renew_lease", "reserve_spend", "mark_spend_dispatched", "settle_spend", "release_lease"],
       });
       expect(fetchFn, "no provider fetch for a question").not.toHaveBeenCalled();
+      expect(await testControlPlane(env).all<Record<string, unknown>>(
+        "SELECT step, reading_id, payer, input_tokens FROM model_calls WHERE tenant_id = ?", tenantId,
+      )).toEqual([{ step: "embed_query", reading_id: null, payer: "operator", input_tokens: null }]);
     } finally {
       restore();
     }
@@ -970,5 +979,196 @@ describe("spend guards", () => {
     } finally {
       restore?.();
     }
+  });
+});
+
+// Goal (REL-95 piece 1): every paid send leaves one model_calls row stating the
+// tokens its reply reported, so a reader can see where their usage went. The
+// recorder never fails or retries the work it describes.
+describe("model call records", () => {
+  const modelCalls = async (tenantId: string) =>
+    (await testControlPlane(env).all<Record<string, unknown>>(
+      `SELECT step, provider, model, payer, reading_id, attempt_id, input_tokens, cached_input_tokens,
+              cache_write_tokens, output_tokens, reasoning_tokens, charged_microdollars
+         FROM model_calls WHERE tenant_id = ? ORDER BY called_at, step`,
+      tenantId,
+    ));
+
+  it("records a null row for each Workers AI embedding and each error reply, and tokens for each usable one", async () => {
+    const { tenantId } = await newTenant();
+    const tenant = tenantOf(tenantId);
+    await storeKey(tenantId, "sk-tenant-openai-1111");
+    let dispatches = 0;
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      ++dispatches === 1 ? new Response("unavailable", { status: 500 }) : summaryResponse(),
+    );
+    const job = await seedPending(tenant, `https://models.example/${tenantId}`);
+    await processReading(job, keysOn(), services(fetchFn), tenant);
+
+    const rows = await modelCalls(tenantId);
+    const summaries = rows.filter((row) => row.step === "summarize");
+    expect(summaries).toHaveLength(2);
+    // The 500 states no usage; the retry's reply states 100 input and 50 output tokens.
+    const failed = summaries.find((row) => row.input_tokens === null);
+    expect(failed).toMatchObject({
+      provider: "openai", payer: "tenant", reading_id: job.id, attempt_id: job.attemptId, output_tokens: null,
+    });
+    expect(failed!.charged_microdollars).toBeGreaterThan(0);
+    expect(summaries.find((row) => row.input_tokens !== null)).toMatchObject({
+      provider: "openai", payer: "tenant", reading_id: job.id,
+      input_tokens: 100, cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 50, reasoning_tokens: 0,
+    });
+    for (const step of ["embed_source", "embed_summary"]) {
+      const embeds = rows.filter((row) => row.step === step);
+      expect(embeds, step).toHaveLength(1);
+      expect(embeds[0], step).toMatchObject({
+        provider: "workers_ai", model: WORKERS_AI_EMBEDDING_MODEL, payer: "operator", reading_id: job.id,
+        input_tokens: null, output_tokens: null,
+      });
+      expect(embeds[0]!.charged_microdollars, step).toBeGreaterThan(0);
+    }
+    expect(rows).toHaveLength(4);
+    // The rows state what the guard counted against the tenant, no more and no less.
+    expect(rows.reduce((sum, row) => sum + Number(row.charged_microdollars), 0)).toBe((await charged(tenantId)).tenant);
+  });
+
+  it("records the held maximum, not the smaller actual cost, when the guard's settlement does not land", async () => {
+    const { tenantId } = await newTenant();
+    const real = spendRpcFor(env as unknown as Env);
+    const paid = createPaidFetch({
+      tenantId, attemptId: crypto.randomUUID(), stage: "summarize", readingId: "rd_hold",
+      fetch: async () => Response.json({ model: "claude-sonnet-5-5", usage: { input_tokens: 100, output_tokens: 50 } }), now: Date.now,
+      rpc: async (body) => (body.kind === "settle_spend" ? ({ ok: false, reason: "guard_unavailable" } as never) : real(body)),
+      recordCall: (call) => pgModelCallStoreFor(testSql(), tenantOf(tenantId)).record(call),
+    });
+    const source = { url: "https://example.com", extractedText: "An article.", similarReadings: [] };
+    const res = await paid("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildAnthropicBody(source, "claude-sonnet-5-5", "medium")),
+    });
+    expect(res.ok).toBe(true);
+    const [row] = await modelCalls(tenantId);
+    // The reply stated usage, so the actual cost is far below the hold the guard keeps.
+    expect(row).toMatchObject({ input_tokens: 100, output_tokens: 50, provider: "anthropic" });
+    const held = (await charged(tenantId)).tenant;
+    expect(held).toBeGreaterThan(0);
+    expect(Number(row!.charged_microdollars)).toBe(held);
+  });
+
+  it("records Anthropic and Gemini usage in the provider-neutral columns", async () => {
+    const { tenantId } = await newTenant();
+    const send = async (provider: "anthropic" | "gemini", url: string, body: object, reply: object) => {
+      const wrapped = createPaidFetch({
+        tenantId, attemptId: `attempt-${provider}`, stage: "summarize", readingId: "rd_test", fetch: async () => Response.json(reply),
+        now: Date.now, rpc: spendRpcFor(env as unknown as Env),
+        recordCall: (call) => pgModelCallStoreFor(testSql(), tenantOf(tenantId)).record(call),
+      });
+      const res = await wrapped(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      expect(res.ok, provider).toBe(true);
+    };
+    const source = { url: "https://example.com", extractedText: "An article.", similarReadings: [] };
+    await send("anthropic", "https://api.anthropic.com/v1/messages", buildAnthropicBody(source, "claude-sonnet-5-5", "medium"), {
+      model: "claude-sonnet-5-5",
+      usage: { input_tokens: 500, output_tokens: 600, cache_read_input_tokens: 2_000, cache_creation_input_tokens: 300 },
+    });
+    await send("gemini", GEMINI_INTERACTIONS_URL, buildGeminiBody(source), {
+      status: "completed",
+      usage: { total_input_tokens: 10_000, total_cached_tokens: 4_000, total_output_tokens: 500, total_thought_tokens: 1_500 },
+    });
+    const rows = await modelCalls(tenantId);
+    // Anthropic's input excludes its cache buckets; the stored input adds them back. It reports
+    // no reasoning count, so the column stays null rather than claiming zero.
+    expect(rows.find((row) => row.provider === "anthropic")).toMatchObject({
+      input_tokens: 2_800, cached_input_tokens: 2_000, cache_write_tokens: 300, output_tokens: 600, reasoning_tokens: null,
+    });
+    // Gemini's output beside its thought tokens is stored whole; thought tokens are the reasoning part.
+    expect(rows.find((row) => row.provider === "gemini")).toMatchObject({
+      input_tokens: 10_000, cached_input_tokens: 4_000, cache_write_tokens: 0, output_tokens: 2_000, reasoning_tokens: 1_500,
+    });
+  });
+
+  it("never fails the send when the recorder fails, and logs model_call_record_failed", async () => {
+    const { tenantId } = await newTenant();
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => void errors.push(String(line)));
+    const paid = createPaidAi({
+      tenantId, attemptId: crypto.randomUUID(), stage: "embed_query",
+      ai: { run: async () => ({ data: [[0.1]], shape: [1, 1] }) },
+      now: Date.now, rpc: spendRpcFor(env as unknown as Env),
+      recordCall: async () => { throw new Error("database unavailable"); },
+    });
+    await expect(paid.run(WORKERS_AI_EMBEDDING_MODEL, EMBED_INPUT)).resolves.toEqual({ data: [[0.1]], shape: [1, 1] });
+    expect(errors.map((line) => JSON.parse(line)).filter((entry) => entry.event === "model_call_record_failed"))
+      .toEqual([expect.objectContaining({ tenant_id: tenantId, message: "database unavailable" })]);
+  });
+  describe("hosted judges", () => {
+    const judgeEnv = (): Env => ({ ...keysOn(), RELATIONSHIP_REFRESH: "1" }) as Env;
+    const founder = { tenantId: parseTenantId(FOUNDER_TENANT_ID)! };
+    const RUN_AT = "2026-09-28T00:00:02.000Z";
+    const reply = (value: unknown) =>
+      Response.json({
+        id: "resp_judge", object: "response", status: "completed",
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(value) }] }],
+        usage: { input_tokens: 700, output_tokens: 90, input_tokens_details: { cached_tokens: 128 }, output_tokens_details: { reasoning_tokens: 30 } },
+      });
+    beforeEach(() => storeKey(FOUNDER_TENANT_ID, "sk-founder-judge-1111"));
+    const seedReady = async (id: string, extra: Record<string, unknown> = {}) => {
+      const readings = testReadingsFor(founder);
+      const url = `https://judge.example/${id}`;
+      const keyPrefix = await readings.seed({
+        id, url, url_hash: await sha256Hex(url), source_type: "url", status: "ready",
+        content_type: "text/html", content_status: "captured", content_bytes: 0, content_sha256: "0".repeat(64),
+        created_at: CREATED_AT, updated_at: CREATED_AT, title: `Reading ${id}`, tldr: `About ${id}.`,
+        summary_markdown: `Summary of ${id}.`, tags: ["quiet"], keywords: ["quiet", "tools", "attention"],
+        people: ["Ada Lovelace"], orgs: [], connections: [], ...extra,
+      } as Manifest);
+      await readings.putEmbedding(id, new Array(1024).fill(0.1));
+      return keyPrefix;
+    };
+    const idsInRows = async () =>
+      (await testControlPlane(env).all<Record<string, unknown>>(
+        "SELECT step, reading_id, partner_reading_id, payer, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens FROM model_calls WHERE tenant_id = ?",
+        FOUNDER_TENANT_ID,
+      ));
+
+    it("records a judge_connections call against the judged reading", async () => {
+      const aPrefix = await seedReady("rd_judge_a");
+      await seedReady("rd_judge_b");
+      const fetchFn = vi.fn<typeof fetch>(async () => reply({ novelty_verdict: "novel", connections: [{ id: "rd_judge_b", reason: "Both are about quiet tools." }] }));
+      await processRelationshipJudge(
+        { version: 1, kind: "judge", tenantId: FOUNDER_TENANT_ID, runAt: RUN_AT, readingId: "rd_judge_a", keyPrefix: aPrefix },
+        judgeEnv(), services(fetchFn),
+      );
+      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(await idsInRows()).toEqual([
+        expect.objectContaining({
+          step: "judge_connections", reading_id: "rd_judge_a", partner_reading_id: null,
+          input_tokens: 700, cached_input_tokens: 128, output_tokens: 90, reasoning_tokens: 30,
+        }),
+      ]);
+    });
+
+    it("records a judge_tension call against both readings of the pair", async () => {
+      const aPrefix = await seedReady("rd_tension_a");
+      const bPrefix = await seedReady("rd_tension_b");
+      const fetchFn = vi.fn<typeof fetch>(async () => reply({ verdict: "none", side: null, reason: "They agree." }));
+      await processTensionJudge(
+        {
+          version: 1, kind: "tension", tenantId: FOUNDER_TENANT_ID, runAt: RUN_AT,
+          a: { id: "rd_tension_a", key_prefix: aPrefix }, b: { id: "rd_tension_b", key_prefix: bPrefix },
+        },
+        judgeEnv(), services(fetchFn),
+      );
+      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(await idsInRows()).toEqual([
+        expect.objectContaining({
+          step: "judge_tension", reading_id: "rd_tension_a", partner_reading_id: "rd_tension_b", input_tokens: 700, output_tokens: 90,
+        }),
+      ]);
+      const store = pgModelCallStoreFor(testSql(), founder);
+      for (const id of ["rd_tension_a", "rd_tension_b"]) {
+        expect(await store.usageForReading(id), id).toMatchObject([{ step: "judge_tension", calls: 1, input_tokens: 700 }]);
+      }
+    });
   });
 });

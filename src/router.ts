@@ -43,6 +43,7 @@ import { sqlScope } from "./modules/db/request-sql";
 import type { Sql } from "./modules/db/sql";
 import { contentStoreFor, type ContentStore, type RawObject } from "./modules/stores/content-store";
 import { pgReadingStoreFor, type ContentKeys, type PgReadingStore } from "./modules/stores/postgres/reading-store";
+import { pgModelCallStoreFor } from "./modules/stores/postgres/model-call-store";
 import { pgReadingWriterFor } from "./modules/stores/postgres/reading-writer";
 import { pgInboxStoreFor } from "./modules/stores/postgres/inbox-store";
 import { pgDeskStoreFor } from "./modules/stores/postgres/desk-store";
@@ -88,6 +89,7 @@ import {
   handleDeleteGeminiKey,
   handleDeleteProviderKey,
   handleGetProviderSettings,
+  handleGetProviderTokenUsage,
   handleGetProviderUsage,
   handleUpdateProviderPreferences,
 } from "./control-plane/provider-settings-handlers";
@@ -126,6 +128,7 @@ function storesFor(env: Env, principal: AuthenticatedPrincipal, sql: Sql) {
     store: pgReadingStoreFor(sql, tenant),
     writer: pgReadingWriterFor(sql, tenant),
     content: contentStoreFor(env.READINGS_BUCKET, tenant, env),
+    modelCalls: pgModelCallStoreFor(sql, tenant),
   };
 }
 
@@ -245,6 +248,7 @@ export function createApp(opts: AppOptions = {}) {
   app.delete("/api/auth/provider/gemini", (c) => handleDeleteGeminiKey(c));
   app.post("/api/auth/provider/preferences", (c) => handleUpdateProviderPreferences(c, authNowMs()));
   app.get("/api/auth/provider/usage", (c) => handleGetProviderUsage(c));
+  app.get("/api/auth/provider/token-usage", (c) => handleGetProviderTokenUsage(c, authNowMs()));
   app.get("/api/dev/mailbox", (c) => handleDevMailbox(c));
   app.all("/api/auth/*", () => jsonAuth({ error: "method not allowed" }, 405));
 
@@ -531,7 +535,7 @@ export function createApp(opts: AppOptions = {}) {
 
   app.get("/api/readings/:id/diagnostics", requireScope("readings:read"), async (c) => {
     const id = c.req.param("id");
-    const { store, writer, content } = storesFor(c.env, c.get("principal"), c.get("sql"));
+    const { store, writer, content, modelCalls } = storesFor(c.env, c.get("principal"), c.get("sql"));
     const found = await store.loadReadingById(id);
     if (!found) return c.json({ error: "not found" }, 404);
     const manifest = found.manifest;
@@ -564,6 +568,7 @@ export function createApp(opts: AppOptions = {}) {
       },
       objects,
       attempts,
+      model_calls: await modelCalls.usageForReading(id),
     });
   });
 

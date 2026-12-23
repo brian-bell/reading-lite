@@ -15,6 +15,7 @@ import { sha256Hex, type Services } from "./services";
 import type { RefreshEnvelope } from "./relationship-refresh";
 import { activeRefreshFounder } from "./relationship-refresh";
 import { fromSql } from "./control-plane/db";
+import { pgModelCallStoreFor } from "./modules/stores/postgres/model-call-store";
 import { createPaidFetch, spendRpcFor } from "./control-plane/paid-dispatch";
 import {
   deploymentProviderKeys,
@@ -198,9 +199,10 @@ async function judgeWith(sql: Sql, tenant: TenantContext, job: JudgeJob, env: En
       if (!await stillCurrent(original.etag) || !await neighboursUnchanged(neighbourVersions)) throw new DOMException("refresh input changed", "AbortError");
       await presentLeaseBeforePaidDispatch(env, hold, clock);
     };
+    const modelCalls = pgModelCallStoreFor(sql, tenant);
     let providerDispatched = false;
     const paidFetch = createPaidFetch({
-      tenantId: job.tenantId, attemptId, stage: "summarize", fetch: (...args) => { providerDispatched = true; return services.fetch(...args); },
+      tenantId: job.tenantId, attemptId, stage: "judge_connections", readingId: job.readingId, recordCall: call => modelCalls.record(call), fetch: (...args) => { providerDispatched = true; return services.fetch(...args); },
       rpc: spendRpcFor(env), now: Date.now, authorization: paidAuthorizationFor(env, db, job.tenantId), beforeDispatch: assertCurrent,
       onAuthorizedDispatch: async () => {
         await assertCurrent();

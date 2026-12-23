@@ -16,6 +16,7 @@ import {
 } from "../provider";
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
+import { tokenUsageFromResponse, type TokenUsageResult } from "../token-usage";
 
 // Browser path for provider settings (reading-lite-gh341.8): same-origin
 // /api/auth/provider with the session cookie, pinned to the account the page
@@ -44,6 +45,14 @@ export async function fetchProviderUsage(
 ): Promise<ProviderUsageResult> {
   const response = await apiFetch(queryClient, "/api/auth/provider/usage", { headers: pin(expectedTenant) });
   return usageFromResponse(response.status, await jsonOrNull(response));
+}
+
+export async function fetchProviderTokenUsage(
+  queryClient: QueryClient,
+  expectedTenant: string | undefined,
+): Promise<TokenUsageResult> {
+  const response = await apiFetch(queryClient, "/api/auth/provider/token-usage", { headers: pin(expectedTenant) });
+  return tokenUsageFromResponse(response.status, await jsonOrNull(response));
 }
 
 export async function connectProviderKey(

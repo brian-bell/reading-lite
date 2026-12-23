@@ -40,7 +40,7 @@
  * objects phase ends by sweeping rows once more — a publisher that passed its
  * tenant check before the account was fenced may have committed in between,
  * and the sweep is idempotent — and the terminal write is then gated on a
- * count of the tenant's remaining `readings` and `inbox_items`. A non-zero
+ * count of the tenant's remaining `readings`, `inbox_items` and `model_calls`. A non-zero
  * count throws
  * `AccountWipeRowsRemainingError` instead of recording a completion, because
  * a completion is what control-plane teardown hard-deletes the account on.
@@ -128,6 +128,7 @@ import { tenantDataPlaneEnabled, tenantKeyRoot } from "./modules/stores/tenant-r
 import { sqlSessionFor, withSqlSession, type Sql } from "./modules/db/sql";
 import { deleteTenantReadings } from "./modules/stores/postgres/manifest-rows";
 import { deleteTenantInboxItems } from "./modules/stores/postgres/inbox-store";
+import { deleteTenantModelCalls } from "./modules/stores/postgres/model-call-store";
 import { RateLimitedError } from "./modules/http-retry";
 
 export { AccountWipeProgressConflictError } from "./control-plane/wipe-progress";
@@ -225,7 +226,7 @@ export class AccountWipeContinuationBudgetError extends Error {
 }
 
 /**
- * The sweep committed and reading rows or inbox items are still there.
+ * The sweep committed and reading rows, inbox items or model calls are still there.
  *
  * Thrown instead of recording a completion, because a completion is what
  * teardown hard-deletes the `users` row on. Ordinary retry: the next delivery
@@ -238,7 +239,7 @@ export class AccountWipeRowsRemainingError extends Error {
     public readonly remaining: number,
   ) {
     super(
-      `account_wipe rows_remaining for ${tenantId}: ${remaining} reading or inbox row(s) survived the sweep`,
+      `account_wipe rows_remaining for ${tenantId}: ${remaining} reading, inbox or model call row(s) survived the sweep`,
     );
     this.name = "AccountWipeRowsRemainingError";
   }
@@ -415,7 +416,7 @@ async function fanOutWith(
         if (!wipeGraceElapsed(row.deleting_at_ms, deps.nowMs)) continue;
       } else if (stored.completedAtMs !== null) {
         // Finished. Reopen if anything the wipe owns turned up after the fact —
-        // objects under the prefix, or reading or inbox rows a writer committed
+        // objects under the prefix, or reading, inbox or model call rows a writer committed
         // past the fence. Rows have to count on their own: teardown refuses
         // while any stand (`rows_remain`), and if only objects reopened the wipe, a
         // tenant with a clean prefix and one stray row would be handed to
@@ -572,9 +573,9 @@ async function runAccountWipeJob(
    * The tenant's rows, in one transaction.
    *
    * Every reading the tenant owns — revisions, URLs, relationships, attempts
-   * and embeddings by cascade — its inbox items, and its
+   * and embeddings by cascade — its inbox items, its model calls, and its
    * `relationship_refresh_jobs` and `tension_refresh_jobs` checkpoints; the
-   * last three hang off no reading row and so cascade from nothing.
+   * last four hang off no reading row and so cascade from nothing.
    * A leftover checkpoint cannot spend: the dispatch and save writes of both
    * checkpoint kinds apply only against an `active` users row, and the judges
    * noop once a reading is gone. It is deleted here because
@@ -591,9 +592,10 @@ async function runAccountWipeJob(
   const deleteRows = async (advance?: WipePhase) => {
     const next = advance === undefined ? null : { ...progress, phase: advance, updatedAtMs: now() };
     rowsDeleted += await sql.transaction(async (tx) => {
-      // `rows_deleted` reports reading rows only; inbox items are not counted.
+      // `rows_deleted` reports reading rows only; inbox items and model calls are not counted.
       const deleted = await deleteTenantReadings(tx, tenantId);
       await deleteTenantInboxItems(tx, tenantId);
+      await deleteTenantModelCalls(tx, tenantId);
       await tx.execute("DELETE FROM relationship_refresh_jobs WHERE tenant_id = $1", [tenantId]);
       await tx.execute("DELETE FROM tension_refresh_jobs WHERE tenant_id = $1", [tenantId]);
       if (next) await writer.write(next, fromSql(tx));
@@ -683,13 +685,14 @@ async function runAccountWipeJob(
   // completion teardown would then hard-delete the account on.
   //
   // What holds the answer true is the status fence, not this transaction.
-  // `claimUrl` is the only live inserter of a `readings` row and inbox stage
-  // the only one of an `inbox_items` row, and each takes `users` FOR SHARE
+  // `claimUrl` is the only live inserter of a `readings` row, inbox stage
+  // the only one of an `inbox_items` row, and the model call recorder the only
+  // one of a `model_calls` row, and each takes `users` FOR SHARE
   // and requires `active` in the same transaction as its insert:
   // `beginAccountDeletion`'s status UPDATE therefore waited on every insert
   // already in flight, and every later one reads `deleting` and gives up. Do
   // not read the shared transaction as doing that job — under READ COMMITTED
-  // the count takes no lock on either table and would not fence an inserter
+  // the count takes no lock on any of those tables and would not fence an inserter
   // on its own.
   //
   // What the shared transaction does buy is a sibling delivery: `complete` is
@@ -774,7 +777,7 @@ export async function handleAccountWipeDeadLetter(msg: {
 }
 
 /**
- * Reading rows or inbox items the tenant still owns, as a yes/no: the rows
+ * Reading rows, inbox items or model calls the tenant still owns, as a yes/no: the rows
  * teardown refuses over (`rows_remain`), so the rows that must reopen a
  * finished wipe.
  *

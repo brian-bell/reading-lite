@@ -136,8 +136,8 @@ interface Said {
  * reading being processed and then saw it finish, so a reading that opens
  * already ready or failed announces nothing. The library's rows changed with
  * it, and so did what the attempt rewrote and logged — the Source view's
- * extracted Markdown and the Details diagnostics, which never go stale on
- * their own — so their queries are invalidated. Focus stays where the reader
+ * extracted Markdown and the Details diagnostics, which load once per visit
+ * and are never polled — so their queries are invalidated. Focus stays where the reader
  * left it.
  */
 function useOutcomeAnnouncement(id: string, data: ReadingResult | undefined): Said | null {

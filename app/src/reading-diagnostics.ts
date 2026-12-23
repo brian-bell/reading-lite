@@ -9,6 +9,7 @@ import {
   type SimilaritySnapshot,
 } from "./reading";
 import { dateTimeOn } from "./reading-presentation";
+import { TokenUsageRowSchema } from "./token-usage";
 
 // The Details section's on-demand data (#373; design spec, Reading surface:
 // "Diagnostics load only when opened"): GET /api/readings/:id/diagnostics,
@@ -61,6 +62,8 @@ export const DiagnosticsSchema = z.looseObject({
   }),
   objects: z.array(ReadingObjectSchema),
   attempts: z.array(AttemptLogSchema),
+  // Absent from a backend that predates model_calls.
+  model_calls: z.array(TokenUsageRowSchema).default([]),
 });
 export type Diagnostics = z.output<typeof DiagnosticsSchema>;
 

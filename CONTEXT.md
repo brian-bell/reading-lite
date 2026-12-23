@@ -177,7 +177,7 @@ from the tenant's reading rows at request time.
   and a publish that holds the lock first completes whole. An ineligible
   tenant's reading is stored without an embedding, never searchable, and a
   deleting tenant's copy goes with the wipe. Wipe of the tenant's reading rows
-  (embeddings with them) and inbox items, and then its R2 prefix, is a
+  (embeddings with them), inbox items and model calls, and then its R2 prefix, is a
   deferred shared-queue job
   plus the cron
   sweep (`*/15` on production), honoring a 7-day `deleting_at` grace unless the job payload sets
@@ -293,6 +293,13 @@ deployment's `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and its
   is `tenant` when the paid fetch attaches one of the reader's keys and
   `operator` otherwise. Neither the payer nor the provider splits the budget,
   so every charge counts against one tenant cap.
+- **Model call** — one `model_calls` row per paid send (provider request or
+  Workers AI binding call), written by `dispatchPaid` after the send with the
+  step, reading, provider, model, payer and the tokens the reply stated. Tokens
+  are null when it stated none (Workers AI, an error reply); the charge is what
+  the spend guard holds. It has no foreign key to a reading, is read as
+  per-step totals, and is deleted only with the account. Spend admission and
+  settlement never read it.
 
 ## Operator surface
 

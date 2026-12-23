@@ -1294,6 +1294,40 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
 
+  /api/auth/provider/token-usage:
+    get:
+      security:
+        - sessionCookie: []
+      tags: [identity]
+      operationId: getProviderTokenUsage
+      summary: Return the reader's model tokens for the last 30 UTC days
+      description: |
+        Session cookie only (bearer 403). Read-only. Sums the tenant's
+        `model_calls` rows for the 30 UTC days ending today, by step, provider
+        and model. Counts are what the providers reported; calls whose reply
+        stated no usage (Workers AI embeddings, error replies) are counted in
+        `calls` and `unreported_calls` and add no tokens. `charged_microdollars`
+        is what the spend guard held for the calls, not an invoice. Only the
+        caller's own tenant is read. Optional `X-Expected-Tenant` mismatch
+        returns 412.
+      parameters:
+        - $ref: "#/components/parameters/ExpectedTenant"
+      responses:
+        "200":
+          description: Token totals by step, provider and model
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderTokenUsageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "412":
+          $ref: "#/components/responses/ExpectedTenantMismatch"
+        "500":
+          $ref: "#/components/responses/AuthMisconfigured"
+
   /api/readings:
     parameters:
       - $ref: "#/components/parameters/ExpectedTenant"
@@ -3680,6 +3714,78 @@ components:
           minimum: 1
           description: tenant_limits.daily_spend_microdollars.
 
+    TokenUsageRow:
+      type: object
+      additionalProperties: false
+      required:
+        - step
+        - provider
+        - model
+        - calls
+        - unreported_calls
+        - input_tokens
+        - cached_input_tokens
+        - cache_write_tokens
+        - output_tokens
+        - reasoning_tokens
+        - charged_microdollars
+      properties:
+        step:
+          type: string
+          enum: [embed_source, summarize, embed_summary, embed_query, judge_connections, judge_tension, operator]
+        provider:
+          type: string
+          enum: [openai, anthropic, gemini, workers_ai]
+        model:
+          type: string
+          minLength: 1
+        calls:
+          type: integer
+          minimum: 0
+        unreported_calls:
+          type: integer
+          minimum: 0
+          description: Calls whose reply stated no usage; their tokens are in none of the sums.
+        input_tokens:
+          type: integer
+          minimum: 0
+          description: All input, including cached and cache-write tokens.
+        cached_input_tokens:
+          type: integer
+          minimum: 0
+        cache_write_tokens:
+          type: integer
+          minimum: 0
+        output_tokens:
+          type: integer
+          minimum: 0
+          description: All output, including reasoning tokens.
+        reasoning_tokens:
+          type: integer
+          minimum: 0
+        charged_microdollars:
+          type: integer
+          minimum: 0
+          description: What the spend guard held for these calls; the reservation maximum when usage was unknown.
+
+    ProviderTokenUsageResponse:
+      type: object
+      additionalProperties: false
+      required: [since_day, through_day, rows]
+      properties:
+        since_day:
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          description: First UTC day counted, 29 days before through_day.
+        through_day:
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          description: The current UTC day.
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/TokenUsageRow"
+
     ProviderUsageResponse:
       type: object
       additionalProperties: false
@@ -5170,7 +5276,7 @@ components:
     GetReadingDiagnosticsResponse:
       type: object
       additionalProperties: false
-      required: [id, key_prefix, manifest, index_item, pointers, objects, attempts]
+      required: [id, key_prefix, manifest, index_item, pointers, objects, attempts, model_calls]
       properties:
         id:
           type: string
@@ -5201,3 +5307,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProcessingAttempt"
+        model_calls:
+          type: array
+          description: Model calls made for this reading, as the reading or the partner of a tension pair, by step, provider and model.
+          items:
+            $ref: "#/components/schemas/TokenUsageRow"

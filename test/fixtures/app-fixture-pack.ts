@@ -57,6 +57,19 @@ const PENDING_TTL_SECONDS = 900;
 /** The seed writes under the bucket root, as local R2 is laid out. */
 const layout = r2KeyLayout("");
 
+// What a ready reading's diagnostics report for its model calls: the two local
+// embeddings state no usage, the summary states its tokens.
+const READY_MODEL_CALLS: GetReadingDiagnosticsResponse["model_calls"] = [
+  {
+    step: "embed_source", provider: "workers_ai", model: "@cf/qwen/qwen3-embedding-0.6b", calls: 1, unreported_calls: 1,
+    input_tokens: 0, cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 0, reasoning_tokens: 0, charged_microdollars: 2,
+  },
+  {
+    step: "summarize", provider: "openai", model: "gpt-5.6-luna", calls: 1, unreported_calls: 0,
+    input_tokens: 12840, cached_input_tokens: 9216, cache_write_tokens: 0, output_tokens: 1432, reasoning_tokens: 610, charged_microdollars: 7420,
+  },
+];
+
 export interface AppFixtureEntry {
   /** The pack's stable slug (docs/design/connected/fixture-pack.md). */
   name: string;
@@ -195,6 +208,7 @@ export function buildAppFixturePack(nowIso: string = APP_FIXTURE_PACK_CLOCK): Ap
         uploaded: nowIso,
       })),
       attempts,
+      model_calls: fixture.manifest.status === "ready" ? READY_MODEL_CALLS : [],
     };
 
     const raw = owned.find((object) => object.key.startsWith(`${fixture.keyPrefix}/raw.`));

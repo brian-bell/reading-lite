@@ -313,6 +313,34 @@ export const ProviderUsageResponseSchema = z.object({
 });
 export type ProviderUsageResponse = z.infer<typeof ProviderUsageResponseSchema>;
 
+/**
+ * Model tokens a tenant's paid calls used, summed per step, provider and model.
+ * `calls` counts every send; `unreported_calls` are those whose reply stated no
+ * usage (Workers AI, an error reply), so their tokens are in none of the sums.
+ * `charged_microdollars` is what the spend guard held for the calls.
+ */
+export const TokenUsageRowSchema = z.object({
+  step: z.enum(["embed_source", "summarize", "embed_summary", "embed_query", "judge_connections", "judge_tension", "operator"]),
+  provider: z.enum(["openai", "anthropic", "gemini", "workers_ai"]),
+  model: z.string().min(1),
+  calls: z.number().int().nonnegative(),
+  unreported_calls: z.number().int().nonnegative(),
+  input_tokens: z.number().int().nonnegative(),
+  cached_input_tokens: z.number().int().nonnegative(),
+  cache_write_tokens: z.number().int().nonnegative(),
+  output_tokens: z.number().int().nonnegative(),
+  reasoning_tokens: z.number().int().nonnegative(),
+  charged_microdollars: z.number().int().nonnegative(),
+});
+export type TokenUsageRow = z.infer<typeof TokenUsageRowSchema>;
+
+export const ProviderTokenUsageResponseSchema = z.object({
+  since_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  through_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  rows: z.array(TokenUsageRowSchema),
+});
+export type ProviderTokenUsageResponse = z.infer<typeof ProviderTokenUsageResponseSchema>;
+
 export const PostProviderKeyBodySchema = z.object({
   api_key: z.string().min(4).max(256).regex(/^\S+$/),
 });
@@ -650,6 +678,7 @@ export const GetReadingDiagnosticsResponseSchema = z.object({
   }),
   objects: z.array(ReadingObjectInfoSchema),
   attempts: z.array(ProcessingAttemptSchema),
+  model_calls: z.array(TokenUsageRowSchema),
 });
 export type GetReadingDiagnosticsResponse = z.infer<typeof GetReadingDiagnosticsResponseSchema>;
 

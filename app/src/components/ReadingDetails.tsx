@@ -28,6 +28,7 @@ import {
 } from "../reading-files";
 import { dateTimeOn } from "../reading-presentation";
 import { DelayedText } from "./ReadingStates";
+import { TokenUsageList } from "./TokenUsageList";
 
 // The Details section (#373; design spec, Reading surface: "Details is one
 // collapsed disclosure holding keywords, people, organizations, similarity
@@ -212,6 +213,12 @@ function DiagnosticsLoaded({ diagnostics }: { diagnostics: Diagnostics }) {
   return (
     <>
       <FactList facts={facts} />
+      <h4>Tokens</h4>
+      {diagnostics.model_calls.length === 0 ? (
+        <p className="form-hint">No model calls recorded.</p>
+      ) : (
+        <TokenUsageList rows={diagnostics.model_calls} label="Tokens by step and model" />
+      )}
       <h4>Objects</h4>
       {diagnostics.objects.length === 0 ? (
         <p className="form-hint">No objects.</p>

@@ -254,6 +254,17 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       const choice = page.getByRole("group", { name: "Summaries use" });
       await expect(choice.getByRole("radio", { name: /^Anthropic/ })).toBeChecked();
       await expect(choice.getByRole("radio", { name: /^OpenAI/ })).toBeEnabled();
+      // Token usage follows Daily spending limit, one entry per step and model.
+      const sections = page.locator("section.account-section");
+      const headings = await sections.locator("h2").allTextContents();
+      expect(headings.indexOf("Token usage")).toBe(headings.indexOf("Daily spending limit") + 1);
+      const usage = page.getByRole("region", { name: "Token usage" });
+      await expect(usage.getByRole("list", { name: "Token usage by step and model" }).getByRole("listitem")).toHaveCount(3);
+      const summary = usage.getByRole("listitem").filter({ hasText: "Summary" });
+      await expect(summary).toContainText("538,000");
+      await expect(summary).toContainText("387,000");
+      await expect(summary).toContainText("60,144");
+      await expect(usage.getByRole("listitem").filter({ hasText: "Embedding the source" })).toContainText("Not reported");
     },
   },
   // A Gemini key with Gemini writing summaries: the third key card, the
@@ -271,6 +282,69 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       const choice = page.getByRole("group", { name: "Summaries use" });
       await expect(choice.getByRole("radio", { name: /^Gemini/ })).toBeChecked();
       await expect(choice.getByRole("radio", { name: /^OpenAI/ })).toBeEnabled();
+    },
+  },
+  // A reader whose usage starts at release has no calls yet: the section says so
+  // instead of showing an empty list.
+  {
+    name: "account-provider-no-calls",
+    path: "/account/provider",
+    state: "signed-in",
+    heading: "Provider",
+    stub: async (page) => {
+      await serveProviderInBrowser(page, {
+        json: E2E_PROVIDER.anthropic,
+        tokenUsage: { status: 200, json: { since_day: "2026-08-13", through_day: "2026-09-11", rows: [] } },
+      });
+    },
+    prepare: async (page) => {
+      const usage = page.getByRole("region", { name: "Token usage" });
+      await expect(usage).toContainText("No model calls in the last 30 days.");
+      await expect(usage.getByRole("list")).toHaveCount(0);
+    },
+  },
+  // Details opened on a ready reading: the Tokens group of its diagnostics,
+  // read once when the section opens.
+  {
+    name: "reading-details-tokens",
+    path: "/readings/rd_FXATTENT01",
+    state: "signed-in",
+    heading: "A quieter internet is a choice we can make",
+    fixture: "attention",
+    stub: (page) => serveReadingsInBrowser(page),
+    prepare: async (page) => {
+      // Opened without a click, which would move keyboard focus past the skip link the matrix checks first.
+      await page.locator("details.reading-details").evaluate((element: HTMLDetailsElement) => {
+        element.open = true;
+      });
+      const tokens = page.getByRole("list", { name: "Tokens by step and model" });
+      await expect(tokens.getByRole("listitem")).toHaveCount(2);
+      const summary = tokens.getByRole("listitem").filter({ hasText: "Summary" });
+      await expect(summary).toContainText("12,840");
+      await expect(summary).toContainText("9,216");
+      await expect(summary).toContainText("1,432");
+      await expect(summary).toContainText("610");
+      await expect(tokens.getByRole("listitem").filter({ hasText: "Embedding the source" })).toContainText("Not reported");
+    },
+  },
+  // A ready reading saved before calls were recorded has an empty Tokens group.
+  {
+    name: "reading-details-no-calls",
+    path: "/readings/rd_FXATTENT01",
+    state: "signed-in",
+    heading: "A quieter internet is a choice we can make",
+    fixture: "attention",
+    stub: async (page) => {
+      await serveReadingsInBrowser(page);
+      await page.route("**/api/readings/*/diagnostics", (route) =>
+        route.fulfill({ status: 200, json: { ...pack.diagnostics.rd_FXATTENT01, model_calls: [] } }));
+    },
+    prepare: async (page) => {
+      await page.locator("details.reading-details").evaluate((element: HTMLDetailsElement) => {
+        element.open = true;
+      });
+      await expect(page.getByText("No model calls recorded.")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Tokens by step and model" })).toHaveCount(0);
     },
   },
   // A ready reading (#370): the summary, tags, novelty, and connections.

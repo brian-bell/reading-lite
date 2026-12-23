@@ -1,6 +1,6 @@
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { readRefusedBy, type AccountRefusal } from "./account-state";
-import { fetchProvider, fetchProviderUsage } from "./api/provider";
+import { fetchProvider, fetchProviderTokenUsage, fetchProviderUsage } from "./api/provider";
 import { whoamiQueryKey, type Identity } from "./identity";
 import {
   providerQueryKey,
@@ -10,6 +10,7 @@ import {
   type ProviderUsageResult,
 } from "./provider";
 import { expectedLayoutOf } from "./reading";
+import { tokenUsageQueryKey, type TokenUsageResult } from "./token-usage";
 
 // Browser-only, like the settings query (settings-query.ts): never part of the
 // server render (ADR 0003, account pages). The keys are account-scoped, so
@@ -33,6 +34,18 @@ export function providerUsageQueryOptions(queryClient: QueryClient, identity: Id
   return queryOptions({
     queryKey: providerUsageQueryKey(identity?.user_id ?? ""),
     queryFn: (): Promise<ProviderUsageResult> => fetchProviderUsage(queryClient, expectedTenant),
+    enabled: identity != null,
+    staleTime: Infinity,
+    refetchOnMount: "always",
+    retry: false,
+  });
+}
+
+export function providerTokenUsageQueryOptions(queryClient: QueryClient, identity: Identity | null | undefined) {
+  const expectedTenant = expectedLayoutOf(identity);
+  return queryOptions({
+    queryKey: tokenUsageQueryKey(identity?.user_id ?? ""),
+    queryFn: (): Promise<TokenUsageResult> => fetchProviderTokenUsage(queryClient, expectedTenant),
     enabled: identity != null,
     staleTime: Infinity,
     refetchOnMount: "always",
