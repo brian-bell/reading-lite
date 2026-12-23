@@ -32,6 +32,7 @@ import {
   type BatchSpendOutcome,
 } from "./spend";
 import type { SpendRpc } from "../../../src/control-plane/paid-dispatch";
+import type { ModelCallRecorder } from "../../../src/modules/stores/postgres/model-call-store";
 import { prepareOpenAIBatchPayload } from "./openai-payload";
 import { pollUntilEnded } from "./poll-phase";
 import {
@@ -102,7 +103,15 @@ export interface BatchRunDeps {
   // The spend authority (reading-lite-gh319.2). A new batch is admitted
   // against `tenantId` before its first sidecar; results settle the operation
   // the sidecar recorded, whichever tenant this run names.
-  spend: { tenantId: string; rpc: SpendRpc; newOpId?(): string };
+  spend: {
+    tenantId: string;
+    rpc: SpendRpc;
+    newOpId?(): string;
+    // Where each downloaded result's call is recorded, after its settlement;
+    // unset records nothing.
+    recordCall?: ModelCallRecorder;
+    attemptId?: string;
+  };
 }
 
 export type BatchIdentity =
@@ -613,7 +622,11 @@ async function pollAndWrite(
 }
 
 function settleDeps(deps: BatchRunDeps) {
-  return { rpc: deps.spend.rpc, ...(deps.log ? { log: deps.log } : {}) };
+  const { recordCall, attemptId } = deps.spend;
+  return {
+    rpc: deps.spend.rpc,
+    ...(recordCall ? { record: { recordCall, attemptId: attemptId ?? "operator:batch", nowMs: Date.parse(deps.now()) } } : {}),
+    ...(deps.log ? { log: deps.log } : {}) };
 }
 
 async function pollAndWriteOpenAI(

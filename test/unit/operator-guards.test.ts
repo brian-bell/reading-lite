@@ -13,6 +13,8 @@ import { corpusReembedCommand, type CorpusReembedDeps } from "../../scripts/ops-
 import { manifestToRows, writeReadingRows } from "../../scripts/pg-lib/manifest-rows";
 import { readMigrations } from "../../scripts/pg-lib/migrate";
 import { embeddingModel, WORKERS_AI_EMBEDDING_MODEL } from "../../src/modules/embeddings/models";
+import { parseTenantId } from "../../src/control-plane/ids";
+import { pgModelCallStoreFor } from "../../src/modules/stores/postgres/model-call-store";
 import { ManifestSchema } from "../../src/schemas/manifest";
 import { vectorLiteral } from "../../src/modules/db/sql";
 import { sha256Hex } from "../../src/services";
@@ -51,6 +53,7 @@ import { harness, manifest, row } from "../helpers/batch-run-harness";
 import { EVALUATION_CANDIDATES, EVALUATION_CASES } from "../../scripts/summarizer-eval/fixtures";
 import { estimateCostUsd } from "../../scripts/summarizer-eval/scoring";
 import { buildSummarizeRequestBody } from "../../src/modules/openai-summarizer";
+import { withOperatorPaidFetch } from "../../scripts/ops-lib/operator-spend";
 import { actualPaidCost, PAID_PRICE_CATALOG_VERSION, quotePaidRequest } from "../../src/modules/paid-pricing";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
@@ -1362,5 +1365,120 @@ describe("committed app fixtures", () => {
       const committed = readFileSync(path.join(repoRoot, file), "utf8");
       expect(committed, `stale ${file}; run \`${APP_FIXTURE_PACK_COMMAND}\``).toBe(expected);
     }
+  });
+});
+
+// Intent (REL-95, record-operator-tokens): operator commands' model calls land
+// in the billing tenant's model_calls ledger, a plan writes nothing, and a
+// batch resume records each downloaded result once.
+describe("operator model call records", () => {
+  const sql = useRolledBackSql();
+  const BILLING = "usr_44444444-4444-4444-8444-444444444444";
+
+  async function seedBillingTenant() {
+    await sql().query(
+      `INSERT INTO users (id, email_canonical, email_display, status, email_verified_at, created_at, updated_at)
+       VALUES ($1, $2, $2, 'active', now(), now(), now())`,
+      [BILLING, `${BILLING}@test.example`],
+    );
+  }
+  const rows = () => sql().query(
+    `SELECT id, step, attempt_id, reading_id, provider, model, payer, input_tokens, cached_input_tokens,
+            cache_write_tokens, output_tokens, charged_microdollars
+       FROM model_calls WHERE tenant_id = $1 ORDER BY id`,
+    [BILLING],
+  );
+
+  it("records an executed command's Workers AI call, billed to --billing-tenant, and a plan records nothing", async () => {
+    await seedBillingTenant();
+    const TENANT = "usr_33333333-3333-4333-8333-333333333333";
+    const manifest = ManifestSchema.parse({
+      id: "rd_rec", url: "https://rec.example/rd_rec", url_hash: await sha256Hex("https://rec.example/rd_rec"),
+      status: "ready", tldr: "Summary of rd_rec.", content_type: "text/html", content_status: "captured",
+      content_bytes: 0, content_sha256: "0".repeat(64),
+      created_at: "2026-04-26T20:00:00.000Z", updated_at: "2026-04-26T20:00:00.000Z",
+    });
+    await writeReadingRows(sql(), manifestToRows(manifest, { tenantId: TENANT, keyPrefix: "readings/rd_rec", ownsUrl: true }));
+    const authority = batchSpendAuthority();
+    const { io, out } = captureIo();
+    const deps: CorpusReembedDeps = {
+      io,
+      env: { STAGING_DATABASE_URL: "postgres://unused.invalid/db" },
+      openSql: () => sql(),
+      openAi: async () => ({
+        ai: { run: async (_model, input) => ({ data: (input.documents as string[]).map(() => new Array(1024).fill(0.2)) }) },
+        dispose: async () => {},
+      }),
+      openSpend: async () => ({ rpc: authority.rpc, dispose: async () => {} }),
+      fetch: async () => { throw new Error("a Workers AI re-embed made an HTTP request"); },
+      now: () => Date.parse("2026-04-26T20:00:00.000Z"),
+    };
+    const argv = ["--tenant", TENANT, "--billing-tenant", BILLING, "--bucket", "reading-lite-staging"];
+
+    expect(await corpusReembedCommand.run(argv, deps)).toBe(0);
+    expect(await rows()).toEqual([]);
+
+    expect(await corpusReembedCommand.run([...argv, "--execute"], deps)).toBe(0);
+    expect(out.length).toBeGreaterThan(0);
+    expect(await rows()).toMatchObject([{
+      step: "operator", attempt_id: "operator:corpus-reembed", reading_id: null, payer: "operator",
+      provider: "workers_ai", input_tokens: null,
+    }]);
+  });
+
+  it("records a provider reply's tokens and charge for the command that paid for it", async () => {
+    await seedBillingTenant();
+    const model = EVALUATION_CANDIDATES.find((item) => item.provider === "openai")!.model;
+    const authority = batchSpendAuthority();
+    const reply = { model, usage: { input_tokens: 1_800, output_tokens: 600, input_tokens_details: { cached_tokens: 400, cache_write_tokens: 200 } } };
+    await withOperatorPaidFetch(
+      {
+        openSpend: async () => ({ rpc: authority.rpc, dispose: async () => {} }),
+        openSql: () => sql(),
+        env: { STAGING_DATABASE_URL: "postgres://unused.invalid/db" },
+        fetch: async () => Response.json(reply),
+        now: () => Date.parse("2026-04-26T20:00:00.000Z"),
+      },
+      { env: "staging", billingTenant: BILLING, command: "eval-summarizer" },
+      (paidFetch) => paidFetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(buildSummarizeRequestBody(EVALUATION_CASES[0]!.input, model, "low")),
+      }),
+    );
+
+    expect(await rows()).toMatchObject([{
+      step: "operator", attempt_id: "operator:eval-summarizer", provider: "openai", model, payer: "operator",
+      input_tokens: 1_800, cached_input_tokens: 400, cache_write_tokens: 200, output_tokens: 600,
+    }]);
+  });
+
+  it("records each batch result once, however many times the batch is resumed", async () => {
+    await seedBillingTenant();
+    const h = harness({ rd_a: manifest("rd_a"), rd_b: manifest("rd_b") });
+    h.deps.spend = {
+      ...h.deps.spend,
+      tenantId: BILLING,
+      attemptId: "operator:corpus-recover",
+      recordCall: (call) => pgModelCallStoreFor(sql(), { tenantId: parseTenantId(BILLING)! }).record(call),
+    };
+    await expect(
+      runBatch([row("rd_a"), row("rd_b")], { ...h.deps, poll: { intervalMs: 1, maxPolls: 0 } }),
+    ).rejects.toThrow(/did not end/);
+    const submitted = h.getSidecar()!;
+    expect(await rows()).toEqual([]);
+
+    for (let resume = 0; resume < 2; resume++) {
+      h.deps.loadSidecar = vi.fn(async () => submitted);
+      await runBatch([row("rd_a"), row("rd_b")], h.deps);
+    }
+
+    const ids = submitted.targets.map((target) => `${submitted.spend!.opId}:${target.customId}`).sort();
+    expect((await rows()).map((r) => r.id)).toEqual(ids);
+    expect(await rows()).toMatchObject([
+      { step: "operator", attempt_id: "operator:corpus-recover", provider: "anthropic", input_tokens: 5, output_tokens: 2 },
+      { step: "operator", attempt_id: "operator:corpus-recover", provider: "anthropic", input_tokens: 5, output_tokens: 2 },
+    ]);
+    expect(new Set((await rows()).map((r) => r.reading_id))).toEqual(new Set(["rd_a", "rd_b"]));
   });
 });
