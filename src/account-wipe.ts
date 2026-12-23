@@ -685,8 +685,9 @@ async function runAccountWipeJob(
   // completion teardown would then hard-delete the account on.
   //
   // What holds the answer true is the status fence, not this transaction.
-  // `claimUrl` is the only live inserter of a `readings` row and inbox stage
-  // the only one of an `inbox_items` row, and each takes `users` FOR SHARE
+  // `claimUrl` is the only live inserter of a `readings` row, inbox stage
+  // the only one of an `inbox_items` row, and the model call recorder the only
+  // one of a `model_calls` row, and each takes `users` FOR SHARE
   // and requires `active` in the same transaction as its insert:
   // `beginAccountDeletion`'s status UPDATE therefore waited on every insert
   // already in flight, and every later one reads `deleting` and gives up. Do

@@ -257,15 +257,15 @@ export async function tearDownAccount(
     );
     if (!wipe || wipe.completed_at === null) return { kind: "wipe_reopened" };
     // The wipe's own completion guard already asserted this, but that was
-    // before this transaction took its locks, and neither `readings` nor
-    // `inbox_items` names a `users` row for PostgreSQL to refuse the delete
+    // before this transaction took its locks, and none of `readings`,
+    // `inbox_items` and `model_calls` names a `users` row for PostgreSQL to refuse the delete
     // over (ADR 0005, db/migrations/0008). Asked here, under the lock, it is
     // the last moment the answer can still be acted on: afterwards the tenant
     // is gone from `listDeletingUsers` and nothing enumerates those rows again.
     //
     // The `users` lock above is what makes the count hold through the commit;
-    // this statement takes no lock of its own. `claimUrl` and inbox stage, the
-    // only live inserters of these rows, take `users` FOR SHARE in the same
+    // this statement takes no lock of its own. `claimUrl`, inbox stage and the
+    // model call recorder, the only live inserters of these rows, take `users` FOR SHARE in the same
     // transaction as their insert: one already in flight blocks that FOR
     // UPDATE until it commits, so this count sees its row and answers
     // `rows_remain`; one arriving later blocks until this transaction commits

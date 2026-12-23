@@ -118,6 +118,9 @@ describe("account wipe", () => {
   // What the live system leaves a tenant: ready readings with embeddings,
   // bytes, a staged inbox item, model call records, and refresh and tension
   // checkpoints. The last four name no reading row, so nothing cascades them away.
+  // The inserts below are deliberately plain SQL that skip the active-account
+  // fence real writers take, so a row can exist after the rows phase; the fence
+  // itself is covered by "model call records during account deletion".
   const insertModelCall = (tenantId: string, id: string) =>
     db().run(
       `INSERT INTO model_calls (tenant_id, id, called_at, step, reading_id, attempt_id, provider, model, payer,

@@ -359,3 +359,29 @@ describe("failure copy", () => {
     expect({ headline: failure.headline, settings: failure.settings }).toEqual({ headline, settings: "Replace key" });
   });
 });
+
+describe("provider page token usage refusal", () => {
+  // Goal (REL-95 piece 1): a refused token read takes over the page like any refused account read.
+  it("shows the no-access page when the token usage read is refused after settings succeed", async () => {
+    const backend = serveProvider(OPENAI_ONLY);
+    const settled = vi.mocked(globalThis.fetch);
+    vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+      const request = input instanceof Request ? input : new Request(input);
+      if (new URL(request.url).pathname === "/api/auth/provider/token-usage") {
+        return Response.json({ error: "forbidden" }, { status: 403 });
+      }
+      return settled(input);
+    }));
+    installDialog();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    queryClient.setQueryData(whoamiQueryKey, IDENTITY);
+    const rootRoute = createRootRoute({ component: () => <Outlet /> });
+    const pageRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: ProviderPage });
+    const router = createRouter({ routeTree: rootRoute.addChildren([pageRoute]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+    await router.load();
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    await waitFor(() => expect(backend.settingsReads).toBeGreaterThan(0));
+    expect(await screen.findByText(/don't have access/i)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "OpenAI" })).toBeNull();
+  });
+});

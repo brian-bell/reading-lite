@@ -92,8 +92,8 @@ The phases run in order:
    name readings but hold no foreign key to one and so cascade from nothing. A leftover checkpoint cannot
    spend — the refresh writes require an `active` users row — but removing the
    account's data is the wipe's job rather than teardown's. It deletes the
-   tenant's `inbox_items` and `model_calls` for the same reason: they name no
-   reading, and teardown refuses while any remain. The deletes and the advance to `objects` are one
+   tenant's `inbox_items` and `model_calls` for the same reason: they hold no
+   foreign key to a reading, and teardown refuses while any remain. The deletes and the advance to `objects` are one
    transaction, with the lease compare-and-set last, so no tenant is recorded
    past `rows` while its rows stand and a lost lease rolls the deletes back. A
    database error fails the delivery before any object is deleted, and the
