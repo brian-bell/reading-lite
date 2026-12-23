@@ -226,7 +226,7 @@ export class AccountWipeContinuationBudgetError extends Error {
 }
 
 /**
- * The sweep committed and reading rows or inbox items are still there.
+ * The sweep committed and reading rows, inbox items or model calls are still there.
  *
  * Thrown instead of recording a completion, because a completion is what
  * teardown hard-deletes the `users` row on. Ordinary retry: the next delivery
@@ -239,7 +239,7 @@ export class AccountWipeRowsRemainingError extends Error {
     public readonly remaining: number,
   ) {
     super(
-      `account_wipe rows_remaining for ${tenantId}: ${remaining} reading or inbox row(s) survived the sweep`,
+      `account_wipe rows_remaining for ${tenantId}: ${remaining} reading, inbox or model call row(s) survived the sweep`,
     );
     this.name = "AccountWipeRowsRemainingError";
   }
@@ -416,7 +416,7 @@ async function fanOutWith(
         if (!wipeGraceElapsed(row.deleting_at_ms, deps.nowMs)) continue;
       } else if (stored.completedAtMs !== null) {
         // Finished. Reopen if anything the wipe owns turned up after the fact —
-        // objects under the prefix, or reading or inbox rows a writer committed
+        // objects under the prefix, or reading, inbox or model call rows a writer committed
         // past the fence. Rows have to count on their own: teardown refuses
         // while any stand (`rows_remain`), and if only objects reopened the wipe, a
         // tenant with a clean prefix and one stray row would be handed to
@@ -573,9 +573,9 @@ async function runAccountWipeJob(
    * The tenant's rows, in one transaction.
    *
    * Every reading the tenant owns — revisions, URLs, relationships, attempts
-   * and embeddings by cascade — its inbox items, and its
+   * and embeddings by cascade — its inbox items, its model calls, and its
    * `relationship_refresh_jobs` and `tension_refresh_jobs` checkpoints; the
-   * last three hang off no reading row and so cascade from nothing.
+   * last four hang off no reading row and so cascade from nothing.
    * A leftover checkpoint cannot spend: the dispatch and save writes of both
    * checkpoint kinds apply only against an `active` users row, and the judges
    * noop once a reading is gone. It is deleted here because
@@ -777,7 +777,7 @@ export async function handleAccountWipeDeadLetter(msg: {
 }
 
 /**
- * Reading rows or inbox items the tenant still owns, as a yes/no: the rows
+ * Reading rows, inbox items or model calls the tenant still owns, as a yes/no: the rows
  * teardown refuses over (`rows_remain`), so the rows that must reopen a
  * finished wipe.
  *

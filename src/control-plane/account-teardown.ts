@@ -127,8 +127,8 @@ export type AccountTeardownResult =
    */
   | { kind: "wipe_reopened" }
   /**
-   * Reading rows or inbox items the tenant still owns, seen under the lock.
-   * Nothing was deleted: neither table has a foreign key to `users`, so
+   * Reading rows, inbox items or model calls the tenant still owns, seen under the lock.
+   * Nothing was deleted: none of the three tables has a foreign key to `users`, so
    * dropping the users row would orphan them beyond any tenant-keyed recovery.
    */
   | { kind: "rows_remain"; remaining: number };
@@ -259,7 +259,7 @@ export async function tearDownAccount(
     // The wipe's own completion guard already asserted this, but that was
     // before this transaction took its locks, and none of `readings`,
     // `inbox_items` and `model_calls` names a `users` row for PostgreSQL to refuse the delete
-    // over (ADR 0005, db/migrations/0008). Asked here, under the lock, it is
+    // over (ADR 0005, db/migrations/0008, 0020). Asked here, under the lock, it is
     // the last moment the answer can still be acted on: afterwards the tenant
     // is gone from `listDeletingUsers` and nothing enumerates those rows again.
     //
