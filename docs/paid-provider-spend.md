@@ -353,6 +353,12 @@ default it to a real `--tenant` and take the authority from `--bucket`;
 and the latter two also pass `--env staging|production`. `corpus recover`
 without `--batch` submits through the hosted API and is already enforced there.
 
+Each executed operator call also writes a `model_calls` row for the billing
+tenant (step `operator`, attempt id `operator:<command>`), over the direct
+PostgreSQL connection the spend authority's environment pairs with
+(`scripts/pg-lib/operator-db.ts`), opened on the first call. A lost row is
+logged, never fatal. A plan opens no connection and writes none.
+
 ### Operator provider batches
 
 `corpus ingest` and `corpus recover --batch` admit each provider batch as one
@@ -360,6 +366,10 @@ operation (`scripts/corpus-lib/batch/spend.ts`), over the same `OperatorSpend`
 route and billed the same way. Their embedding calls, and `corpus reembed`'s,
 go through the same paid seam as any synchronous client.
 
+- **Recorded.** After settlement, one `model_calls` row per downloaded result
+  that states usage, id `<batch operation>:<custom_id>`, with the reading id.
+  A resume downloads the results again and the same ids keep the first row, so
+  each result is recorded once. Sidecars are unchanged.
 - **Bound.** The maximum is the sum of the synchronous quote of every request in
   the batch: each OpenAI JSONL body against `/v1/responses`, each Anthropic
   `params` against `/v1/messages`. Batch prices are at most synchronous prices,

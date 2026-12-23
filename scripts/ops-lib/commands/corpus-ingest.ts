@@ -29,10 +29,10 @@ import {
   BILLING_TENANT_FLAG_HELP,
   resolveBatchBillingTenant,
   spendEnvironmentForBucket,
+  type OperatorSpendRoute,
   withOperatorPaidFetch,
   type OperatorPaidFetchDeps,
 } from "../operator-spend";
-import type { SpendRpc } from "../../../src/control-plane/paid-dispatch";
 
 export interface FreshBatchResult extends BatchRunResult {
   dispositions: FreshDisposition[];
@@ -42,7 +42,7 @@ export interface FreshBatchResult extends BatchRunResult {
 // client's paid fetch, and the admission route for the batch itself.
 export interface BatchPaidDeps {
   fetch: typeof fetch;
-  spend: { tenantId: string; rpc: SpendRpc };
+  spend: OperatorSpendRoute;
 }
 
 export interface CorpusIngestDeps extends BaseDeps, OperatorPaidFetchDeps {

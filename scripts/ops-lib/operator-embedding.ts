@@ -8,11 +8,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy, unstable_readConfig } from "wrangler";
-import { createPaidAi, type SpendRpc } from "../../src/control-plane/paid-dispatch";
+import { createPaidAi } from "../../src/control-plane/paid-dispatch";
 import type { AiRunner } from "../../src/modules/ai-runner";
 import type { EmbeddingsDeps } from "../../src/modules/embeddings";
 import { embeddingModelFor, type EmbeddingModel } from "../../src/modules/embeddings/models";
 import { databaseTargetForBucket } from "../pg-lib/operator-db";
+import type { OperatorSpendRoute } from "./operator-spend";
 
 export function embeddingModelForBucket(bucket: string, local = false): EmbeddingModel {
   const env = local ? undefined : databaseTargetForBucket(bucket).env;
@@ -56,7 +57,7 @@ export interface OperatorEmbeddingOptions {
   model: EmbeddingModel;
   command: string;
   /** The spend-admitted fetch, and the route Workers AI calls are admitted through. */
-  paid: { fetch: typeof fetch; spend: { tenantId: string; rpc: SpendRpc } };
+  paid: { fetch: typeof fetch; spend: OperatorSpendRoute };
   now?: () => number;
   openAi?: () => Promise<WorkersAiSession>;
 }
@@ -69,8 +70,9 @@ export async function withOperatorEmbedder<T>(
   const session = await (options.openAi ?? openWorkersAi)();
   const ai: AiRunner = createPaidAi({
     tenantId: paid.spend.tenantId,
-    attemptId: `operator:${options.command}`,
+    attemptId: paid.spend.attemptId ?? `operator:${options.command}`,
     stage: "operator",
+    ...(paid.spend.recordCall ? { recordCall: paid.spend.recordCall } : {}),
     rpc: paid.spend.rpc,
     now: options.now ?? (() => Date.now()),
     ai: session.ai,

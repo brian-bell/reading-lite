@@ -3,10 +3,12 @@ import { SpendAdmissionError, type SpendRpc } from "../../../src/control-plane/p
 import { utcSpendDay, type SpendQuote } from "../../../src/control-plane/spend-ledger";
 import {
   actualPaidCost,
+  parsePaidUsage,
   PAID_PRICE_CATALOG_VERSION,
   quotePaidRequest,
   type PaidQuote,
 } from "../../../src/modules/paid-pricing";
+import type { ModelCallRecorder } from "../../../src/modules/stores/postgres/model-call-store";
 import type { AnthropicBatchRequest, BatchResult } from "./clients";
 
 // Batch admission against the central spend authority (reading-lite-gh319.2).
@@ -121,6 +123,8 @@ async function boundCollection(
 export interface BatchSpendDeps {
   rpc: SpendRpc;
   log?: (line: string) => void;
+  /** Where settled results are recorded; unset records nothing. */
+  record?: { recordCall: ModelCallRecorder; attemptId: string; nowMs: number };
 }
 
 /**
@@ -186,6 +190,61 @@ export async function settleBatchSpend(
   sidecar: {
     provider: "openai" | "anthropic";
     model: string;
+    targets: Array<{ customId: string; id?: string }>;
+    spend?: BatchSpendIdentity;
+  },
+  lines: Array<{ customId: string; body: unknown }>,
+  deps: BatchSpendDeps,
+): Promise<BatchSpendOutcome> {
+  const outcome = await settle(sidecar, lines, deps);
+  if (sidecar.spend && deps.record) await recordBatchCalls(sidecar, sidecar.spend, lines, deps.record, deps.log);
+  return outcome;
+}
+
+/**
+ * One `model_calls` row per downloaded result that states usage, written after
+ * settlement. The id is the batch operation and the request's custom id, which
+ * every resume of the same batch reproduces, so the store keeps the first row
+ * and a resume adds none. A failure to write is logged and never fails the run:
+ * the results are already in hand.
+ */
+async function recordBatchCalls(
+  sidecar: { provider: "openai" | "anthropic"; model: string; targets: Array<{ customId: string; id?: string }> },
+  spend: BatchSpendIdentity,
+  lines: Array<{ customId: string; body: unknown }>,
+  record: NonNullable<BatchSpendDeps["record"]>,
+  log: BatchSpendDeps["log"],
+): Promise<void> {
+  const pricing = batchPricing(sidecar, spend);
+  const readingByCustomId = new Map(sidecar.targets.map((target) => [target.customId, target.id]));
+  for (const line of lines) {
+    if (!readingByCustomId.has(line.customId)) continue;
+    const usage = parsePaidUsage(pricing, line.body);
+    if (!usage) continue;
+    try {
+      await record.recordCall({
+        id: `${spend.opId}:${line.customId}`,
+        calledAtMs: record.nowMs,
+        step: "operator",
+        readingId: readingByCustomId.get(line.customId) ?? null,
+        partnerReadingId: null,
+        attemptId: record.attemptId,
+        provider: sidecar.provider,
+        model: sidecar.model,
+        payer: "operator",
+        tokens: usage.tokens,
+        chargedMicrodollars: usage.microdollars,
+      });
+    } catch (error) {
+      log?.(`Spend: model call ${spend.opId}:${line.customId} was not recorded (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+}
+
+async function settle(
+  sidecar: {
+    provider: "openai" | "anthropic";
+    model: string;
     targets: Array<{ customId: string }>;
     spend?: BatchSpendIdentity;
   },
@@ -214,24 +273,31 @@ export async function settleBatchSpend(
   return { state: "settled", actualMicrodollars: actual, maxMicrodollars: max };
 }
 
-function actualBatchCost(
-  sidecar: { provider: "openai" | "anthropic"; model: string; targets: Array<{ customId: string }> },
+function batchPricing(
+  sidecar: { provider: "openai" | "anthropic"; model: string },
   spend: BatchSpendIdentity,
-  lines: Array<{ customId: string; body: unknown }>,
-): number | null {
-  const pricing = {
+): PaidQuote {
+  return {
     catalogVersion: spend.quote.catalogVersion,
     provider: sidecar.provider,
     kind: sidecar.provider === "openai" ? "responses" : "messages",
     model: sidecar.model,
-    // Per-request maxima are not persisted; the batch total is checked below
-    // and again by the authority.
+    // Per-request maxima are not persisted; the batch total is checked by
+    // actualBatchCost and again by the authority.
     maxMicrodollars: spend.quote.maxMicrodollars,
     fingerprint: spend.quote.requestFingerprint,
     ...(spend.anthropicCacheWriteRate === undefined
       ? {}
       : { anthropicCacheWriteRate: spend.anthropicCacheWriteRate }),
   } as PaidQuote;
+}
+
+function actualBatchCost(
+  sidecar: { provider: "openai" | "anthropic"; model: string; targets: Array<{ customId: string }> },
+  spend: BatchSpendIdentity,
+  lines: Array<{ customId: string; body: unknown }>,
+): number | null {
+  const pricing = batchPricing(sidecar, spend);
   const byId = new Map<string, unknown[]>();
   for (const line of lines) byId.set(line.customId, [...(byId.get(line.customId) ?? []), line.body]);
   if (byId.size !== sidecar.targets.length) return null;
