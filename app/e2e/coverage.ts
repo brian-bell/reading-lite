@@ -52,6 +52,8 @@ export interface EvidenceCase {
   stub?: (page: Page) => Promise<void>;
   /** Reaches the state under test after load: wait for what it renders. */
   prepare?: (page: Page) => Promise<void>;
+  /** A fresh document at the prepared URL reproduces the state without replaying `prepare`. */
+  keyboardReset?: "prepared-url";
 }
 
 export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
@@ -147,6 +149,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     path: "/catalog",
     state: "signed-in",
     heading: "Catalog",
+    keyboardReset: "prepared-url",
     stub: async (page) => {
       await serveReadingsInBrowser(page);
       await serveLibraryInBrowser(page);

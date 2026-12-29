@@ -23,6 +23,7 @@ for (const evidence of EVIDENCE_CASES) {
     theme,
   }, testInfo) => {
     await openCase(page, baseURL!, evidence);
+    const preparedUrl = page.url();
 
     const applied = await page.locator("html").getAttribute("data-theme");
     expect(applied, "the theme cookie decides the server render").toBe(theme === "system" ? null : theme);
@@ -42,9 +43,16 @@ for (const evidence of EVIDENCE_CASES) {
     // wherever focus last was. It runs in every theme, since the focus
     // indicator is a themed token and a dark ring can fail to paint while the
     // light one passes.
-    await openCase(page, baseURL!, evidence);
+    async function resetKeyboard() {
+      if (evidence.keyboardReset === "prepared-url") {
+        await page.goto(preparedUrl);
+      } else {
+        await openCase(page, baseURL!, evidence);
+      }
+    }
+    await resetKeyboard();
     await expectSkipLinkFirst(page);
-    await openCase(page, baseURL!, evidence);
+    await resetKeyboard();
     const stops = await walkTabStops(page);
     expectVisibleFocusOnEveryStop(stops);
     expectNoFocusTrap(stops);
