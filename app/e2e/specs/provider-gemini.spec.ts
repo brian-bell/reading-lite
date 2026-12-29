@@ -3,15 +3,7 @@
 // Gemini tenant keys). Google is not reached: the Worker's key check is
 // covered where the backend runs.
 
-import { expect, test as base } from "@playwright/test";
-import { harnessBaseUrl } from "../harness";
-import { E2E_PROVIDER, serveProviderInBrowser, signIn } from "../test";
-
-const test = base.extend({
-  baseURL: async ({}, use) => {
-    await use(harnessBaseUrl());
-  },
-});
+import { E2E_PROVIDER, expect, serveProviderInBrowser, signIn, test } from "../test";
 
 const GEMINI_KEY = "AIzaSyE2eGeminiKey000000000000000000k3y9";
 
@@ -19,7 +11,6 @@ test("connects a Gemini key, chooses it for summaries, then removes it", async (
   await signIn(page.context(), baseURL!);
   const provider = await serveProviderInBrowser(page, { json: E2E_PROVIDER.connected });
   await page.goto("/account/provider");
-  await page.waitForLoadState("networkidle");
 
   const choice = page.getByRole("group", { name: "Summaries use" });
   await expect(choice.getByRole("radio", { name: /^Gemini/ })).toBeDisabled();
@@ -51,7 +42,6 @@ test("a Gemini key the backend refuses is not shown as connected", async ({ page
     connect: { status: 400, json: { error: "invalid key", code: "invalid_key" } },
   });
   await page.goto("/account/provider");
-  await page.waitForLoadState("networkidle");
   const card = page.getByRole("region", { name: "Gemini" });
   await card.getByLabel("API key").fill(GEMINI_KEY);
   await card.getByRole("button", { name: "Connect key" }).click();

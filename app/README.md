@@ -595,7 +595,10 @@ fixture pack (#366) projected the way `GET /api/readings/:id`,
 `GET /api/desk` (for a first visit), `GET /api/threads` and
 `GET /api/threads/:id` project it. The browser clock is pinned to the
 snapshot's `generated_at`, so the `pending` fixture stays pending and evidence
-is reproducible.
+is reproducible. Import `test` from `e2e/test.ts` so `page.goto()` and
+`page.reload()` wait for `networkidle` before a test interacts with
+server-rendered controls. After clicking a link, wait for the destination
+control to be ready when visibility alone is not enough.
 
 Every route in `e2e/coverage.ts` — the desk signed out and signed in, the
 library, the catalog, `/save`, the account and provider pages, a ready
