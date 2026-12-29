@@ -1,6 +1,6 @@
 // The suite's test object: theme as a project option, the harness URL as
-// baseURL, the fixture pack's clock pinned in the browser, and one helper that
-// loads a coverage case in its signed-in or signed-out state.
+// baseURL, the fixture pack's clock pinned in the browser, and document
+// navigation that waits for the client scripts.
 
 import { test as base, expect, type BrowserContext, type Page, type Request } from "@playwright/test";
 import type { EvidenceCase } from "./coverage";
@@ -35,6 +35,11 @@ export const test = base.extend<EvidenceOptions>({
     // Relative times and the pending fixture's TTL are read against the same
     // instant the snapshot was generated at, so evidence is reproducible.
     await page.clock.setFixedTime(new Date(pack.generated_at));
+    // Server-rendered controls can look ready before their handlers are attached.
+    const goto = page.goto.bind(page);
+    const reload = page.reload.bind(page);
+    page.goto = (url, options) => goto(url, { ...options, waitUntil: "networkidle" });
+    page.reload = (options) => reload({ ...options, waitUntil: "networkidle" });
     await use(page);
   },
 });

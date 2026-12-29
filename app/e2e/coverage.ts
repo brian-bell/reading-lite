@@ -52,6 +52,8 @@ export interface EvidenceCase {
   stub?: (page: Page) => Promise<void>;
   /** Reaches the state under test after load: wait for what it renders. */
   prepare?: (page: Page) => Promise<void>;
+  /** A fresh document at the prepared URL reproduces the state without replaying `prepare`. */
+  keyboardReset?: "prepared-url";
 }
 
 export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
@@ -147,6 +149,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     path: "/catalog",
     state: "signed-in",
     heading: "Catalog",
+    keyboardReset: "prepared-url",
     stub: async (page) => {
       await serveReadingsInBrowser(page);
       await serveLibraryInBrowser(page);
@@ -160,7 +163,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       };
       page.on("request", recordSearch);
       try {
-        await page.waitForLoadState("networkidle");
         const find = page.getByRole("search", { name: "Find readings" });
         await find.getByRole("radio", { name: "Meaning" }).check();
         await find.getByRole("searchbox", { name: "Find" }).fill("why quiet tools hold attention");
@@ -174,7 +176,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
         await page.reload();
         await expect(find.getByRole("searchbox", { name: "Find" })).toHaveValue("");
         await expect(find.getByRole("radio", { name: "Text" })).toBeChecked();
-        await page.waitForLoadState("networkidle");
         expect(searches, "a reload does not ask again").toHaveLength(1);
       } finally {
         page.off("request", recordSearch);
@@ -189,9 +190,6 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();
       const readings = page.getByRole("list", { name: "Readings" });
       await expect(readings.getByRole("listitem").first()).toBeVisible();
-      // A click before hydration is a document load, which drops the catalog
-      // return, so the reading would offer Back to library.
-      await page.waitForLoadState("networkidle");
       await readings.getByRole("link").first().click();
       await page.getByRole("button", { name: "Back to catalog" }).click();
       await expect(page.getByRole("heading", { level: 2, name: term, exact: true })).toBeVisible();

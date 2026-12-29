@@ -3,8 +3,8 @@
 // at both ends, and a reload, a bare /cards and Back from a reading all return
 // to the card the reader was on. Reading Lite's backend is the fixture pack.
 
-import { expect, test } from "../test";
-import { serveDeskInBrowser, serveLibraryInBrowser, serveReadingsInBrowser, signIn } from "../test";
+import { setTimeout as delay } from "node:timers/promises";
+import { expect, serveDeskInBrowser, serveLibraryInBrowser, serveReadingsInBrowser, signIn, test } from "../test";
 
 test.beforeEach(async ({ page, baseURL }) => {
   await signIn(page.context(), baseURL!);
@@ -18,7 +18,6 @@ const position = (page: import("@playwright/test").Page) => page.getByRole("stat
 async function open(page: import("@playwright/test").Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: "Cards" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
   // Until hydration the track has only the current slot, and a swipe has nowhere to go.
   await expect(page.locator(".cards-slot")).toHaveCount(
     Number(/of (\d+)/.exec((await position(page).textContent())!)![1]),
@@ -136,15 +135,21 @@ test("Cards opens with the header collapsed; the arrow opens it, the choice surv
   await expect(nav).toBeVisible();
   await page.reload();
   await expect(nav).toBeVisible();
-  await page.waitForLoadState("networkidle");
 
   await toggle.focus();
   await page.keyboard.press("Space");
   await expect(nav).toBeHidden();
+
+  // reading-lite-nx1h: slow the scripts so a rendered header can precede its handlers.
+  await page.route("**/assets/*.js", async (route) => {
+    await delay(700);
+    await route.continue();
+  });
   await page.reload();
   await expect(nav).toBeHidden();
   await toggle.focus();
   await page.keyboard.press("Enter");
+  await expect(nav).toBeVisible();
 
   await nav.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL(/\/library/);

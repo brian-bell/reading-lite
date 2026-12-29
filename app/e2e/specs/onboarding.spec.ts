@@ -6,25 +6,19 @@
 // script's reach, the connected key never lands in browser storage, and every
 // write carries the CSRF token and the tenant pin.
 
-import { expect, test as base } from "@playwright/test";
-import { harnessBaseUrl } from "../harness";
 import { NEW_READER_SESSION } from "../sessions";
 import {
   E2E_CONNECT_REQUEST,
   E2E_PROVIDER_API_KEY,
+  expect,
   serveConnectInBrowser,
   serveProviderInBrowser,
   serveInboxInBrowser,
   serveReadingsInBrowser,
   serveSaveInBrowser,
   signIn,
+  test,
 } from "../test";
-
-const test = base.extend({
-  baseURL: async ({}, use) => {
-    await use(harnessBaseUrl());
-  },
-});
 
 const PENDING = "rd_FXPENDNG01";
 const FIRST_URL = "https://fieldnotes.example/making-room-for-slow-work";
@@ -47,7 +41,6 @@ test("goes from the front door through the samples and a key to the first save",
       name: "Reading Lite summarizes what you save and connects it to what you have already read.",
     }),
   ).toBeVisible();
-  await page.waitForLoadState("networkidle");
   await page.getByRole("region", { name: "Sample library" }).getByRole("link", { name: "Browse samples" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sample library" })).toBeVisible();
   await page.getByRole("link", { name: "A quieter internet is a choice we can make" }).click();
@@ -55,8 +48,11 @@ test("goes from the front door through the samples and a key to the first save",
 
   await page.getByRole("complementary", { name: "About the samples" }).getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  const sendCode = page.getByRole("button", { name: "Email me a code" });
+  // The email field can be visible before the sign-in form handles input.
+  await expect(sendCode).toBeEnabled();
   await page.getByRole("textbox", { name: "Email" }).fill("new-reader@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
+  await sendCode.click();
   await expect(page.getByRole("status").filter({ hasText: "we sent a short-lived code" })).toBeVisible();
   expect(challenges).toEqual(["new-reader@example.com"]);
 
@@ -77,7 +73,6 @@ test("goes from the front door through the samples and a key to the first save",
   await expect(steps.getByRole("link", { name: "Open the samples" })).toHaveAttribute("href", "/samples");
   await expect(steps.getByRole("button", { name: "Save a reading" })).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByRole("region", { name: "Provider" }), "the steps replace the tiles").toHaveCount(0);
-  await page.waitForLoadState("networkidle");
 
   const key = steps.getByRole("region", { name: "OpenAI" });
   await expect(key.getByLabel("API key")).toBeVisible();
@@ -147,7 +142,6 @@ test("signs in with the emailed code and returns to the app approval", async ({ 
   await serveConnectInBrowser(page);
 
   await page.goto(`/login?next=${encodeURIComponent(`/connect?request=${E2E_CONNECT_REQUEST}`)}`);
-  await page.waitForLoadState("networkidle");
   await page.getByRole("textbox", { name: "Email" }).fill("reader-a@example.com");
   await page.getByRole("button", { name: "Email me a code" }).click();
 
