@@ -5,7 +5,7 @@ import { absent, actingTenantOf, messageOf, type Declared, type Reading } from "
 import { forwardedFrom, type BackendReads } from "./server/backend-reads";
 
 // The tenant's threads (design spec, Threads and Tension pairs), derived in
-// the backend (src/modules/threads.ts) and read two ways (reading-lite-kl7y.12):
+// the backend (src/modules/threads.ts) and read two ways (#637):
 // GET /api/threads lists every thread, the library's tension pairs and the
 // readings standing alone, for /threads; GET /api/threads/:id is the thread
 // containing one reading, with the reasons between its readings, for

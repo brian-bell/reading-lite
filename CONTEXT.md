@@ -33,11 +33,11 @@ live on `PgReadingStore` (reads) and `PgReadingWriter` (writes) in
 ## Markdown inbox
 
 Markdown an agent supplies waits here for a person's review before it becomes
-a reading (reading-lite-gh423). Nothing is claimed, billed, listed or
+a reading (#423). Nothing is claimed, billed, listed or
 searchable until then. MCP `import_markdown` stages here and MCP has no
 promote tool; REST `POST /api/readings/import-markdown` still imports directly.
 A person reviews the inbox on the web app's `/inbox` page, which previews each
-item and promotes ("Add to library") or discards it (reading-lite-fy8t).
+item and promotes ("Add to library") or discards it (#573).
 
 - **Inbox item** — one `inbox_items` row (`in_…`): a source URL, an optional
   title and the Markdown itself, capped at 128,000 bytes. One item per tenant
@@ -127,8 +127,8 @@ item and promotes ("Add to library") or discards it (reading-lite-fy8t).
 
 ## Desk, threads, and catalog
 
-The reader's surfaces over their library (reading-lite-kl7y,
-[design](docs/design/next-direction/README.md)). Everything here is derived
+The reader's surfaces over their library
+([design](docs/design/next-direction/README.md)). Everything here is derived
 from the tenant's reading rows at request time.
 
 - **Desk** — the frontend's `/desk` page (`GET /api/desk?since=`): what needs

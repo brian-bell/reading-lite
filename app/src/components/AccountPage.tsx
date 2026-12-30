@@ -65,10 +65,10 @@ import {
   ServerError,
 } from "./ReadingStates";
 
-// The account page (#340.1, #340.6, #340.7, #340.8; Phase 5 of #340). Email
+// The account page (Phase 5 of #340; #466). Email
 // change, notification settings, session management — the list, a single
 // revoke, and revoke-all — API tokens, and the archive export
-// (reading-lite-mxwx.5, AccountExport.tsx); the common states are the
+// (#537, AccountExport.tsx); the common states are the
 // acceptance matrix's, shared with the library and save. A 403 or 412
 // that refuses the account (from a read, a settings save, an email-change
 // request, or a delete) is the whole page's state; a failed settings or
@@ -85,7 +85,7 @@ import {
 // Retry reopens the dialog rather than sending another delete unasked.
 // Success drops the account and this tab alone shows the closing page.
 //
-// A section nav (reading-lite-e0l2) lists the six sections in page order:
+// A section nav (#566) lists the six sections in page order:
 // beside them as a sticky rail at desktop widths, above them where the
 // columns stack, so none is a long scroll away. A link jumps to its section's
 // heading (jump-to.ts): focus lands there and the URL keeps no hash, since
@@ -574,7 +574,7 @@ function pageFor(
 }
 
 /**
- * Every section, in page order (reading-lite-e0l2). A link jumps to its
+ * Every section, in page order (#566). A link jumps to its
  * section's heading rather than following the hash, so the URL stays as it
  * is and Back leaves the page; the heading takes focus so the jump is
  * announced. The nav comes before the sections in the document, where the
@@ -601,7 +601,7 @@ function AccountSectionNav() {
 }
 
 /**
- * Change email (#340.6.2), as the SPA's form: the new address, then a
+ * Change email (#468), as the SPA's form: the new address, then a
  * generic "check your inbox" once the request is accepted. The typed address
  * stays through every outcome, so an offline or failed request can be sent
  * again as it was.
@@ -690,7 +690,7 @@ function EmailSection({ current, sending, outcome, failure, onSend, onEdit, onRe
 }
 
 /**
- * Immediate email (#340.6.1) and the digest schedule (#340.6.3), as the SPA's
+ * Immediate email (#465) and the digest schedule (#467), as the SPA's
  * notify-immediate and digest-schedule sections. The section carries its
  * read's loading, offline, and server-error states, and a failed save's,
  * itself; a refusal never reaches here (pageViewOf).

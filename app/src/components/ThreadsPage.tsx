@@ -11,9 +11,9 @@ import { BackToLibrary } from "./BackToLibrary";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { AccountChanged, Forbidden, LoadingRegion, OfflineNotice, ServerError, ThreadNotFound } from "./ReadingStates";
 
-// The Threads pages (reading-lite-kl7y.3; design spec, Threads and Tension
+// The Threads pages (#603; design spec, Threads and Tension
 // pairs), each server-rendered by its loader from a read the backend derives
-// (reading-lite-kl7y.12). /threads lists the threads most recently extended
+// (#637). /threads lists the threads most recently extended
 // first, then the library's tension pairs, then the ready readings that stand
 // alone. /threads/$id is one thread, oldest first, with the connections and
 // tensions between its readings. The account page's common states

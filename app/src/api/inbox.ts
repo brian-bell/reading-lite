@@ -13,7 +13,7 @@ import { postCapture } from "./capture";
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for the inbox (reading-lite-fy8t): same-origin /api/inbox with
+// Browser path for the inbox (#573): same-origin /api/inbox with
 // the session cookie (ADR 0003), pinned to the account the page was rendered
 // for like the library's reads; the backend enforces that pin on
 // /api/inbox… (`requireExpectedTenant`). There is no server-render path.

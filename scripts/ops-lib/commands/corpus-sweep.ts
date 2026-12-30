@@ -4,7 +4,7 @@
 //
 // The URL claim is unique per tenant, which catches a repeat of the same
 // spelling; it cannot catch two spellings of one resource, so this command
-// survives the move to PostgreSQL (reading-lite-gh347.4.7). Groups are built
+// survives the move to PostgreSQL (#504). Groups are built
 // over `readings.url`, and a drop is the row plus its captured content — the
 // embedding cascades, so there is no Vectorize probe and no `--vectorize`.
 //
@@ -307,7 +307,7 @@ async function reportInvalidatedKeepers(
     io.stdout(`      ${f.url}`);
   }
   // `corpus backfill-similarity` used to be the cheap repair here. It was
-  // retired in reading-lite-gh347.4.6 — it backfilled a field the importer now
+  // retired in #502 — it backfilled a field the importer now
   // carries over — and nothing replaced it, so say what is true rather than
   // naming a command that no longer exists.
   io.stdout(

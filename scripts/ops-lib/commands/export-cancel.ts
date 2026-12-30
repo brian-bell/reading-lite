@@ -1,4 +1,4 @@
-// `ops export cancel` (reading-lite-mxwx.9): end one stuck archive export and
+// `ops export cancel` (#551): end one stuck archive export and
 // delete its parts, for when the queue cannot (ARCHIVE_EXPORT_JOBS unbound,
 // cron not firing) or the tenant's one active slot has to free now.
 //

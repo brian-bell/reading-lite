@@ -1,4 +1,4 @@
-// PostgreSQL read for the desk page (reading-lite-kl7y.7): one READ ONLY
+// PostgreSQL read for the desk page (#606): one READ ONLY
 // snapshot of the groups the page lists.
 
 import type { TenantContext } from "../../../control-plane/ids";

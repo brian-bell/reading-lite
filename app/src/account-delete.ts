@@ -1,7 +1,7 @@
 import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
-// Account deletion from DELETE /api/account (#340.8, acceptance matrix,
+// Account deletion from DELETE /api/account (#466, acceptance matrix,
 // Account deletion). The backend starts suppression: the account is marked
 // deleting, every session and API token is revoked, and this tab's cookie is
 // cleared. The data wipe starts after a seven-day grace; sign-in is refused

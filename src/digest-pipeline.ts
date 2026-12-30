@@ -262,7 +262,7 @@ async function fanOutWith(
 // One session for the job: the ledger, the recipient and the library all read
 // through it, and it survives the mail send between them (see sqlSession).
 /**
- * The next digest as it stands at `now` (reading-lite-kl7y.10): the window
+ * The next digest as it stands at `now` (#618): the window
  * the next send will cover, cut off at `now`, selected by the mail's own rule.
  * The library is loaded only when a send is scheduled.
  */

@@ -1,4 +1,4 @@
-/** Hosted tension judgement (reading-lite-mtdh): the pairwise sibling of
+/** Hosted tension judgement (#555): the pairwise sibling of
  * relationship-judge.ts, with the same guarantees. It never activates a
  * reading attempt or writes a failed manifest. Paid dispatch uses the same
  * leases and spend admission as reading processing; the pair's latest-job

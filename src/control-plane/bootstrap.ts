@@ -16,7 +16,7 @@ export const FOUNDER_PLACEHOLDER_LIMITS = {
   daily_spend_microdollars: 1_000_000,
 } as const;
 
-/** Global processing concurrency placeholder. Do not treat as production economics (s1k.9.5). */
+/** Global processing concurrency placeholder. Do not treat as production economics. */
 export const GLOBAL_PLACEHOLDER_CONCURRENCY = 3;
 
 export type SignupMode = "closed" | "invite_only" | "open";

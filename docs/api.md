@@ -157,7 +157,7 @@ members and name come from one snapshot.
 
 ## Desk routes
 
-`GET /api/desk?since=<ISO>` (`readings:read`, reading-lite-kl7y.7) is the desk
+`GET /api/desk?since=<ISO>` (`readings:read`, #606) is the desk
 page's one read: a READ ONLY snapshot whose rows are list items after read-time
 staleness, grouped by the status staleness leaves them with.
 
@@ -177,7 +177,7 @@ stays, a running reprocess that has only passed the pending TTL stays, and
 
 ## Digest preview
 
-`GET /api/digest/preview` (`readings:read`, reading-lite-kl7y.10) answers what
+`GET /api/digest/preview` (`readings:read`, #618) answers what
 the next digest mail would carry if it went out now. It reads the caller's
 digest settings, finds the next send the cron would make (`nextDigestSendAt`,
 which tests each candidate with the cron's own `digestDueAt` and the same
@@ -192,7 +192,7 @@ mail. There is no paid call.
 
 ## Inbox routes
 
-Markdown staged for review before it becomes a reading (reading-lite-gh423).
+Markdown staged for review before it becomes a reading (#423).
 Staging writes only the inbox row: no reading, URL claim, attempt, job,
 embedding or queue message, and no reading quota; it is charged one request
 against the request rate. Inbox items never appear in the reading list, search,

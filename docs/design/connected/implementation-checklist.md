@@ -52,7 +52,7 @@ item on September 10, 2026.
 
 ## Phase 3 — foundation and reading detail (#338)
 
-Closed as `reading-lite-gh338`; unticked boxes below were not updated at close.
+Closed as `#338`; unticked boxes below were not updated at close.
 
 - [x] Add read-time `relationship_targets` to `GET /api/readings/:id` with schema,
   OpenAPI, SPA type, and test updates (#367).
@@ -75,13 +75,13 @@ Closed as `reading-lite-gh338`; unticked boxes below were not updated at close.
 
 ## Phase 4 — daily reading workflow (#339)
 
-Closed as `reading-lite-gh339`; unticked boxes below were not updated at close.
+Closed as `#339`; unticked boxes below were not updated at close.
 
 - [ ] Stand up `next.readinglite.ai`: add it to `PUBLIC_WEB_ORIGINS`, add the
   backend `/api/*` and `/health` routes and the frontend `/*` route, and verify
   route precedence. The first deploy needs separate authorization and passing
   isolation and cache-header tests. *Superseded: the host was retired after the
-  apex cutover (reading-lite-gh335.2); do not re-add it.*
+  apex cutover (#520); do not re-add it.*
 - [ ] Implement backend-backed library search, tags, pagination, and return state.
 - [ ] Implement URL capture and Markdown import through existing intake outcomes.
 - [ ] Implement the approved bounded status refresh and manual fallback; ensure
@@ -95,15 +95,15 @@ Closed as `reading-lite-gh339`; unticked boxes below were not updated at close.
 
 ## Later parity and release gates (#340–#342)
 
-Phase 5 (`reading-lite-gh340`, account parity and frontend cutover) is closed;
-Phases 6 and 7 (`reading-lite-gh341`, `reading-lite-gh342`) are open.
+Phase 5 (`#340`, account parity and frontend cutover) is closed;
+Phases 6 and 7 (`#341`, `#342`) are open.
 
 - [ ] Complete account/session/token/notification/digest/deletion parity.
 - [ ] Agree provider contracts, key storage/validation/rotation/removal semantics,
   in-flight jobs, billing disclosure, and key-free access to existing material.
 - [ ] Complete sample onboarding.
-- [ ] Complete full archive export (reading-lite-mxwx). The account page's
-  "Export your archive" section is built (reading-lite-mxwx.5); the export
+- [ ] Complete full archive export. The account page's
+  "Export your archive" section is built (#537); the export
   lifecycle, queue provisioning, and staging verification remain.
 - [ ] Keep the existing SPA available until replacement and rollback checks pass.
 - [ ] Demonstrate independent frontend release/rollback with the existing release

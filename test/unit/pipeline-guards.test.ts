@@ -383,7 +383,7 @@ describe("Workers AI embedding failures", () => {
   });
 });
 
-// reading-lite-pa4e: closeness bands belong to the embedding model, and the
+// Closeness bands belong to the embedding model, and the
 // backend names them.
 describe("closenessOf", () => {
   const { near, close } = embeddingModel(WORKERS_AI_EMBEDDING_MODEL).bandEdges;

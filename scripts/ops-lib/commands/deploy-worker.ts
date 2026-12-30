@@ -4,7 +4,7 @@
 // already hold; --execute uploads. Before the write, require established
 // tenant activation or an explicit manual acknowledgement.
 //
-// Schema is deployed from here again (reading-lite-gh347.4.4), against
+// Schema is deployed from here again (#503), against
 // PostgreSQL now (ADR 0005): pending db/migrations/ files are applied after
 // the refusal gates and before the upload, fail-closed. A failed migration
 // stops the deploy with nothing uploaded, so a release whose code expects a

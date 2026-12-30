@@ -46,7 +46,7 @@ Evidence: routes in `web/src/App.tsx` on current main.
 | `/account/security` | Sessions, email change, immediate email, digest schedule, API tokens | Same sections, plus archive export and account deletion | Preserve; export and deletion are New, approved |
 | `/terms`, `/privacy`, `/dmca` | Public legal pages, footer links | Unchanged, public, no SSR identity | Preserve |
 | Any other path | `Navigate` to `/` with replace | Same | Preserve |
-| `/account/provider` | Not present | OpenAI key, effort, and daily cap (reading-lite-gh341.8); Anthropic key and summarization provider added by reading-lite-gh341.15.5. See [provider settings](#provider-settings) | New, approved |
+| `/account/provider` | Not present | OpenAI key, effort, and daily cap (#571); Anthropic key and summarization provider added by #630. See [provider settings](#provider-settings) | New, approved |
 
 ### Return paths
 
@@ -54,7 +54,7 @@ Evidence: routes in `web/src/App.tsx` on current main.
 `/readings/:id` and `/account/security`, and rejects any `?` or `#`. The new
 frontend extends the allowlist to same-origin `/` with only `q`, `tag`, and
 `offset`, `/readings/:id` with only `view`, and `/save` with no parameters
-(`/account/security` stays). The inbox (reading-lite-fy8t) adds `/inbox` and
+(`/account/security` stays). The inbox (#573) adds `/inbox` and
 `/inbox/:id`, with no parameters. Parse candidates with `URL`
 against the app origin and drop unknown parameters. Clear the stored return
 path once it is consumed. The two login-return failures in the current SPA
@@ -83,10 +83,10 @@ tests are this defect; the new tests must cover it.
 | Change email | `POST /api/auth/email-change` | Security page | Account page | Preserve |
 | Immediate email and digest schedule | `GET`/`POST /api/auth/settings` | Security page | Account page | Preserve |
 | API tokens: create (scopes, expiry, 10-token cap), revoke | `/api/auth/tokens…` | Security page | Account page; one-time token display unchanged | Preserve |
-| Export your archive | `POST /api/exports`, `GET /api/exports/latest`, `GET /api/exports/:id/download` | None | Account page, between API tokens and deletion; see [archive export](#archive-export) | New, approved (reading-lite-mxwx) |
+| Export your archive | `POST /api/exports`, `GET /api/exports/latest`, `GET /api/exports/:id/download` | None | Account page, between API tokens and deletion; see [archive export](#archive-export) | New, approved |
 | Delete account | `DELETE /api/account` | None | Account page; see [account deletion](#account-deletion) | New, approved (#335 story 5) |
 | Theme | — | None | System, Light, Dark in navigation | New, approved (#335 scope) |
-| Provider keys: connect, replace, remove each key; select the summarization provider | `GET`/`POST`/`DELETE /api/auth/provider`, `POST`/`DELETE /api/auth/provider/anthropic`, `POST /api/auth/provider/preferences` | None | `/account/provider`; see [provider settings](#provider-settings) | New, approved (reading-lite-gh341.8, gh341.15) |
+| Provider keys: connect, replace, remove each key; select the summarization provider | `GET`/`POST`/`DELETE /api/auth/provider`, `POST`/`DELETE /api/auth/provider/anthropic`, `POST /api/auth/provider/preferences` | None | `/account/provider`; see [provider settings](#provider-settings) | New, approved (#571) |
 
 Keep the current boot-time removal of the legacy
 `reading-lite.bearerToken` localStorage entry until the old SPA is retired.

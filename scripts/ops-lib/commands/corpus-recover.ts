@@ -228,7 +228,7 @@ async function runCorpusRecover(argv: string[], deps: CorpusRecoverDeps): Promis
     rows: AuditRow[];
     tenant?: string;
   };
-  // Audit provenance (s1k.4.3): recover acts only on an audit taken under the
+  // Audit provenance (#144): recover acts only on an audit taken under the
   // SAME tenant selector, else tenant A's audited URLs would be extracted and
   // written under tenant B's namespace. Legacy audits (no stamp) are global.
   const auditTenant = doc.tenant ?? "global";
@@ -288,7 +288,7 @@ async function runCorpusRecover(argv: string[], deps: CorpusRecoverDeps): Promis
   // scopes only this command's direct R2 reads). Ask the worker who the token
   // is and refuse any selector/principal/gate combination where writes would
   // land somewhere other than the selected layout — the matrix lives in
-  // verifyRealtimeTenant (realtime-tenant.ts, reading-lite-1xk). The
+  // verifyRealtimeTenant (realtime-tenant.ts, #148). The
   // expectedTenant pin then re-asserts the verified layout on every
   // subsequent write (x-expected-tenant), so a gate flip or rolling deploy
   // mid-run is rejected by the worker atomically, not just at this preflight.

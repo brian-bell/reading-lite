@@ -4,7 +4,7 @@ import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 import { dateTimeOn } from "./reading-presentation";
 
-// Full-archive export on the account page (reading-lite-mxwx.5; ADR 0004,
+// Full-archive export on the account page (#537; ADR 0004,
 // "Archive export"): GET /api/exports/latest and POST /api/exports. Fetched
 // in the browser only, like the sessions list (ADR 0003). The projection
 // mirrors GetArchiveExportLatestResponseSchema (src/schemas/api.ts); unknown
@@ -99,7 +99,7 @@ export const EXPORT_POLL_MS = 10_000;
 /**
  * Whether the page should keep reading the status. Only while the backend is
  * still working on it: a deliberate exception to "never poll pending
- * manifests", which is about readings (the epic's design, reading-lite-mxwx).
+ * manifests", which is about readings (the export's design).
  */
 export function exportInProgress(result: ExportsResult | undefined): boolean {
   if (result?.state !== "ready") return false;

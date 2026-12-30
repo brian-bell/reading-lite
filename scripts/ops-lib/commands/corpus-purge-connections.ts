@@ -12,7 +12,7 @@
 // counts rows, so a purge that removes judged tension data says so in its
 // output rather than doing it silently.
 //
-// Before reading-lite-gh347.4.7 this was an offline full-corpus sweep: list
+// Before #504 this was an offline full-corpus sweep: list
 // every manifest in R2, parse and validate each one, rewrite the matches under
 // a compare-and-set loop with ETag witnesses and a retry budget, and refuse to
 // run unless the operator asserted `--sole-writer`. All of that existed

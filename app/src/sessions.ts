@@ -3,7 +3,7 @@ import type { AccountRead, AccountRefusal } from "./account-state";
 import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
-// Browser sessions from GET /api/auth/sessions (#340.1, Phase 5 of #340).
+// Browser sessions from GET /api/auth/sessions (Phase 5 of #340).
 // Fetched in the browser only: account pages are not part of the server
 // render (ADR 0003). The projection declares what the account page shows;
 // unknown fields pass through, and a malformed field this app reads is the

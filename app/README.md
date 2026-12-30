@@ -1,7 +1,7 @@
 # app — TanStack Start frontend
 
 The Reading Lite frontend, on its own Cloudflare Worker. It replaced the legacy
-`web/` SPA, retired in reading-lite-gh335.3. Topology, approved dependencies,
+`web/` SPA, retired in #524. Topology, approved dependencies,
 caching, and rollout are in [ADR 0003](../docs/decisions/0003-frontend-worker-topology.md); the design is the
 [Connected specification](../docs/design/connected/design-spec.md). Node 22.12+
 is required; `npm run ops` does not build this package.
@@ -22,7 +22,7 @@ npm run test:browser:ci # the essential subset CI runs
 Build a deployable environment with `CLOUDFLARE_ENV=staging` or
 `CLOUDFLARE_ENV=production`. Production deploys to `readinglite.ai` and
 `readinglite.app` after every production backend release (apex cutover,
-reading-lite-gh340.4); staging deploys to `staging.readinglite.ai` and
+#482); staging deploys to `staging.readinglite.ai` and
 `staging.readinglite.app` by manual dispatch. See
 [New-frontend hosts](../docs/operations.md#new-frontend-hosts).
 
@@ -156,11 +156,11 @@ points at this dev server (`http://127.0.0.1:5174`).
   focuses its section's heading through `src/components/jump-to.ts`, the
   reading page's phone jump, so the URL keeps no hash and Back leaves the
   page. Every section stays on the page; the nav only shortens the scroll.
-- **Provider.** `/account/provider` (reading-lite-gh341.8, ADR 0004), linked
+- **Provider.** `/account/provider` (#571, ADR 0004), linked
   from the account menu, reads `GET /api/auth/provider` and
   `GET /api/auth/provider/usage` in the browser (`src/provider.ts`,
   `src/api/provider.ts`). Three key cards, OpenAI then the optional Anthropic
-  (gh341.15) and Gemini, are one component (`src/components/ProviderKey.tsx`) over the
+  and Gemini, are one component (`src/components/ProviderKey.tsx`) over the
   provider registry (`PROVIDERS`): each key is missing, connected (last four
   and when it was checked), or invalid, and a removal on this visit shows what
   stays. Connect and replace `POST` the key and remove sends `DELETE` to that
@@ -177,7 +177,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   option says saving is paused until the key is replaced or OpenAI is chosen.
   Removing the chosen Anthropic or Gemini key puts summaries back on OpenAI; removing an unchosen one changes nothing.
   Today's charges sit beside the limit and can be unavailable on their own.
-- **Desk.** (reading-lite-kl7y.7) Signed in, `/desk` reads `GET /api/desk?since=`
+- **Desk.** (#606) Signed in, `/desk` reads `GET /api/desk?since=`
   during the server render through `BACKEND.desk` (`src/desk-query.ts`), and
   renders its groups in order, each omitted when empty: Needs you (a rejected
   key from the provider read, then failed readings and failed reprocesses with
@@ -449,9 +449,9 @@ points at this dev server (`http://127.0.0.1:5174`).
   A 429 that names neither a limit nor the guard still throws. `src/api/save.ts` is
   the browser's POST, with the CSRF token and the tenant pin as the library's
   reads have.
-- **Inbox.** `/inbox` and `/inbox/:id` (reading-lite-fy8t) are where a reader
+- **Inbox.** `/inbox` and `/inbox/:id` (#573) are where a reader
   reviews the Markdown agents staged over MCP (`import_markdown`, which stages
-  rather than imports; reading-lite-gh423). Both are under
+  rather than imports; #423). Both are under
   `src/routes/_authed` and read in the browser only (`src/inbox-query.ts`),
   as the account page's lists are, so neither is part of the server render and
   the backend's `FrontendReads` entrypoint has no inbox method. The reads are
@@ -487,14 +487,14 @@ points at this dev server (`http://127.0.0.1:5174`).
   already saved and still processing.") with an Open link. The line stays
   until the next add or discard and keeps the section drawn when the inbox
   empties; focus moves to the next item's Add to library, else to Open.
-- **Threads.** `/threads` and `/threads/:id` (reading-lite-kl7y.3) group the
+- **Threads.** `/threads` and `/threads/:id` (#603) group the
   library by the connections and tensions between its readings. Both are under
   `src/routes/_authed`, and their loaders read during the server render
   (`src/threads-query.ts`): `/threads` the tenant's threads, tension pairs and
   readings that stand alone (`GET /api/threads`, `FrontendReads.threads`), and
   `/threads/:id` the thread containing reading `:id` with its rows
   (`GET /api/threads/:id`, `FrontendReads.thread`), or "This reading isn't in
-  a thread." The Worker derives threads (reading-lite-kl7y.12); `src/threads.ts`
+  a thread." The Worker derives threads (#637); `src/threads.ts`
   parses the two reads and keeps the revisit and count helpers. The reading
   page reads its own thread in the browser after hydration: the thread strip
   (Earlier and Later) sits above Connections & tensions once it loads, and
@@ -502,7 +502,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   the cards, comes from `relationship_targets[].created_at` alone. A finished
   attempt and a started reprocess invalidate both thread reads. Library cards
   show their `connection_count` and `tension_count`.
-- **Catalog.** `/catalog` (reading-lite-kl7y.4), under `src/routes/_authed`,
+- **Catalog.** `/catalog` (#614), under `src/routes/_authed`,
   reads the terms index during the server render (`GET /api/readings/terms`,
   `FrontendReads.terms`, `src/catalog-query.ts`) and shows one tab of it:
   People, Organizations, Keywords, or Hosts (`?kind=`), each term with its
@@ -512,7 +512,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   index. `src/catalog.ts` turns the search parameters into one of those views
   and back. The reading page's mentions row links each person and
   organization to its term.
-- **Find by meaning and More like this.** (reading-lite-kl7y.5) Find's
+- **Find by meaning and More like this.** (#615) Find's
   Meaning mode sends the question to `POST /api/readings/search`, which embeds
   it once on Workers AI, a paid call that needs no provider key (see
   Embeddings below).
@@ -524,7 +524,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   do. The reading page reads
   `GET /api/readings/:id/similar` in the browser after hydration and shows
   More like this after Worth revisiting, hidden when empty.
-- **Digest preview.** `/digest` (reading-lite-kl7y.10), under
+- **Digest preview.** `/digest` (#618), under
   `src/routes/_authed` with no nav item, reads `GET /api/digest/preview` in
   the browser (`src/digest-preview.ts`, `src/api/digest.ts`): the next digest
   mail as it stands now, only what the mail sends. Scheduled, it says when the
@@ -535,7 +535,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   under the desk's query root, so whatever refreshes the desk refreshes it, a
   digest settings save invalidates it, and each visit reads it again, since
   the send time moves on.
-- **Sample library.** `/samples` and `/samples/:id` (reading-lite-gh341.10)
+- **Sample library.** `/samples` and `/samples/:id` (#584)
   show a few readings to anyone, signed in or not, before they have a key.
   The readings are bundled: `src/samples/sample-library.json` is generated
   from the fixture pack by the repo root's `npm run fixtures:app` (curated in
@@ -549,7 +549,7 @@ points at this dev server (`http://127.0.0.1:5174`).
   samples and offers sign-in; it follows the shell's browser-only identity
   read and offers a signed-in reader their library instead. A slug that names
   no sample is "This sample doesn't exist."
-- **Onboarding.** (reading-lite-gh341.11, kl7y.9) The signed-out `/` is the
+- **Onboarding.** (#587, #611) The signed-out `/` is the
   landing: what the service does, the sign-in form in place, and the bundled
   sample library, linked card by card and as a whole at `/samples`. Signed in,
   a reader whose `whoami` says `needs_provider_key: true` and whose library's

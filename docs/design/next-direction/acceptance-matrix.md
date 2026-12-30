@@ -1,6 +1,6 @@
 # Next direction acceptance matrix
 
-Written October 3, 2026 for reading-lite-kl7y. Use it with the
+Written October 3, 2026 for the next direction. Use it with the
 [design specification](design-spec.md). Connected's
 [acceptance matrix](../connected/acceptance-matrix.md) still governs every
 row it covers. That includes the common states (loading, expired session,
@@ -20,16 +20,16 @@ Row outcomes, as in Connected:
 
 | Current | New | Outcome | Slice |
 | --- | --- | --- | --- |
-| `/` signed in: library | Redirects to Cards; the Desk is `/desk` | New | kl7y.7 |
-| `/` signed out: sign-in form | Landing linking sign-in and `/samples` | New | kl7y.9 |
-| `/?q=&tag=&offset=` | Redirects to `/library` with the same parameters | Relocate | kl7y.7 |
-| — | `/library?q=&tag=&offset=` | Relocate | kl7y.7 |
-| — | `/threads`, `/threads/$id` | New | kl7y.3 |
-| — | `/catalog` with `kind`, one facet, `q`, `offset` | New | kl7y.4 |
-| — | `/catalog`, meaning mode (not in the URL) | New | kl7y.5 |
-| — | `/digest` | New | kl7y.10 |
-| `/inbox` (nav item) | Same page, reached by "Show all" on the desk; no nav item | Relocate | kl7y.8 |
-| `/inbox/$id` | Unchanged | Preserve | kl7y.8 |
+| `/` signed in: library | Redirects to Cards; the Desk is `/desk` | New | #606 |
+| `/` signed out: sign-in form | Landing linking sign-in and `/samples` | New | #611 |
+| `/?q=&tag=&offset=` | Redirects to `/library` with the same parameters | Relocate | #606 |
+| — | `/library?q=&tag=&offset=` | Relocate | #606 |
+| — | `/threads`, `/threads/$id` | New | #603 |
+| — | `/catalog` with `kind`, one facet, `q`, `offset` | New | #614 |
+| — | `/catalog`, meaning mode (not in the URL) | New | #615 |
+| — | `/digest` | New | #618 |
+| `/inbox` (nav item) | Same page, reached by "Show all" on the desk; no nav item | Relocate | #610 |
+| `/inbox/$id` | Unchanged | Preserve | #610 |
 | `/readings/$id` | Additions in [reading](#reading) | Preserve | several |
 | `/samples`, `/samples/$id` | Unchanged | Preserve | — |
 
@@ -41,14 +41,14 @@ stored `/?q=…` is rewritten to `/library?q=…`.
 
 | Action | Endpoint | Placement | Outcome | Slice |
 | --- | --- | --- | --- | --- |
-| Browse the index | `GET /api/readings/terms` | Catalog tabs | New | kl7y.4 |
-| Narrow to a term | `GET /api/readings?person=` (and the other facets) | Catalog term, reading mentions | New | kl7y.4 |
-| Find by text | `GET /api/readings?q=` | Catalog Find | Relocate (also on the library) | kl7y.4 |
-| Find by meaning | `POST /api/readings/search` | Catalog Find, meaning mode | New, paid | kl7y.5 |
-| More like this | `GET /api/readings/:id/similar` | Reading page | New | kl7y.5 |
-| Follow a thread | `GET /api/threads`, `GET /api/threads/:id` | Threads, reading thread strip | New | kl7y.3, kl7y.12 |
-| Preview the digest | `GET /api/digest/preview` | `/digest`, desk tile | New | kl7y.10 |
-| Preview, add, discard inbox items | Existing inbox API | Desk Inbox section | Relocate | kl7y.8 |
+| Browse the index | `GET /api/readings/terms` | Catalog tabs | New | #614 |
+| Narrow to a term | `GET /api/readings?person=` (and the other facets) | Catalog term, reading mentions | New | #614 |
+| Find by text | `GET /api/readings?q=` | Catalog Find | Relocate (also on the library) | #614 |
+| Find by meaning | `POST /api/readings/search` | Catalog Find, meaning mode | New, paid | #615 |
+| More like this | `GET /api/readings/:id/similar` | Reading page | New | #615 |
+| Follow a thread | `GET /api/threads`, `GET /api/threads/:id` | Threads, reading thread strip | New | #603, #637 |
+| Preview the digest | `GET /api/digest/preview` | `/digest`, desk tile | New | #618 |
+| Preview, add, discard inbox items | Existing inbox API | Desk Inbox section | Relocate | #610 |
 | Reorder the desk | — | — | Deferred | — |
 | Supply an embedding for similar | `POST /api/readings/similar` | — | Removed, answers 410 ([ADR 0006](../../decisions/0006-workers-ai-embeddings.md)) | — |
 
@@ -147,25 +147,25 @@ Each check has one owner. Do not repeat it at another layer.
 
 | Check | Owner |
 | --- | --- |
-| Thread reads: tenant scoping, rows to pending, failed or purged readings dropped, 404 for a reading in no thread | kl7y.12 integration |
-| `relationship_targets[].created_at` present; MCP still strips the map | kl7y.3 |
-| Counts on list items match the reading's own rows, live targets only | kl7y.3 store test |
-| Threads: components, the split above 12, naming, ordering, `$id` resolution | kl7y.3, moved to the Worker by kl7y.12: `test/unit/threads.test.ts` (`it.each`) |
-| Tension pairs: dedupe and active voice | kl7y.12 `test/unit/threads.test.ts` |
-| Worth revisiting at 60 days | kl7y.3 |
-| Terms: case grouping, displayed spelling, host derivation, ready only | kl7y.4 store test |
-| Facets: one at a time (400), exact case-insensitive match, combined with `q` | kl7y.4 |
-| Meaning search: key gate, spend admission inside the retry loop, no transaction across the call, floor | kl7y.5 (paid-spend ordering pin) |
-| Closeness band edges | kl7y.5 frontend unit |
-| Similar by reading: self and judged targets excluded, floor, 404, empty when no embedding | kl7y.5 |
-| Desk read groups, bounds and totals | kl7y.7 integration |
-| Visit cookie rule | kl7y.7 unit with injected `now` |
-| `/` to `/library` redirect and return-path rewrite | kl7y.7 |
-| Inbox on desk: five, then Show all; promote and discard invalidate; an add stays on the Desk with its status line | kl7y.8 |
-| New-reader journey from landing to first save | kl7y.9 browser evidence |
-| Digest preview: `next_send_at` agrees with `digestDueAt`; selection is `selectDigestReadings` | kl7y.10 |
-| `docs/openapi.yaml` covers every new endpoint | each slice; kl7y.11 audits |
-| Full `test:browser` (themes, viewports, axe, keyboard) for desk, library, threads, catalog, reading, digest, landing | kl7y.11 |
+| Thread reads: tenant scoping, rows to pending, failed or purged readings dropped, 404 for a reading in no thread | #637 integration |
+| `relationship_targets[].created_at` present; MCP still strips the map | #603 |
+| Counts on list items match the reading's own rows, live targets only | #603 store test |
+| Threads: components, the split above 12, naming, ordering, `$id` resolution | #603, moved to the Worker by #637: `test/unit/threads.test.ts` (`it.each`) |
+| Tension pairs: dedupe and active voice | #637 `test/unit/threads.test.ts` |
+| Worth revisiting at 60 days | #603 |
+| Terms: case grouping, displayed spelling, host derivation, ready only | #614 store test |
+| Facets: one at a time (400), exact case-insensitive match, combined with `q` | #614 |
+| Meaning search: key gate, spend admission inside the retry loop, no transaction across the call, floor | #615 (paid-spend ordering pin) |
+| Closeness band edges | #615 frontend unit |
+| Similar by reading: self and judged targets excluded, floor, 404, empty when no embedding | #615 |
+| Desk read groups, bounds and totals | #606 integration |
+| Visit cookie rule | #606 unit with injected `now` |
+| `/` to `/library` redirect and return-path rewrite | #606 |
+| Inbox on desk: five, then Show all; promote and discard invalidate; an add stays on the Desk with its status line | #610 |
+| New-reader journey from landing to first save | #611 browser evidence |
+| Digest preview: `next_send_at` agrees with `digestDueAt`; selection is `selectDigestReadings` | #618 |
+| `docs/openapi.yaml` covers every new endpoint | each slice; #639 audits |
+| Full `test:browser` (themes, viewports, axe, keyboard) for desk, library, threads, catalog, reading, digest, landing | #639 |
 | `scripts/ci-lib/changed-jobs.ts` maps any new paths | each slice |
 
 ## Keyboard and focus

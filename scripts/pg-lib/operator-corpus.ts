@@ -1,4 +1,4 @@
-// The operator's view of the corpus, over PostgreSQL (reading-lite-gh347.4.7).
+// The operator's view of the corpus, over PostgreSQL (#504).
 //
 // Every read here delegates to PgReadingStore, the same store the Worker reads
 // through. That is deliberate and it is the point of the module: if the
@@ -14,7 +14,7 @@
 // re-maps them field by field, which is what would let a field quietly go
 // missing.
 //
-// The writes below (reading-lite-gh347.4.1) are the refresh passes' half of the
+// The writes below (#505) are the refresh passes' half of the
 // module, and they follow the same rule from the other side: the relationship
 // replace is the Worker's own `PgReadingWriter.replacePublishedSetIf`, not an
 // operator copy of it. Two writers to `reading_relationships` with different

@@ -57,7 +57,7 @@ import { reconcileOpenAIPreSubmitSidecar } from "./openai-reconcile";
 
 // Relative-key spelling only: keys built here are handed to a tenant-rooted
 // client (withKeyRoot) or tenant-rooted R2Deps, which apply the operator's
-// --tenant key root. This module never sees the root (s1k.4.3).
+// --tenant key root. This module never sees the root (#144).
 
 export interface BatchRunDeps {
   r2: R2Client;
@@ -100,7 +100,7 @@ export interface BatchRunDeps {
   maxBatchBytes?: number;
   log?(line: string): void;
   poll?: { intervalMs?: number; maxPolls?: number };
-  // The spend authority (reading-lite-gh319.2). A new batch is admitted
+  // The spend authority (#490). A new batch is admitted
   // against `tenantId` before its first sidecar; results settle the operation
   // the sidecar recorded, whichever tenant this run names.
   spend: {
@@ -250,7 +250,7 @@ export async function runBatchPipeline(
   let activationSkipped: WriteReportRow[] = [];
   if (deps.activateExtracted) {
     // Extracted-only preflight: an oversized run, or one the price catalog
-    // cannot bound (reading-lite-gh319.2), must fail here, before
+    // cannot bound (#490), must fail here, before
     // resolveSimilar spends embedding quota and before any eager by-url claim.
     const preflight = extracted.map((target) => ({
       extracted: target,
@@ -293,7 +293,7 @@ export async function runBatchPipeline(
   });
 
   // Admit the batch before anything is claimed or written (reading-lite-
-  // gh319.2): a refusal leaves no sidecar and no pending manifest, so a rerun
+  // #490): a refusal leaves no sidecar and no pending manifest, so a rerun
   // starts clean. Activation can only drop requests from the admitted set, so
   // its maximum still bounds the batch that is created.
   const spend =

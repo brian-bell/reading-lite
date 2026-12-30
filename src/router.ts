@@ -312,7 +312,7 @@ export function createApp(opts: AppOptions = {}) {
   // The principal's own identity — no scope gate: every authenticated caller
   // may learn who it is. Operator tooling uses this to verify that a bearer
   // token acts as the tenant the operator selected before submitting writes
-  // (reading-lite-1xk); see GetWhoamiResponseSchema for the contract.
+  // (#148); see GetWhoamiResponseSchema for the contract.
   app.get("/api/whoami", async (c) => {
     const principal = c.get("principal");
     const db = fromSql(c.get("sql"));
@@ -362,7 +362,7 @@ export function createApp(opts: AppOptions = {}) {
     return respondIntake(c, out);
   });
 
-  // The Markdown inbox (reading-lite-gh423): staged text awaiting a person's
+  // The Markdown inbox (#423): staged text awaiting a person's
   // review. Staging writes only the inbox row; see src/inbox/stage.ts.
   // A body that cannot hold an acceptable item is refused before it is
   // parsed: bodyLimit trusts a declared Content-Length and otherwise counts
@@ -424,7 +424,7 @@ export function createApp(opts: AppOptions = {}) {
     return discarded ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });
 
-  // The desk page's one read (reading-lite-kl7y.7); see
+  // The desk page's one read (#606); see
   // src/modules/stores/postgres/desk-store.ts.
   app.get("/api/desk", requireScope("readings:read"), async (c) => {
     const parsed = GetDeskQuerySchema.safeParse(c.req.query());
@@ -436,7 +436,7 @@ export function createApp(opts: AppOptions = {}) {
     return c.json(body);
   });
 
-  // The next digest so far (reading-lite-kl7y.10), from the same schedule and
+  // The next digest so far (#618), from the same schedule and
   // selection the mail uses; see digestPreview.
   app.get("/api/digest/preview", requireScope("readings:read"), async (c) => {
     const principal = c.get("principal");
@@ -462,7 +462,7 @@ export function createApp(opts: AppOptions = {}) {
     return c.json(body);
   });
 
-  // Threads (reading-lite-kl7y.12): the list for /threads, and one thread with
+  // Threads (#637): the list for /threads, and one thread with
   // its rows' reasons for /threads/$id and the reading page's strip, so no
   // page is sent the whole graph. Both derive from the same graph read, since
   // a thread's membership and name depend on the whole library.

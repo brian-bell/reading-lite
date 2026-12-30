@@ -1,4 +1,4 @@
-# Founder corpus production cutover (s1k.6.3)
+# Founder corpus production cutover
 
 > **Status: done.** Production was cut over on 2026-08-31 and
 > `TENANT_DATA_PLANE = "1"` is pinned in `[env.production.vars]`. See
@@ -11,17 +11,17 @@
 > Vectorize namespaces it describes are legacy stores: reading state moved to
 > PostgreSQL on 2026-09-24 ([ADR 0005](decisions/0005-postgresql-storage.md),
 > [PostgreSQL cutover record](postgres-cutover.md)), and those stores, bare-id
-> vectors included, were deleted on 2026-09-26 (reading-lite-gh351). Only the
+> vectors included, were deleted on 2026-09-26 (#351). Only the
 > global-layout R2 objects remain pending deletion.
 
 Operator runbook and human-approval checklist for copying the pre-tenant
 production corpus into the founder tenant namespace and flipping
-`TENANT_DATA_PLANE`. Staging rehearsed this on 2026-08-27 (`s1k.6.2`); this
+`TENANT_DATA_PLANE`. Staging rehearsed this on 2026-08-27 (`#153`); this
 document is the production procedure that rehearsal proved, including the
 repairs and footguns it hit. Do not run production mutate commands until
 Gate 1 is signed.
 
-The [retirement note](operations.md#founder-corpus-migration-s1k6) describes the
+The [retirement note](operations.md#founder-corpus-migration) describes the
 current boundary. The [pre-retirement command](https://github.com/brian-bell/reading-lite/blob/b74a9b69af96b7101300d974e808e91ba34abdf9/scripts/ops-lib/commands/corpus-migrate-founder.ts)
 and its tests remain in Git history. ADRs:
 [0001 founder data cutover](decisions/0001-tenant-control-plane.md),
@@ -78,7 +78,7 @@ flowchart TD
 
 - Pinning `TENANT_DATA_PLANE = "1"` in `wrangler.toml`
 - Deleting global objects or bare-id vectors
-- Account deletion (`s1k.10.1`)
+- Account deletion (`#253`)
 - Any staging resource (`reading-lite-staging`, staging Worker, staging
   queue, staging founder id)
 - Any merge to `main` during observation. CI would redeploy production
@@ -629,7 +629,7 @@ Quirks worth knowing:
 
 Still pending: the separate, signed-off deletion of global-layout objects and
 bare-id vectors (3606 objects, 547 vectors). (Update, 2026-09-26: the vectors
-went with the Vectorize index in reading-lite-gh351.6; the global objects
+went with the Vectorize index; the global objects
 remain.) Until then `--tenant global` addresses that retained R2 copy; the
 commands that read or delete reading rows refuse it. Live production corpus
 ops use `--tenant "$TENANT"` from whoami (see `docs/operations.md`), not

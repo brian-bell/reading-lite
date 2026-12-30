@@ -1,4 +1,4 @@
-// `ops export inspect` (reading-lite-mxwx.9): one tenant's archive exports,
+// `ops export inspect` (#551): one tenant's archive exports,
 // read-only. Each row's lifecycle fields, lease, cursor, and error, next to
 // the parts R2 holds under its prefix. One listing of the tenant's exports/
 // root also shows parts whose row is gone, and an ended row that still holds

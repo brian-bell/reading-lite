@@ -119,7 +119,7 @@ continuation count.
 Embeddings are rows, so there is no vector ledger, ledger seed, `deleteByIds`,
 namespace probe or unbound-index gate on this path, and no operator command
 keeps one: the ledger and the commands that maintained it were retired in
-reading-lite-gh347.4.6 ([inventory](operator-tooling.md)). A PostgreSQL wipe
+#502 ([inventory](operator-tooling.md)). A PostgreSQL wipe
 always completes with `residue=false`; the column keeps the history imported
 from D1.
 
@@ -210,11 +210,11 @@ verified behavior; they did not exercise an invite inserted during deletion.
 The live corpus has no vector to orphan: an embedding is a `reading_embeddings`
 row with a foreign key to `readings`, so the wipe's row deletes take it too.
 The pre-cutover Vectorize indexes, with their bare-id vectors, were deleted on
-2026-09-26 (reading-lite-gh351.6). Deleting the retained pre-tenant global R2
+2026-09-26. Deleting the retained pre-tenant global R2
 objects still needs separate sign-off under #285.
 
 `account audit-bare-vectors` and its repair were retired in
-reading-lite-gh347.4.6: a bare vector cannot exist in the PostgreSQL corpus,
+#502: a bare vector cannot exist in the PostgreSQL corpus,
 and the D1 ledger it consulted is a table the PostgreSQL schema never creates
 ([inventory](operator-tooling.md#account)).
 
@@ -359,14 +359,14 @@ worker checks atomically per request, so a gate flip or rolling deploy
 mid-run rejects later writes (412) instead of silently re-routing them. (The
 pin protects only once every serving worker version enforces it: never flip
 `TENANT_DATA_PLANE` in the same deploy that ships the pin, automatic under
-the s1k.6 sequencing, where the flip comes well after.)
+the founder-migration sequencing, where the flip comes well after.)
 `--batch` is scoped by `--tenant` end to end and needs no verification.
-(reading-lite-1xk)
+(#148)
 
 ### Storage resources
 
 The final inventory after the storage migration (ADR 0005, closed by
-reading-lite-gh351 on 2026-09-26). Reading state, embeddings and the control
+#351 on 2026-09-26). Reading state, embeddings and the control
 plane are PostgreSQL; captured content is R2; nothing else stores data.
 
 | Resource | Production | Staging | Notes |
@@ -378,7 +378,7 @@ plane are PostgreSQL; captured content is R2; nothing else stores data.
 | GitHub Actions | secret `PRODUCTION_DATABASE_URL` (DIRECT `main` string: deploy-time migrations and the wipe check), `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | none | Staging deploys run by hand with `NEON_REHEARSAL_DATABASE_URL`. The repository variable `DISABLE_PR_CI` switches pull-request CI off; `gh workflow run ci.yml --ref <branch>` runs it by hand. |
 | Operator credentials | `~/.config/reading-lite/neon.env` (mode `600`): `NEON_MAIN_DATABASE_URL`, `NEON_REHEARSAL_DATABASE_URL`, `NEON_DEV_DATABASE_URL` | same file | R2 credentials live in the gitignored `.corpus.vars`. |
 
-Deleted on 2026-09-26 (reading-lite-gh351.6): the D1 databases
+Deleted on 2026-09-26: the D1 databases
 `reading-lite-control` and `reading-lite-control-staging`, the Vectorize
 indexes `reading-lite` and `reading-lite-staging`, and the manifest-era R2
 objects under every tenant root. The operator keeps these archives outside the
@@ -386,8 +386,7 @@ repository, in `~/rl-snapshots/`: the final D1 exports
 (`d1-reading-lite-control{,-staging}-2026-09-26-final.sql`, checked against the
 live row counts before deletion), the 2026-09-24 cutover export with its
 post-import and pre-reopen `pg_dump`s, and a post-cutover `pg_dump` of `main`
-(`production-2026-09-25-gh351.dump`), all verified restorable
-(reading-lite-gh351.1).
+(`production-2026-09-25-gh351.dump`), all verified restorable.
 
 ### Secrets
 
@@ -421,7 +420,7 @@ Anthropic or Gemini key when the reader chose that provider on
 `/account/provider`; Gemini has no deployment key and so needs no Worker
 secret and no deploy-secret check. Neither
 the staging nor the production Worker holds the deployment keys: both were
-removed once production ran on readers' keys (reading-lite-gh341.13), so
+removed once production ran on readers' keys, so
 [switching reader keys off](#switching-reader-keys-off) starts by putting them
 back. Operator tools (`corpus ingest`, `corpus recover --batch`,
 `corpus refresh-connections`, `corpus refresh-tensions`, `eval summarizer`)
@@ -1107,7 +1106,7 @@ answers backend paths with 404 instead of proxying them.
 
 | Worker | Hosts |
 | --- | --- |
-| `reading-lite-app` (production) | `readinglite.ai`, `readinglite.app` (apex cutover, reading-lite-gh340.4, 2026-09-19) |
+| `reading-lite-app` (production) | `readinglite.ai`, `readinglite.app` (apex cutover, #482, 2026-09-19) |
 | `reading-lite-app-staging` | `staging.readinglite.ai`, `staging.readinglite.app` (staging switch, #339, 2026-09-16) |
 
 A Worker route only receives traffic for a hostname with a proxied DNS record.
@@ -1122,7 +1121,7 @@ returns 404.
 
 **Retired preview hosts.** `next.readinglite.ai` (production) and
 `next-staging.readinglite.ai` (staging) served the frontend from Phase 3 until
-the apex cutover. reading-lite-gh335.2 removed their routes, allowlist entries,
+the apex cutover. #520 removed their routes, allowlist entries,
 and smoke checks from the repository. Any email-change link requested on either name
 now points at `WEB_BASE_URL`, so an email change
 started there cannot be confirmed, because the preview host's session cookie
@@ -1185,12 +1184,12 @@ one; use `reading-lite-app-staging` for staging. This does not touch the
 backend. The next deploy (every merge to `main`, or a staging dispatch) replaces
 the rolled-back version, so land the fix or a revert before it. There is no
 second frontend to fall back to: the legacy `web/` SPA on Cloudflare Pages was
-retired in reading-lite-gh335.3, and deleting a host's frontend route now
+retired in #524, and deleting a host's frontend route now
 leaves `/` with no page to serve.
 
 #### Retiring the Pages SPA
 
-reading-lite-gh335.3 removed the SPA, its Pages deploy job, and `ops deploy
+#524 removed the SPA, its Pages deploy job, and `ops deploy
 web` from the repository. The Pages project `reading-lite` and its custom
 domains were dashboard state, removed by hand as below. **Done 2026-09-24:**
 steps 1–4 on all four hosts, then, after the production release of that commit,
@@ -1953,7 +1952,7 @@ the readings rows, so the next pass sweeps on its own. A refresh pass that
 finds a stamp it did not start with leaves the marker alone rather than
 clearing a sweep it did not perform: a pass that swept while vectors were still
 arriving must not report the corpus as covered. Nothing stamps it today —
-`corpus backfill-vectors`, which did, was retired in reading-lite-gh347.4.6
+`corpus backfill-vectors`, which did, was retired in #502
 because an embedding now commits and cascades inside its reading's own
 transaction — and the field stays because a marker written before that must
 keep being read.
@@ -2472,7 +2471,7 @@ npm run ops -- corpus recover --tenant "$TENANT" --index ./index.json --execute
 
 ### Redacting key fragments in stored errors
 
-Before reading-lite-gh341.1, provider error text was stored verbatim, and
+Before #557, provider error text was stored verbatim, and
 OpenAI's 401 echoes a masked piece of the rejected key (`Incorrect API key
 provided: sk-proj-****wxyz`). New writes are redacted; rows written before then
 keep the fragment, and the reading API, MCP, the frontend and
@@ -2496,18 +2495,18 @@ attempt history, and pays for a summary to do it; recovering a reading that
 failed on a rejected key is a separate `corpus audit` and `corpus recover` pass.
 The redaction fails safe, so a fetch error naming an `sk-` host is redacted too.
 
-### Purging the manifest-era layout (reading-lite-gh351.5)
+### Purging the manifest-era layout (#543)
 
 Done and retired. `ops corpus purge-legacy` deleted the manifest-era objects no
 row referenced (manifests, attempt logs, `processing/` checkpoints, the
 `index/` list, pointers, tombstones and refresh marker, superseded
 legacy-spelled content and orphan prefixes) from every tenant root on staging
-and production on 2026-09-26, and was removed in reading-lite-gh351.7. The
-counts and checks are on reading-lite-gh351.6. Imported readings that no
+and production on 2026-09-26, and was removed in #548. The
+counts and checks are in the retired tracker, which is not public. Imported readings that no
 attempt has touched still serve their legacy-spelled `raw.{ext}` /
 `extracted.md` under `key_prefix`; those objects are referenced and stay.
 
-### Founder corpus migration (s1k.6)
+### Founder corpus migration
 
 **Completed; tooling retired.** Production cutover finished on 2026-08-31,
 with counts/hashes, tenant paths, vectors and connections reconciled. The
@@ -2524,17 +2523,17 @@ remains. Retiring this command does not delete retained legacy data, remove the
 repair tools. A future migration needs its own scoped design,
 tests and rehearsal, not a recurring founder-cutover release check.
 
-### Library export and import (reading-lite-gh348)
+### Library export and import (#348)
 
-Retired in reading-lite-gh351.4. `ops migrate export` and `ops migrate import`
+Retired in #542. `ops migrate export` and `ops migrate import`
 moved a tenant's library and the whole control plane from the legacy stores (R2
 manifests and pointers, the D1 control plane, Vectorize) into PostgreSQL. The
 production import ran on 2026-09-24 ([record](postgres-cutover.md#production-cutover-record-2026-09-24)),
 and rollback to the legacy stores is no longer supported, so the commands had no
-job left. Their source is in git history before reading-lite-gh351.4; the
-mapping decisions are in [ADR 0005](decisions/0005-postgresql-storage.md#importer-decisions-reading-lite-gh348).
+job left. Their source is in git history before #542; the
+mapping decisions are in [ADR 0005](decisions/0005-postgresql-storage.md#importer-decisions-348).
 Restores use `pg_dump` archives: the cutover dumps and a post-cutover dump were
-verified restorable on reading-lite-gh351.1.
+verified restorable.
 
 ### The extract-agent
 
@@ -2986,7 +2985,7 @@ older deployments fail closed.
 
 ## Archive export queue plumbing
 
-`ARCHIVE_EXPORT_JOBS` (reading-lite-mxwx) uses dedicated queues
+`ARCHIVE_EXPORT_JOBS` uses dedicated queues
 `reading-lite-staging-export` / `reading-lite-staging-export-dlq` and
 `reading-lite-export` / `reading-lite-export-dlq`, shared by every tenant.
 `ops staging setup` and `ops staging teardown` manage the staging pair.
@@ -2999,7 +2998,7 @@ npx wrangler queues create reading-lite-export-dlq
 ```
 
 The archive is built under the tenant's `exports/{exportId}/` prefix, one
-segment per delivery (reading-lite-mxwx.3). A delivery claims the row by
+segment per delivery (#534). A delivery claims the row by
 bumping `lease_seq`, packs up to 200 readings or 16 MiB from the stored
 `cursor`, writes `segments/segment-NNNN` and its `state-NNNN.json` to R2, then
 commits the cursor only if `lease_seq` is still the one it claimed, and sends
@@ -3032,7 +3031,7 @@ blocking them. A row whose `tenant_id` does not parse is logged once with
 `reason: "invalid_tenant_id"` and its `segments` cleared: a build writes parts
 only under a parsed tenant matching the row, so there is nothing to delete.
 
-Account deletion (reading-lite-mxwx.4): `beginAccountDeletion` cancels a queued
+Account deletion (#536): `beginAccountDeletion` cancels a queued
 or building export after the `deleting` fence, and again when rerun. A delivery
 re-reads `users.status` when it claims the row and before it writes a segment,
 and marks the export ready only under `users FOR SHARE` with the account
@@ -3211,7 +3210,7 @@ transaction.
 
 ### Weekly tension pairs
 
-The same scan shards also collect tension pairs (reading-lite-mtdh): for each
+The same scan shards also collect tension pairs (#555): for each
 target, every reading in its floored ready neighbourhood whose pair clears the
 overlap pre-filter `ops corpus refresh-tensions` uses (a shared person or org,
 keyword Jaccard of at least 0.2, or a citation either way), is not already
@@ -3251,7 +3250,7 @@ purging either reading, by the tenant wipe, and by account teardown.
 ### Weekly tension repairs
 
 The scan also plans the free one-sided repairs `ops corpus refresh-tensions`
-performs (`findOneSided`, reading-lite-qxfh), for every pair a scanned reading
+performs (`findOneSided`, #556), for every pair a scanned reading
 names in `tensions` or `tensions_judged`: mirror a judgement or judged record the
 other side lost, drop a side a reprocess made stale, and purge a tension naming
 a partner that is no longer ready. A purge removes the purged reading's own

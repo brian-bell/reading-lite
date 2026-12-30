@@ -10,7 +10,7 @@ import { Icon } from "./Icon";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { AccountChanged, Forbidden, LoadingRegion, OfflineNotice, ServerError } from "./ReadingStates";
 
-// The Markdown inbox (reading-lite-fy8t): every item an agent staged, most
+// The Markdown inbox (#573): every item an agent staged, most
 // recently staged first, as the backend lists them. Each row opens the item's
 // own page, where the reader previews it and adds it to the library or
 // discards it (InboxItemPage.tsx). Read in the browser only (inbox-query.ts),

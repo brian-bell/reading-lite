@@ -1,12 +1,12 @@
 # Next direction design specification
 
-Status: specified October 3, 2026 (reading-lite-kl7y.1). Brian reviewed the
+Status: specified October 3, 2026 (#591). Brian reviewed the
 three prototype directions on October 1, 2026 and chose to combine them into
 one app: the desk as home, tensions inside Threads, and Find inside the
 Catalog. The [prototype](README.md#frozen-source) is the visual and
 interaction reference. This document is the contract the slices implement.
 Where it is silent, [Connected](../connected/design-spec.md) applies. Every
-slice is built; the release gate (reading-lite-kl7y.11) captured the
+slice is built; the release gate (#639) captured the
 [screenshots](screenshots.md) from the real app.
 
 Since [ADR 0006](../../decisions/0006-workers-ai-embeddings.md) the similarity
@@ -31,7 +31,7 @@ the code as it stands and are open to his review.
 3. **Large threads split by tag above 12 readings.** See
    [threads](#threads).
 4. **The prototype is deleted at the release gate.** It was, in
-   reading-lite-kl7y.11; commit `0507dc84` stays the frozen reference (see
+   #639; commit `0507dc84` stays the frozen reference (see
    [README](README.md#frozen-source)).
 5. **The On your desk set was removed.** It was a reading-plane side table,
    `reading_desk`, holding up to three readings (migration `0012`), with
@@ -90,11 +90,11 @@ These facts set the contracts below. Paths are from `main` at `0507dc84`.
 Each new endpoint is tenant-scoped through `TenantContext`. Each validates
 its query or body with zod in `src/schemas/api.ts`, and each is documented
 in `docs/openapi.yaml`. Rows read from PostgreSQL are parsed into these
-shapes. None of them makes a paid call except [meaning search](#meaning-search-reading-lite-kl7y5).
+shapes. None of them makes a paid call except [meaning search](#meaning-search-615).
 Each new path under `/api/readings/` is a fixed segment, registered before
 `/api/readings/:id`, as `/api/readings/lookup` already is.
 
-### Thread reads (reading-lite-kl7y.3, reading-lite-kl7y.12)
+### Thread reads (#603, #637)
 
 `GET /api/threads` and `GET /api/threads/:id`, scope `readings:read`. Both
 are side-effect-free and derive threads at read time from one statement over
@@ -125,7 +125,7 @@ them. Rows reaching a pending, failed or purged reading are left out.
   rule 5) with `relationships`: every stored row between two of its
   readings, as `{ source_id, kind, target_id, tension_kind?, reason }`. It is
   404 when the reading is in no thread.
-- Why two reads (kl7y.12): kl7y.3 shipped one read,
+- Why two reads (#637): #603 shipped one read,
   `GET /api/readings/relationships`, returning every ready reading and every
   live row. Over the fixture pack it was 6,605 bytes for 17 readings and 15
   rows (1,936 gzipped). At five rows per reading, a library of 2,000 would be
@@ -147,7 +147,7 @@ entry, so the reading page can compute [Worth revisiting](#worth-revisiting)
 without the tenant-wide read. MCP `get_reading` still strips
 `relationship_targets`.
 
-### Counts on list items (reading-lite-kl7y.3)
+### Counts on list items (#603)
 
 `ListIndexItem` gains `connection_count` and `tension_count`, non-negative
 integers, present on every row. `listManifests` computes them per row from
@@ -157,7 +157,7 @@ archive's `index.json` (which parses the manifest into the list shape, so the
 optional fields are absent there). The library card shows "2 connections · 1
 tension", and nothing when both are zero.
 
-### Terms index and facets (reading-lite-kl7y.4)
+### Terms index and facets (#614)
 
 `GET /api/readings/terms`, scope `readings:read`:
 
@@ -175,9 +175,9 @@ tension", and nothing when both are zero.
 - Terms are grouped case-insensitively. The displayed spelling is the most
   frequent one, with ties broken by code-point order.
 - A host is the URL's hostname, lowercased, with one leading `www.` removed.
-  It is computed in SQL at read time. kl7y.4 adds a generated column only if
+  It is computed in SQL at read time. #614 adds a generated column only if
   measurement shows the read needs one. Any new migration is additive.
-- Each list is sorted by term, case-insensitively. There is no paging. kl7y.4
+- Each list is sorted by term, case-insensitively. There is no paging. #614
   records the payload size for the fixture pack.
 - Server render: `/catalog` reads it through `FrontendReads.terms`.
 
@@ -188,7 +188,7 @@ derived host, case-insensitively and exactly. It combines with `q`, `tag`,
 detail manifest already has `people` and `orgs`. The reading page shows them
 as a mentions row under the tags, each linking to its catalog facet.
 
-### Meaning search (reading-lite-kl7y.5)
+### Meaning search (#615)
 
 `POST /api/readings/search`, scope `readings:write`, because it spends. The
 body is `{ "query": string }`, trimmed, 1–500 characters.
@@ -205,14 +205,14 @@ body is `{ "query": string }`, trimmed, 1–500 characters.
   `tldr?`, `tags?`, `created_at?`, and `score`.
 - No transaction spans the provider call. It is billed to the reader's key
   under the daily spend cap. It does not count against the hourly or monthly
-  reading quota. kl7y.5 decides whether the request-rate guard applies, and
+  reading quota. #615 decides whether the request-rate guard applies, and
   records the choice in `docs/paid-provider-spend.md`.
 - The floor: `SIMILARITY_FLOOR` (0.55) was set for reading-to-reading
-  scores. Question-to-reading scores run lower. kl7y.5 measures questions
+  scores. Question-to-reading scores run lower. #615 measures questions
   over the fixture pack. If useful matches fall below 0.55, it adds a
   `MEANING_SEARCH_FLOOR` with that evidence in its header comment.
 - The UI shows a closeness band from the score: Close, Near, or Faint. The
-  band edges are frontend constants that kl7y.5 sets from the same
+  band edges are frontend constants that #615 sets from the same
   measurement and pins with a test. The prototype's matched-terms "why" has no
   production equivalent and is not shown. The numeric score is not shown
   either.
@@ -220,7 +220,7 @@ body is `{ "query": string }`, trimmed, 1–500 characters.
   It stays in page state, and the result is cached in TanStack Query for the
   page session.
 
-### More like this (reading-lite-kl7y.5)
+### More like this (#615)
 
 `GET /api/readings/:id/similar`, scope `readings:read`. It makes no paid
 call, because it uses the stored embedding.
@@ -228,7 +228,7 @@ call, because it uses the stored embedding.
 - It excludes the reading itself and its own connection and tension targets
   inside the SQL query, before `LIMIT`, so no number of related readings can
   push eligible neighbors past the store's `MAX_SIMILARITY_TOP_K` ceiling.
-  kl7y.5 adds an exclusion list to `queryByVectorId` (`r.id <> ALL($n)`)
+  #615 adds an exclusion list to `queryByVectorId` (`r.id <> ALL($n)`)
   rather than over-fetching and filtering afterwards. It asks for 5, keeps
   scores at or above `SIMILARITY_FLOOR`, and returns them as
   `{ items: SimilarItem[] }`.
@@ -237,7 +237,7 @@ call, because it uses the stored embedding.
 - The reading page fetches it in the browser after hydration and shows it as
   "More like this" after Worth revisiting. It is hidden when empty.
 
-### Desk (reading-lite-kl7y.6, kl7y.7)
+### Desk (#602, #606)
 
 `GET /api/desk?since=<ISO>`, scope `readings:read`, is the desk's one read.
 Staleness is applied before grouping:
@@ -269,7 +269,7 @@ So "Ready since" stays stable while the reader moves around during one
 visit. It never reaches back more than 14 days. The section heading names
 the date of `since`.
 
-### Digest preview (reading-lite-kl7y.10)
+### Digest preview (#618)
 
 `GET /api/digest/preview`, scope `readings:read`. It reads the tenant's
 settings and runs `selectDigestReadings` over the window that the next send
@@ -307,7 +307,7 @@ will cover, from its exclusive start to now.
 These derivations are ported from the prototype's `study.ts`, with tests.
 Each derivation has one test owner. Threads and tension pairs are derived in
 the Worker (`src/modules/threads.ts`) and served by the
-[thread reads](#thread-reads-reading-lite-kl7y3-reading-lite-kl7y12); the
+[thread reads](#thread-reads-603-637); the
 rest are derived in `app/src/`.
 
 ### Threads
@@ -367,7 +367,7 @@ already groups the rows, so there is no `deskOf` port.
 
 | Path | Screen | Notes |
 | --- | --- | --- |
-| `/` | Signed in: redirects to `/cards` (`/desk` for a reader with no key and no readings). Signed out: landing | The landing links sign-in and `/samples` (kl7y.9) |
+| `/` | Signed in: redirects to `/cards` (`/desk` for a reader with no key and no readings). Signed out: landing | The landing links sign-in and `/samples` (#611) |
 | `/desk` | Desk (signed in) | Moved from `/`; Back to desk returns here |
 | `/library?q=&tag=&offset=` | Library | Today's `/` library, same parameters and snapping |
 | `/?q=&tag=&offset=` | Redirect to `/library` with the same parameters | Old links and stored return paths keep working |

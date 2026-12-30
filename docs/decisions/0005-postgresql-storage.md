@@ -1,18 +1,18 @@
 # ADR 0005: PostgreSQL, pgvector, and R2 storage
 
 - **Status:** Accepted; live in production since the 2026-09-24 cutover
-  (`reading-lite-gh350`, [record](../postgres-cutover.md#production-cutover-record-2026-09-24)).
-  Staging moved first, on 2026-09-24 (`reading-lite-gh349`). The superseded
-  stores were retired on 2026-09-26 (`reading-lite-gh351`): both D1 databases
+  (`#350`, [record](../postgres-cutover.md#production-cutover-record-2026-09-24)).
+  Staging moved first, on 2026-09-24 (`#349`). The superseded
+  stores were retired on 2026-09-26 (`#351`): both D1 databases
   and both Vectorize indexes are deleted, and the manifest-era R2 objects are
   purged from every tenant root.
 - **Date:** 2026-09-19
 - **Decision owners:** Brian Bell
-- **Task:** `reading-lite-gh347.1`, under `reading-lite-gh347` and the epic
-  `reading-lite-gh346`
+- **Task:** `#488`, under `#347` and the epic
+  `#346`
 - **Scope:** Reading-side storage: readings, URL ownership, published
   revisions, relationships, and embeddings. The D1 control-plane tables moved
-  in a later slice of the same epic (`reading-lite-gh347.3`).
+  in a later slice of the same epic (`#495`).
 - **Supersedes:** the storage parts of
   [ADR 0001](0001-tenant-control-plane.md) (tenant R2 key roots as the
   isolation boundary for reading state) and all of
@@ -215,9 +215,9 @@ Slice 1b switched the router's reads and the whole write path together.
   divergence reading-lite-psu characterized and makes `preserve_ready_manifest`
   unnecessary, so it is gone from the queue message too. Content of a failed or
   superseded attempt is deleted once the reading no longer points at it.
-  Between the cutover and reading-lite-gh351.2, an imported reading's
+  Between the cutover and #539, an imported reading's
   legacy-spelled content was the exception, kept so a rollback to the D1-era
-  Worker could serve it (reading-lite-gh346.3).
+  Worker could serve it (#516).
 - **Content keys before publication.** A never-published reading's content is
   found through its latest capturing attempt's row (not an unpublished
   revision); an imported reading no attempt has touched keeps the legacy
@@ -342,7 +342,7 @@ claim and publish transactions, and 1c.4 keeps the deletion-race work.
     as an EXISTS guard on every statement.
 
   `test/integration/auth-concurrency.test.ts` ran these in parallel on real
-  connections (it was removed in reading-lite-rs1m). Without the advisory
+  connections (it was removed in #598). Without the advisory
   locks its issue tests failed. The redeem tests passed without the challenge
   lock, because the claim's compare-and-set,
   the user-row lock in session issue and the `(user_id, claim)` unique index
@@ -429,7 +429,7 @@ it migrates local PostgreSQL and bootstraps the founder there.
 - **`ops deploy worker` deploys no schema.** There is no D1 database to
   migrate and no placeholder database id to refuse; PostgreSQL migrations are
   `ops db migrate`'s, and folding them into the deploy command is 1d.
-  *(Superseded in 1d by reading-lite-gh347.4.4: the deploy applies the pending
+  *(Superseded in 1d by #503: the deploy applies the pending
   PostgreSQL migrations before the upload, fail-closed.)* The
   cutover guard, the tenant-activation guard and the release lock are
   untouched. The activation preflight no longer reads deletion eligibility: it
@@ -439,7 +439,7 @@ it migrates local PostgreSQL and bootstraps the founder there.
 - **`migrations/` stays, unrun.** Nothing applies it; it describes the live D1
   control plane that #348 imports from. With it stay better-sqlite3 and
   `test/helpers/control-plane-sqlite.ts`, which the operator commands below
-  still use. (All three were removed in reading-lite-gh351.4, with the
+  still use. (All three were removed in #542, with the
   importer.)
 
 Still on wrangler D1 in this candidate, for 1d: the operator commands with
@@ -493,10 +493,10 @@ Columns not listed import unchanged (`TEXT` to `text`, `INTEGER` to `integer`).
 Import order follows the foreign keys: `users` first, then `api_tokens` before
 `api_token_scopes`; the rest in any order.
 
-#### Importer decisions (reading-lite-gh348)
+#### Importer decisions (#348)
 
-`ops migrate export` and `ops migrate import` ([operations](../operations.md#library-export-and-import-reading-lite-gh348))
-implemented the mapping above; both were retired in reading-lite-gh351.4 after
+`ops migrate export` and `ops migrate import` ([operations](../operations.md#library-export-and-import-348))
+implemented the mapping above; both were retired in #542 after
 the production import. Decisions the mapping left open:
 
 - **Timestamps without milliseconds** are respelled. Values in `timestamptz`
@@ -533,7 +533,7 @@ checked-in `POSTGRES_CUTOVER_ENABLED = { staging: false, production: false }`.
 flag is false, before the readiness preflight, migrations or upload: plan mode
 reports the refusal, `--execute` exits 2, and execute also refuses a
 placeholder Hyperdrive id. (Once both flags were true the flag was removed in
-`reading-lite-gh351.7`; the placeholder check remains, in
+`#548`; the placeholder check remains, in
 `scripts/ops-lib/hyperdrive-binding.ts`.) The flag is per environment because #349 deploys
 the candidate to staging as the rehearsal: #349 flips staging on the branch,
 #350 flips production in a reviewable commit that travels with the release.
@@ -568,7 +568,7 @@ several integration files mutate. Decision (1c.1, after a spike):
   proxy connects to whichever database the client names. Tests pass `env` to
   `worker.fetch`, `worker.queue` and the stores, so the redirect reaches them;
   `SELF` uses the runtime's own bindings and still sees the base database, and
-  only `operator-status.test.ts` used it (removed in reading-lite-rs1m).
+  only `operator-status.test.ts` used it (removed in #598).
   globalSetup drops the clones when the run ends, and before the next one in
   case a run was killed.
 - **Node pool: one database, one rolled-back transaction per test**
@@ -577,7 +577,7 @@ several integration files mutate. Decision (1c.1, after a spike):
   second waits for the first to roll back.
 - The schema-per-file fallback (`search_path`) was not needed.
 
-Proof (those two files were removed in reading-lite-rs1m):
+Proof (those two files were removed in #598):
 `test/integration/postgres/file-database-{a,b}.test.ts` each commit
 `system_policy` row 1. On a shared database the second insert fails on the
 primary key however the files are scheduled, and with the redirect disabled

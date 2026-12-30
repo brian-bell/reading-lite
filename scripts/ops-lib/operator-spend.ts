@@ -1,5 +1,5 @@
 // Spend enforcement for synchronous paid operator commands (reading-lite-
-// gh319.1). Each command wraps its provider fetch here in its --execute branch
+// #487). Each command wraps its provider fetch here in its --execute branch
 // only: plan mode never opens the spend session, so it cannot reach either the
 // authority or a provider.
 //
@@ -56,7 +56,7 @@ export function resolveBillingTenant(
 }
 
 /**
- * The payer for a provider batch (reading-lite-gh319.2). A batch in flight
+ * The payer for a provider batch (#490). A batch in flight
  * settles against the tenant it was admitted under, so a resume takes the
  * payer from its sidecar and refuses a different one; nothing new is
  * admitted on a resume, so it needs no --billing-tenant of its own.

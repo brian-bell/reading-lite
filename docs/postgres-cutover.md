@@ -5,15 +5,15 @@
 > The legacy D1, R2 manifests and Vectorize stayed frozen until #351, which
 > deleted them on 2026-09-26 after verifying these restore points
 > ([storage resources](operations.md#storage-resources)).
-> Rehearsal evidence is in the comments on bead `reading-lite-gh349`; the
-> cutover's is on `reading-lite-gh350`.
+> Rehearsal and cutover evidence for `#349` and `#350` was recorded in the
+> retired tracker, which is not public.
 
 This is the procedure for moving production's library and control plane from
 the legacy stores into PostgreSQL (ADR [0005](decisions/0005-postgresql-storage.md))
 with one release. It is a **copy**: export only reads D1, R2 and Vectorize,
 and nothing legacy was deleted until #351. The importer's behavior and its
 findings are documented in
-[operations: library export and import](operations.md#library-export-and-import-reading-lite-gh348);
+[operations: library export and import](operations.md#library-export-and-import-348);
 this page covers the order of operations, the checks, and the rollback boundary.
 
 ## Production cutover record (2026-09-24)
@@ -61,9 +61,9 @@ smoke list (search, similarity, duplicate submit, failed-owner reprocess,
 successful and failed reprocess, purge), the nightly refresh cron, and a
 signed-in browser check of library, reading, and account pages. `app/`'s
 `test:browser` passes every signed-out case against a deployed host; its
-signed-in cases cannot pass there until reading-lite-gh392 removes the fixture
+signed-in cases cannot pass there until #392 removes the fixture
 pins. Account deletion on PostgreSQL staging is verified separately, by the
-`usr_9c2abd78` wipe after 2026-09-26 (reading-lite-gh346.4); it does not
+`usr_9c2abd78` wipe after 2026-09-26; it does not
 gate the cutover.
 
 ## Database configuration
@@ -83,7 +83,7 @@ gate the cutover.
 
 Every item must be true. Stop if any is not.
 
-1. **reading-lite-gh346.3 is merged into the candidate.** Without it, a
+1. **#516 is merged into the candidate.** Without it, a
    successful reprocess of an imported reading deletes that reading's legacy
    R2 content, and a rollback serves it with content 404 (seen live on
    staging).
@@ -256,7 +256,7 @@ PostgreSQL holds data the legacy stores do not.**
   Rollback after new writes therefore requires preserving the new data first:
   `pg_dump` `main`, then decide what to carry back by hand. No reverse
   importer exists. After reopening, prefer fixing forward.
-- Without reading-lite-gh346.3, rollback also breaks any imported reading
+- Without #516, rollback also breaks any imported reading
   reprocessed after cutover (content 404). Go/no-go item 1 exists for this.
 
 ### Procedure

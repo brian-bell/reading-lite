@@ -87,7 +87,7 @@ export type SummarizationProvider = z.infer<typeof SummarizationProviderSchema>;
 
 // GET /api/whoami: the authenticated principal's own identity, so operator
 // tooling can verify which tenant a bearer token acts as before submitting
-// writes through the API (reading-lite-1xk). `tenant_data_plane` reports
+// writes through the API (#148). `tenant_data_plane` reports
 // whether TENANT_DATA_PLANE=1 — with the gate off every write lands on the
 // pre-tenant global layout, with it on every write lands under the principal's
 // tenant namespace, and the caller cannot soundly plan writes without knowing
@@ -790,7 +790,7 @@ export const ArchiveExportDocumentSchema = z
   .strict();
 export type ArchiveExportDocument = z.infer<typeof ArchiveExportDocumentSchema>;
 
-// The Markdown inbox (reading-lite-gh423). An inbox item is Markdown staged
+// The Markdown inbox (#423). An inbox item is Markdown staged
 // for a person to review before it becomes a reading; it is not in the
 // library, search, similarity or /lookup until it is promoted.
 //
@@ -921,7 +921,7 @@ export const PostInboxPromoteActivatedResponseSchema = z
   .strict();
 export type PostInboxPromoteActivatedResponse = z.infer<typeof PostInboxPromoteActivatedResponseSchema>;
 
-// GET /api/desk?since= (reading-lite-kl7y.7): the desk page's one read, every
+// GET /api/desk?since= (#606): the desk page's one read, every
 // group after read-time staleness. `ready_since` is empty without `since`.
 export const DESK_GROUP_LIMITS = { needs_you: 20, processing: 20, ready_since: 10 } as const;
 
@@ -942,7 +942,7 @@ export const GetDeskResponseSchema = z
   .strict();
 export type GetDeskResponse = z.infer<typeof GetDeskResponseSchema>;
 
-// GET /api/digest/preview (reading-lite-kl7y.10): what the next digest mail
+// GET /api/digest/preview (#618): what the next digest mail
 // would carry if it went out now. `window` runs from the next send's exclusive
 // start to now. Off (or an unusable time zone) has no send, window, or subject.
 export const DigestPreviewItemSchema = z

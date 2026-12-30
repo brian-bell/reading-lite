@@ -16,7 +16,7 @@ import type { ProviderCredential, ProviderSettings } from "../src/provider";
 import { categorize } from "../src/reading-failure";
 
 // The provider page with an Anthropic key beside the OpenAI one
-// (reading-lite-gh341.15.5): each card writes to its own provider's route,
+// (#630): each card writes to its own provider's route,
 // Anthropic can be chosen for summaries only while its key is active, and a
 // failed reading names the provider whose key failed.
 
@@ -340,7 +340,7 @@ describe("provider page", () => {
 });
 
 describe("failure copy", () => {
-  // A failed manifest names the provider whose key failed (gh341.15.4); one
+  // A failed manifest names the provider whose key failed (#594); one
   // written before that names none, and OpenAI's was the only key there was.
   it.each([
     { provider: undefined, headline: "Your OpenAI key needs replacing." },

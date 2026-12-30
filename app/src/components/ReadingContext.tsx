@@ -25,12 +25,12 @@ import { useTrail } from "./ReturnTrail";
 // welcome (jump-to.ts).
 //
 // Above the cards, the thread strip names the reading's thread and links the
-// readings either side of it (reading-lite-kl7y.3). The page passes `thread`
+// readings either side of it (#603). The page passes `thread`
 // once its thread read has loaded in the browser and the reading is in a
 // thread; until then, and when the read fails, there is no strip. After the
 // cards, Worth revisiting lists the connections saved long before this
 // reading, and More like this the nearest readings no judge has placed beside
-// it yet (reading-lite-kl7y.5). The reading page passes `similar` once it has
+// it yet (#615). The reading page passes `similar` once it has
 // loaded in the browser; the sample pages never do.
 
 export const CONTEXT_HEADING_ID = "context-heading";

@@ -1,6 +1,6 @@
 # Validation record
 
-December 11, 2026, the release gate (reading-lite-kl7y.11). The screenshots in
+December 11, 2026, the release gate (#639). The screenshots in
 this package are the app in the commit that adds them. These results describe
 the local capture environment, a Mac, not CI.
 

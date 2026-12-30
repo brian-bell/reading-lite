@@ -1,4 +1,4 @@
-// report.json inside an archive export (reading-lite-mxwx.2). The zip is the
+// report.json inside an archive export (#533). The zip is the
 // seam: the builder parses this before it writes the file, and a later
 // restore reads the same shape. Mismatches are warnings. A few production
 // readings really do disagree with their stored bytes (docs/postgres-cutover.md),

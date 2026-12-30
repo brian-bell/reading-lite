@@ -8,7 +8,7 @@ import { dateOn } from "./reading-presentation";
 import { failureOf, reprocessFailed } from "./reading-state";
 import { forwardedFrom, type BackendReads } from "./server/backend-reads";
 
-// The desk (reading-lite-kl7y.7): the home page, with what needs the reader,
+// The desk (#606): the home page, with what needs the reader,
 // what is processing, and what arrived since the last visit. The read is
 // GET /api/desk?since= (docs/api.md, Desk routes), grouped and bounded by the
 // backend after staleness. Pure, so every mapping is tested without a DOM;

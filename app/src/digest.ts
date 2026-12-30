@@ -1,6 +1,6 @@
 import type { DigestCadence, SettingsBody, UserSettings } from "./settings";
 
-// The digest schedule on the account page (#340.6.3). Pure, so the draft rules
+// The digest schedule on the account page (#467). Pure, so the draft rules
 // are tested on their own.
 //
 // Turning the digest on from off opens a draft: nothing is saved until the

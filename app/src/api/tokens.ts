@@ -11,7 +11,7 @@ import {
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for API tokens (#340.7): same-origin /api/auth/tokens with the
+// Browser path for API tokens (#340): same-origin /api/auth/tokens with the
 // session cookie, pinned to the account the page was rendered for, as the
 // sessions list is (api/sessions.ts). The token routes are session-only
 // (`requireSession`), and a mismatched pin answers 412

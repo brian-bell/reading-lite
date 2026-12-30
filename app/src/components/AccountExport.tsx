@@ -23,7 +23,7 @@ import { dateTimeOn } from "../reading-presentation";
 import { Icon } from "./Icon";
 import { InlineNotice, LoadingRegion, OfflineNotice } from "./ReadingStates";
 
-// "Export your archive" on the account page (reading-lite-mxwx.5): the latest
+// "Export your archive" on the account page (#537): the latest
 // export's state, Request export, and the download once it is ready. The
 // section carries its read's loading, offline, and server-error states, and
 // a failed request's, itself; a refused read never reaches here (AccountPage's

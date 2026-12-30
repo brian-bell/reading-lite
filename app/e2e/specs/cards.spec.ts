@@ -140,7 +140,7 @@ test("Cards opens with the header collapsed; the arrow opens it, the choice surv
   await page.keyboard.press("Space");
   await expect(nav).toBeHidden();
 
-  // reading-lite-nx1h: slow the scripts so a rendered header can precede its handlers.
+  // #662: slow the scripts so a rendered header can precede its handlers.
   await page.route("**/assets/*.js", async (route) => {
     await delay(700);
     await route.continue();

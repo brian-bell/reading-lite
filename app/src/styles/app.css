@@ -527,7 +527,7 @@ textarea {
 
 /* ---- Account ---------------------------------------------------------- */
 
-/* Six sections and a nav that jumps to each (reading-lite-e0l2). At desktop
+/* Six sections and a nav that jumps to each (#566). At desktop
    widths the nav is an 11rem rail beside the sections, sticky so every
    section stays one click away however far the page has scrolled; the grid
    row is as tall as the sections, so the rail has that far to travel. Where
@@ -731,7 +731,7 @@ textarea {
   accent-color: var(--accent);
 }
 
-/* API tokens (#340.7): the create form under the list, and a new token's
+/* API tokens (#340): the create form under the list, and a new token's
    value, shown once, above the form. */
 .token-create-form {
   margin-top: var(--space-5);
@@ -779,7 +779,7 @@ textarea {
    so it is hidden and Choose date opens the same picker (showPicker). The
    field starts at its own width, so Choose date wraps under it once both no
    longer fit on one line, rather than widening the form past a 320 px
-   viewport (reading-lite-7cpc). */
+   viewport (#586). */
 .token-expiry {
   display: flex;
   flex-wrap: wrap;
@@ -879,7 +879,7 @@ textarea {
   line-height: 1.5;
 }
 
-/* Provider (reading-lite-gh341.8): the key's card, then effort and the daily
+/* Provider (#571): the key's card, then effort and the daily
    limit as plain sections, all in the account page's one column. */
 .provider-page .account-sections {
   max-width: 68ch;
@@ -1507,7 +1507,7 @@ textarea {
   }
 }
 
-/* ---- Desk (reading-lite-kl7y.7) --------------------------------------- */
+/* ---- Desk (#606) --------------------------------------- */
 
 /* Sections share a surface of rows; the danger section rules its left edge,
    and the desk itself is lifted as the page's centre. Row radii are
@@ -2185,7 +2185,7 @@ textarea {
   opacity: 0.55;
 }
 
-/* Hover (reading-lite-hb8o): quiet buttons take a tint, primary ones deepen
+/* Hover (#528): quiet buttons take a tint, primary ones deepen
    toward ink. Only where the pointer can hover, so a tap leaves no sticky
    state, and never on an unavailable button. Instant, like every other hover. */
 @media (hover: hover) {
@@ -3465,7 +3465,7 @@ textarea {
   }
 }
 
-/* ---- Inbox (reading-lite-fy8t) --------------------------------------- */
+/* ---- Inbox (#573) --------------------------------------- */
 
 /* The lede keeps to the cards' width. */
 .inbox-lede {
@@ -3537,7 +3537,7 @@ textarea {
   }
 }
 
-/* ---- Threads (reading-lite-kl7y.3) ----------------------------------- */
+/* ---- Threads (#603) ----------------------------------- */
 
 /* Thread cards: a 3 px accent rule, the name stretched over the card, then the
    first readings as a chain of dots. */
@@ -3897,7 +3897,7 @@ a.thread-step:hover {
   border-left-color: var(--control-border);
 }
 
-/* ---- Digest preview (reading-lite-kl7y.10) ---------------------------- */
+/* ---- Digest preview (#618) ---------------------------- */
 
 /* Back to desk beside the heading, as the library's layout switch is. */
 .digest-head {
@@ -4170,10 +4170,10 @@ a.thread-step:hover {
 
 /* ---- Samples ---------------------------------------------------------- */
 
-/* The public sample library (reading-lite-gh341.10). The call to action says
+/* The public sample library (#584). The call to action says
    what a sample is and offers sign-in, on the novelty panel's accent rule so
    it reads as a note about the page rather than part of a reading. */
-/* A sample's banner and the connect-a-key prompt (reading-lite-gh341.11):
+/* A sample's banner and the connect-a-key prompt (#587):
    a sentence with the one way on beside it. */
 /* The button sits 10 px from the edges it shares with the callout, so the
    rounded corners are concentric with its 6 px: 6 + 10. The text takes 4 px

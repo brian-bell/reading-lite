@@ -1,9 +1,9 @@
 // `ops corpus redact-key-echoes` — find stored error text that still carries a
-// provider key fragment, and redact it in place (reading-lite-gh341.14).
+// provider key fragment, and redact it in place (#569).
 //
-// Before reading-lite-gh341.1, a provider's error text was stored verbatim,
+// Before #557, a provider's error text was stored verbatim,
 // and OpenAI's 401 echoes a masked piece of the key it rejected ("Incorrect
-// API key provided: sk-proj-****wxyz"). gh341.1 redacts every new write. The
+// API key provided: sk-proj-****wxyz"). #557 redacts every new write. The
 // rows written before it keep the fragment, and every one of them is served:
 // `readings.error` and the attempt summaries through the reading API, MCP and
 // the frontend, and each `reading_attempts` row's error and stage events

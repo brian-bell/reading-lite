@@ -80,7 +80,7 @@
 //     neighbourhoods do. Such a writer stamps `invalidated_by` on the marker,
 //     and the next pass sweeps on its own rather than on operator discipline.
 //     (`corpus backfill-vectors`, which stamped it, was retired in
-//     reading-lite-gh347.4.6 — `reading_embeddings` has a foreign key to
+//     #502 — `reading_embeddings` has a foreign key to
 //     `readings` now, so a bare vector is unrepresentable. The field stays
 //     because the marker must keep reading one written before that.)
 //
@@ -133,7 +133,7 @@ export function reverseScoreBound(floor: number): number {
 /**
  * The stored marker's format. Bumped from 1 when `list_row_count` became
  * `list_ids`, and from 2 when the marker moved onto the rows it describes
- * (reading-lite-gh347.4.1) and lost `list_etag` with the document that had one.
+ * (#505) and lost `list_etag` with the document that had one.
  * A marker the parser does not recognise is rejected rather than migrated, and
  * the bump is what lets the command say "this marker predates the current
  * format" rather than "this marker is damaged" — the same null, very different

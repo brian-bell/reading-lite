@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { InboxItemPage } from "../../components/InboxItemPage";
 
-// One staged item (reading-lite-fy8t): its preview, Add to library, and
+// One staged item (#573): its preview, Add to library, and
 // Discard. Not nested under /inbox's page, which is the list. Under the
 // signed-in guard, and read in the browser only (inbox-query.ts).
 export const Route = createFileRoute("/_authed/inbox_/$id")({

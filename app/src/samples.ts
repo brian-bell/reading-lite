@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ReadingSchema, type Reading } from "./reading";
 import library from "./samples/sample-library.json";
 
-// The public sample library (reading-lite-gh341.10): a few authored readings
+// The public sample library (#584): a few authored readings
 // from the fixture pack (docs/design/connected/fixture-pack.md), bundled here
 // so a reader can see summaries, connections, and tensions before signing in
 // or connecting a key. Nothing here is read from the backend.

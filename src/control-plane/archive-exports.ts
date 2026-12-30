@@ -1,10 +1,10 @@
-// Admission for archive export (reading-lite-mxwx). One transaction under
+// Admission for archive export. One transaction under
 // `users FOR UPDATE`, the same serialization the token cap uses: an active
 // export (partial unique index) is 409, and a queued, building, or ready
 // request inside the rolling day is 429. Failed, cancelled, and expired
 // requests do not count, so a failure frees the slot immediately.
 //
-// Lifecycle (reading-lite-mxwx.4): account deletion cancels the active export
+// Lifecycle (#536): account deletion cancels the active export
 // (`cancelActiveArchiveExports`), and a ready export stops serving at
 // `expires_at`, seven days after it finished, whether or not cron has marked
 // it expired yet.
@@ -51,7 +51,7 @@ const SegmentsSchema = z
   })
   .strict();
 
-// Where a build stands between deliveries (reading-lite-mxwx.3). `after` is
+// Where a build stands between deliveries (#534). `after` is
 // the last reading listed, in library order; `segments` are the local-header
 // segments committed so far, in zip order. `offset` and `entries` are where
 // the next segment starts. Everything per reading lives in each segment's R2

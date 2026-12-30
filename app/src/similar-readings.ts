@@ -7,7 +7,7 @@ import { absent, actingTenantOf, messageOf } from "./reading";
 import { categorize, type Failure, type FailureCategory } from "./reading-failure";
 import { currentLoadId } from "./reading-trail";
 
-// Meaning search and More like this (reading-lite-kl7y.5): the question a
+// Meaning search and More like this (#615): the question a
 // reader asks Find in meaning mode, what POST /api/readings/search and
 // GET /api/readings/:id/similar answered, and where the question lives.
 // Pure; similar-readings-query.ts makes the requests and CatalogPage.tsx and

@@ -139,7 +139,7 @@ reading.
 Nothing recomputes these for you. The measured similarity refreshes on the next
 relationship refresh pass (`corpus refresh-neighbours`). The one-field repair
 that used to be offered here, `corpus backfill-similarity`, was retired in
-reading-lite-gh347.4.6 and has no replacement.
+#502 and has no replacement.
 
 The `novelty_verdict` label itself only refreshes on a **reprocess**, which
 re-runs the summarizer and re-rolls the title and tags on unchanged source text.

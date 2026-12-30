@@ -3,7 +3,7 @@ import { accountDeleteFromResponse, DELETE_CONFIRM_PHRASE, type AccountDeleteOut
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for account deletion (#340.8): same-origin DELETE /api/account
+// Browser path for account deletion (#466): same-origin DELETE /api/account
 // with the session cookie and CSRF token, pinned to the account the page was
 // rendered for. The backend checks the pin after CSRF and before recent auth,
 // so a tab showing another account gets 412 rather than a step-up.

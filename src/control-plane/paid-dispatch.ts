@@ -387,7 +387,7 @@ async function isGeminiKeyRejectedResponse(response: Response): Promise<boolean>
 // OpenAI: the `insufficient_quota` 429. Anthropic: any 402, a 400 naming the
 // credit balance, or a 429 naming the usage limit (a monthly cap that keeps
 // failing until access resumes). The Anthropic messages are matched loosely
-// until a real key confirms their wording (reading-lite-gh341.15.8). Gemini
+// until a real key confirms their wording. Gemini
 // answers every quota failure as one 429 RESOURCE_EXHAUSTED, a per-minute limit
 // included, so only a message naming depleted prepaid credit or a spend cap
 // counts as an account failure; any other 429 stays a retryable rate limit.

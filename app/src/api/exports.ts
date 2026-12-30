@@ -8,7 +8,7 @@ import {
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for the archive export (reading-lite-mxwx.5): same-origin
+// Browser path for the archive export (#537): same-origin
 // /api/exports with the session cookie, pinned to the account the page was
 // rendered for, as the tokens are (api/tokens.ts). The routes are
 // session-only and need no recent sign-in. The request sends the CSRF token,

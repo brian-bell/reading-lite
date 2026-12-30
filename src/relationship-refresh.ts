@@ -12,11 +12,11 @@ import { PROCESSING_DEFER_MAX_AGE_MS } from "./control-plane/constants";
  * bounded queue shards, then flagged ids are dispatched under a weekly cap.
  * The same scan collects every floored ready-neighbour pair that clears the
  * tension pre-filter and is not already judged; those pairs dispatch after the
- * connection judges, under their own weekly cap (reading-lite-mtdh). It also
+ * connection judges, under their own weekly cap (#555). It also
  * collects every pair one of its readings names that the free one-sided
  * repairs would change; those dispatch first, uncapped, so a dangling tension
  * is gone before its holder's connection judge re-measures it, and a pair one
- * mirror would settle is never judged (reading-lite-qxfh).
+ * mirror would settle is never judged (#556).
  * Scan shards write only the tenant cursor; judge jobs use relationship-judge.ts,
  * tension jobs tension-judge.ts and repair jobs tension-repair.ts.
  * A persisted pending batch reserves allowance before queue send. Uncertain

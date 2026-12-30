@@ -4,7 +4,7 @@ import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 import { formatSessionTime } from "./sessions";
 
-// API tokens from GET /api/auth/tokens (#340.7, Phase 5 of #340). Fetched in
+// API tokens from GET /api/auth/tokens (Phase 5 of #340). Fetched in
 // the browser only, like the sessions list (ADR 0003). The projection mirrors
 // the fields of ApiTokenListItemSchema (src/schemas/api.ts) this app reads;
 // unknown fields pass through, and a malformed one is the retryable

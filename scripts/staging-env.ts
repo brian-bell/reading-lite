@@ -60,7 +60,7 @@ export const DEFAULT_STAGING_RESOURCES: StagingResources = {
 // migrates it and teardown retains it; neither creates nor drops it, so it
 // has no entry here. Embeddings are rows, so there is no Vectorize index
 // either (the D1 database and index earlier setups created were deleted in
-// reading-lite-gh351.6).
+// #351).
 
 const ALREADY_EXISTS = [
   /Queue name .+ is already taken/i,

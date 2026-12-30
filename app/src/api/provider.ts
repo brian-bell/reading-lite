@@ -18,7 +18,7 @@ import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 import { tokenUsageFromResponse, type TokenUsageResult } from "../token-usage";
 
-// Browser path for provider settings (reading-lite-gh341.8): same-origin
+// Browser path for provider settings (#571): same-origin
 // /api/auth/provider with the session cookie, pinned to the account the page
 // was rendered for, as the notification settings are (api/settings.ts). The
 // routes are session-only, so a bearer token gets 403, and a mismatched pin

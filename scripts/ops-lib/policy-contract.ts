@@ -28,7 +28,7 @@ export interface PolicyContractViolation {
 // requirement ("non-idempotent", "printed unredacted").
 //
 // Ownership boundary: idempotency and redaction are *documented* obligations
-// here and *behaviorally verified* in s1k.9.4's own test suite. Verifying
+// here and *behaviorally verified* in the policy command's own test suite. Verifying
 // them behaviorally requires a valid execute against real (or faked) policy
 // state — i.e. the policy command's design — which this epic deliberately
 // does not implement. The behavioral half of this contract is limited to what
@@ -98,7 +98,7 @@ export function assertPolicyCommandContract(command: AnyCommand): void {
 // throw (read seams may work — a plan is allowed to read); any probe that
 // reaches a write seam fails loudly. The deps must also carry the current
 // guard version (`currentGuardVersion`) so the stale-acknowledgement probe is
-// checkable: the s1k.9.4 command is expected to resolve the live guard
+// checkable: the policy command is expected to resolve the live guard
 // version through its deps and compare. All of this is checkable without
 // implementing any policy behavior.
 // A registered policy command must carry its own contract-deps factory so the

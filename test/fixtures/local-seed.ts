@@ -1043,7 +1043,7 @@ const READY_SPECS: ReadySpec[] = [
       },
     },
   },
-  // The next-direction prototype's readings (reading-lite-kl7y.2). With them
+  // The next-direction prototype's readings (#601). With them
   // the library has two threads: attention's grows to eight readings, and
   // commonplace, second-brain, and marginalia form a second with a qualifies
   // tension and a connection to a reading saved months earlier.

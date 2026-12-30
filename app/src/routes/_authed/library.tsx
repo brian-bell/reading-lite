@@ -3,7 +3,7 @@ import { LibraryHome } from "../../components/LibraryPage";
 import { loadLibraryPage } from "../../library-query";
 import { libraryParamsOf, validateLibrarySearch } from "../../library-search";
 
-// The library (#413), at /library since the desk took `/` (reading-lite-kl7y.7).
+// The library (#413), at /library since the desk took `/` (#606).
 // The loader reads the page the URL names (`?offset=`, #414) during the
 // server render, so it is dehydrated into the page and the browser renders it
 // without asking again. A page change in the browser starts the read and

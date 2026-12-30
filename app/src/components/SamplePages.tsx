@@ -11,7 +11,7 @@ import { SampleNotFound } from "./ReadingStates";
 import { ReadingNovelty, ReadingSummary } from "./ReadingSummary";
 import { ReturnTrail, useTrail } from "./ReturnTrail";
 
-// The public sample library (reading-lite-gh341.10): the bundled readings in
+// The public sample library (#584): the bundled readings in
 // samples.ts, open to anyone, signed in or not. `/samples` lists them;
 // `/samples/:id` is a reading page built from the reading page's own parts —
 // the Summary view, the novelty panel, and Connections & tensions, whose cards

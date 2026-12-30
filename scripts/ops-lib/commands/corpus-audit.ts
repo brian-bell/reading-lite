@@ -2,7 +2,7 @@
 // classified by failure reason, as index.json + INDEX.md.
 //
 // The inventory comes from the tenant's `readings` rows (ADR 0005). Before
-// reading-lite-gh347.4.7 it walked `index/list.json` and per-reading
+// #504 it walked `index/list.json` and per-reading
 // manifests, which nothing has written since the storage migration's slice 1b
 // — so it reported a clean inventory of a corpus it could not see.
 //

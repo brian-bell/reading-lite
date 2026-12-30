@@ -14,7 +14,6 @@
   storage moved from D1 to PostgreSQL in the same cutover.
 - **Date:** 2026-08-16
 - **Decision owners:** Brian Bell
-- **Task:** `reading-lite-s1k.1`
 - **Scope:** WS-A multi-tenant core
 
 ## Context
@@ -252,7 +251,7 @@ later.
 The row defines the units and non-null values needed by submission, monthly
 reading, concurrent work, and daily spend guards. Missing or invalid limits
 never mean unlimited. A founder bootstrap receives explicit safe placeholder
-values; s1k.9 calibrates production values from economics and staging load
+values; production values are calibrated from economics and staging load
 tests.
 
 ### `system_policy`
@@ -820,7 +819,7 @@ There is no legacy payload decoder:
 4. deploy the v1 producer and consumer together; and
 5. reopen submissions.
 
-This intentionally replaces s1k.3's earlier requirement to tolerate in-flight
+This intentionally replaces the tracer bullet's earlier requirement to tolerate in-flight
 legacy messages. A permanent or shape-guessed founder fallback would weaken the
 isolation invariant.
 
@@ -857,7 +856,7 @@ Deletion is an idempotent workflow, not one D1 transaction:
    (`DELETE /api/account`, issue 195a). Production `TENANT_DATA_PLANE=1`: the
    founder is a normal tenant — deleting that account suppresses the founder
    prefix the same way as any other. Do not special-case. This step does not
-   invent GlobalUsageGuard teardown (s1k.9.2). `DELETE /api/readings/:id` is
+   invent GlobalUsageGuard teardown (#252). `DELETE /api/readings/:id` is
    a different verb (one-reading purge);
 2. stop unpaid queued work and release reservations that are safe to release;
 3. delete tenant R2 prefixes and tenant vectors;

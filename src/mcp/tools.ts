@@ -32,7 +32,7 @@ export interface McpToolContext {
 }
 
 // Agent-supplied Markdown reaches the corpus only through a person's review
-// (reading-lite-gh423): import_markdown stages it in the inbox, promote is
+// (#423): import_markdown stages it in the inbox, promote is
 // REST-only, and reprocess_reading refuses a Markdown source.
 const STAGED_NOTE = "staged in your inbox; not in the library until a person promotes it";
 const MARKDOWN_REPROCESS_REFUSED =

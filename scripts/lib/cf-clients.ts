@@ -233,7 +233,7 @@ export function makeR2Client(
   }
 }
 
-// Cloudflare REST R2 (reading-lite-s1k.6.2): the same inventory surface as
+// Cloudflare REST R2 (#153): the same inventory surface as
 // makeR2Client, authenticated with a Cloudflare API token instead of S3
 // access keys. Cloud-agent environments carry CLOUDFLARE_API_TOKEN and can
 // list/get/put objects this way even when CORPUS_R2_ACCESS_KEY is unset.
@@ -428,7 +428,7 @@ function firstDefined(vars: Record<string, string | undefined>, names: string[])
 }
 
 // A view of an R2Client confined to one tenant's key root (reading-lite-
-// s1k.4.3). The batch pipeline and its phase modules speak RELATIVE keys
+// #144). The batch pipeline and its phase modules speak RELATIVE keys
 // (index/list.json, readings/…); wrapping the client is what maps them into a
 // tenant's namespace, so no phase module needs to know about tenancy. The
 // empty root is the pre-tenant global layout and returns the client unchanged.

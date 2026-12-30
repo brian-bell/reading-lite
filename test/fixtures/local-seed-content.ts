@@ -288,7 +288,7 @@ export const FIXTURE_CONTENT: Record<string, FixtureContent> = {
       contentType: "text/html; charset=utf-8",
     },
   },
-  // The next-direction prototype's readings (reading-lite-kl7y.2): a second
+  // The next-direction prototype's readings (#601): a second
   // thread with a tension and a months-old connection, and two more members of
   // the first.
   commonplace: article("What a commonplace book is for", [

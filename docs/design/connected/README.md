@@ -46,7 +46,7 @@ The handoff documentation is committed afterward so it can name the exact source
 revision without a circular self-reference.
 
 The prototype source was removed from the working tree with the legacy `web/`
-SPA (reading-lite-gh335.3); this commit is now its only copy. There, the
+SPA (#524); this commit is now its only copy. There, the
 [dedicated entrypoint](https://github.com/brian-bell/reading-lite/tree/128c7cdf926cbcbb8206f5b654208aa3456c7d51/web/prototypes/connected) shares its screens,
 authored fixtures, navigation, and simulation with
 [interface-directions](https://github.com/brian-bell/reading-lite/tree/128c7cdf926cbcbb8206f5b654208aa3456c7d51/web/prototypes/interface-directions), and `web/`

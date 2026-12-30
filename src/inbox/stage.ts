@@ -1,4 +1,4 @@
-// Staging Markdown into the tenant's inbox (reading-lite-gh423). HTTP-free,
+// Staging Markdown into the tenant's inbox (#423). HTTP-free,
 // like reading intake: the router parses and size-checks the body, then maps
 // the outcome onto a status.
 //

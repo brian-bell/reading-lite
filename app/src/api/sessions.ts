@@ -3,7 +3,7 @@ import { revokeFromResponse, sessionsFromResponse, type RevokeOutcome, type Sess
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for session management (#340.1): same-origin /api/auth/sessions
+// Browser path for session management (#340): same-origin /api/auth/sessions
 // with the session cookie (ADR 0003), pinned to the account the page was
 // rendered for like the library's reads. Writes send the CSRF token. There is
 // no server-render path: account pages load this in the browser (ADR 0003).
