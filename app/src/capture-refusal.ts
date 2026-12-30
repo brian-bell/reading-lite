@@ -21,7 +21,7 @@ export type CaptureRefusal =
   | { kind: "unavailable"; id?: string }
   /**
    * 409 `provider_key_required`: readings run on the reader's own keys and
-   * the one named is not active (reading-lite-gh341.11, gh341.15.6). Nothing
+   * the one named is not active (#587, #613). Nothing
    * was written, and asking again gets the same answer until they fix it.
    */
   | { kind: "key-required"; provider: ProviderId };

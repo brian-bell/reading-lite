@@ -3,7 +3,7 @@ import { emailChangeFromResponse, type EmailChangeOutcome } from "../email-chang
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for POST /api/auth/email-change (#340.6.2), with CSRF and the
+// Browser path for POST /api/auth/email-change (#468), with CSRF and the
 // tenant pin like the account page's other writes. A 403 is read twice, as a
 // revoke's is: CSRF is checked before the pin, so another tab signing in as
 // someone else answers 403. When the same reader is still signed in, the 403

@@ -194,7 +194,7 @@ describe("ops deploy worker", () => {
     }
   });
 
-  // reading-lite-gh341.13 step 1: with TENANT_PROVIDER_KEYS=1 a Worker without
+  // Rollout step 1: with TENANT_PROVIDER_KEYS=1 a Worker without
   // PROVIDER_KEY_SECRET cannot open any reader's key, so the deploy must
   // refuse it; with the switch off, the deployment keys are what it needs.
   it("refuses before migrations when the Worker lacks a secret its TENANT_PROVIDER_KEYS setting requires", async () => {

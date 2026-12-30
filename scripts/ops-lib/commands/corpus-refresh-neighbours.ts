@@ -11,7 +11,7 @@
 // refresh-report.json; --execute also writes the drifted `similarity`
 // snapshots.
 //
-// Before reading-lite-gh347.4.1 the snapshot lived in a manifest and a list
+// Before #505 the snapshot lived in a manifest and a list
 // row, which had to be kept in lockstep: the pass wrote manifest.similarity,
 // then merged the same value onto index/list.json, and carried a resumability
 // rule for the window between them. The list row IS the reading row now, so one

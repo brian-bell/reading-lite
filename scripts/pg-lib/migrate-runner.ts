@@ -3,7 +3,7 @@
 // Two commands need it. `ops db migrate` is the operator's direct entry point;
 // `ops deploy worker` folds the same run in ahead of the upload so a release
 // whose code expects a new column cannot reach an environment whose database
-// lacks it (reading-lite-gh347.4.4). Sharing the body keeps drift handling,
+// lacks it (#503). Sharing the body keeps drift handling,
 // the applied/pending reporting, and the connection teardown under one owner.
 
 import {

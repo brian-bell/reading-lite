@@ -3,11 +3,11 @@
 # tested and released main SHA.
 #
 # The frontend owns the apex hosts readinglite.ai and readinglite.app (Phase 5
-# cutover, reading-lite-gh340.4; ADR 0003). It runs in the release concurrency
+# cutover, #482; ADR 0003). It runs in the release concurrency
 # group behind the Worker release, which keeps only one pending run. A frontend
 # failure leaves the previous frontend version serving; roll back a bad one
 # with `wrangler rollback` from app/ (docs/operations.md#frontend-rollback).
-# The legacy SPA and its Pages deployment were retired in reading-lite-gh335.3.
+# The legacy SPA and its Pages deployment were retired in #524.
 
 name: Deploy production frontend
 

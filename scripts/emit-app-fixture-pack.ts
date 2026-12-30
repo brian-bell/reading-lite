@@ -2,7 +2,7 @@
 // Writes app/e2e/fixtures/fixture-pack.json, the fixture-pack snapshot the
 // frontend's browser-evidence suite serves from its stub backend (issue #374),
 // and app/src/samples/sample-library.json, the public sample library the
-// frontend bundles (reading-lite-gh341.10). Run after changing
+// frontend bundles (#584). Run after changing
 // test/fixtures/local-seed.ts and commit the result;
 // test/unit/operator-guards.test.ts fails while either is stale.
 

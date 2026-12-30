@@ -4,7 +4,7 @@ import { isPublicLegalPath } from "./legal";
 // identity (ADR 0003). The root route skips the whoami read for them and
 // request-policy leaves their HTML off `private, no-store`, so a shared cache
 // may keep it: the legal notices, and the sample library
-// (reading-lite-gh341.10), whose readings are bundled in the frontend rather
+// (#584), whose readings are bundled in the frontend rather
 // than read from any tenant.
 
 export const SAMPLES_PATH = "/samples";

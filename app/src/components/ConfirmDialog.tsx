@@ -4,7 +4,7 @@ import { useModalDialog } from "./modal-dialog";
 // A confirmation before a costly action (design spec, Components: "Confirm
 // dialog"; Keyboard, focus, and motion: "Dialogs are modal <dialog> elements;
 // focus returns to the opening control"). The first use is Reprocess on a
-// ready reading (#410). Account deletion (#340.8) adds `confirmPhrase`: a
+// ready reading (#410). Account deletion (#466) adds `confirmPhrase`: a
 // field the reader must type the phrase into before Confirm is enabled.
 //
 // The modal behaviour is shared (modal-dialog.ts). Every way it closes —

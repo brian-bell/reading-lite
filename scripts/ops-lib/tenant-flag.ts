@@ -1,5 +1,5 @@
 // The shared --tenant flag contract for corpus commands (reading-lite-
-// s1k.4.3): every command that reads or mutates corpus state must state whose
+// #144): every command that reads or mutates corpus state must state whose
 // corpus it addresses before planning anything. The selector is resolved by
 // corpus-lib/tenant.ts; this wrapper maps a missing or malformed selector onto
 // the CLI's UsageError (exit 2) so commands fail closed before any R2 or

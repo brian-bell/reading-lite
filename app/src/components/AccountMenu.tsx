@@ -5,7 +5,7 @@ import type { SignOutResult } from "../auth/session";
 import { Icon } from "./Icon";
 
 // Navigation account menu (design spec, Components: email, Account, Sign out;
-// Provider since reading-lite-gh341.8), server-rendered from the whoami
+// Provider since #571), server-rendered from the whoami
 // query. A <details> disclosure, so it opens
 // before hydration. Signed out shows a sign-in link back to the current URL,
 // except on the sign-in pages themselves; while identity is unknown or

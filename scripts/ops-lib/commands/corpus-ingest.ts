@@ -38,7 +38,7 @@ export interface FreshBatchResult extends BatchRunResult {
   dispositions: FreshDisposition[];
 }
 
-// What an execute run bills through (reading-lite-gh319.2): the embedding
+// What an execute run bills through (#490): the embedding
 // client's paid fetch, and the admission route for the batch itself.
 export interface BatchPaidDeps {
   fetch: typeof fetch;

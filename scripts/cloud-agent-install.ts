@@ -17,8 +17,6 @@ export interface CloudAgentInstallDeps {
   founderBootstrap?: typeof runFounderBootstrap;
 }
 
-export const BEADS_VERSION = "1.3.0";
-
 export function renderStgVars(env: Record<string, string | undefined>): string | null {
   const authRoot = env.AUTH_ROOT_SECRET?.trim();
   const readerToken = env.READER_API_TOKEN?.trim();
@@ -33,35 +31,9 @@ export function renderStgVars(env: Record<string, string | undefined>): string |
   ].join("\n");
 }
 
-// Beads is the work tracker. Its database clones from refs/dolt/data on the
-// git remote. A failure here must not block the rest of the install.
-async function setUpBeads(
-  run: (command: string, args: string[]) => Promise<number>,
-  log: (line: string) => void,
-): Promise<void> {
-  const exitCode = async (command: string, args: string[]) => {
-    try {
-      return await run(command, args);
-    } catch {
-      return 127;
-    }
-  };
-  if ((await exitCode("bd", ["version"])) !== 0) {
-    if ((await exitCode("npm", ["install", "-g", `@beads/bd@${BEADS_VERSION}`])) !== 0) {
-      log(`[cloud-agent-install] warning: beads install failed; install @beads/bd@${BEADS_VERSION} to use bd`);
-      return;
-    }
-  }
-  if ((await exitCode("bd", ["bootstrap", "--yes"])) !== 0) {
-    log("[cloud-agent-install] warning: beads bootstrap failed; run `bd bootstrap` with git access to the remote");
-    return;
-  }
-  log("[cloud-agent-install] beads database ready");
-}
-
 // The Worker suite needs PostgreSQL 18 with pgvector (ADR 0005); its
-// globalSetup fails fast without one. Docker is the supported route. Like
-// beads, a failure here must not block the rest of the install.
+// globalSetup fails fast without one. Docker is the supported route. A
+// failure here must not block the rest of the install.
 async function setUpPostgres(
   envVars: Record<string, string | undefined>,
   run: (command: string, args: string[]) => Promise<number>,
@@ -104,7 +76,6 @@ export async function runCloudAgentInstall(deps: CloudAgentInstallDeps = {}): Pr
   const run = deps.run ?? defaultRun;
   const founderBootstrap = deps.founderBootstrap ?? runFounderBootstrap;
 
-  await setUpBeads(run, log);
   await setUpPostgres(envVars, run, log);
 
   const stgVarsPath = path.join(cwd, ".stg.vars");

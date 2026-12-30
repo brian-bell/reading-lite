@@ -10,7 +10,7 @@ import { hostnameOf } from "../reading-presentation";
 import { PageHeading, PageStateFocus } from "./PageHeading";
 import { AccountChanged, Forbidden, InlineNotice, LoadingRegion, OfflineNotice, ServerError } from "./ReadingStates";
 
-// The digest preview (reading-lite-kl7y.10; design spec, Digest preview): the
+// The digest preview (#618; design spec, Digest preview): the
 // next digest mail as it stands now, and the desk's Next digest tile. Only
 // what the mail sends: its subject, then each reading's title, host, and
 // tl;dr. Read in the browser on both; the server render is the page's frame

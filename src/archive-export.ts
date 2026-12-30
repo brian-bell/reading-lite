@@ -1,7 +1,7 @@
-// Archive export consumer (reading-lite-mxwx). The zip — the format note, one
+// Archive export consumer. The zip — the format note, one
 // manifest per reading, captured extracted.md and raw.<ext>, export.json,
 // index.json, report.json, and checksums.sha256 — is built across deliveries,
-// one segment each (reading-lite-mxwx.3), on the account-wipe model:
+// one segment each (#534), on the account-wipe model:
 //
 // - A delivery claims the row by bumping `lease_seq` and commits only if the
 //   sequence is still the one it claimed; a delivery that lost it acks as
@@ -24,7 +24,7 @@
 // after they finished, deleting their parts. The DLQ marks the export failed
 // so the active slot frees, then deletes any parts the build wrote.
 //
-// Account deletion (reading-lite-mxwx.4): beginAccountDeletion cancels the
+// Account deletion (#536): beginAccountDeletion cancels the
 // active export. A delivery re-reads users.status when it claims the row and
 // again before writing a segment, and publishes ready only under users FOR SHARE
 // with the account active; otherwise it cancels and deletes its parts. The
@@ -545,7 +545,7 @@ async function standDown(build: ClaimedBuild): Promise<"lease_held" | "cancelled
   return row.status;
 }
 
-// Re-read right before a readings segment's R2 writes (reading-lite-mxwx.4):
+// Re-read right before a readings segment's R2 writes (#536):
 // packing takes a while, and account deletion can start meanwhile. Parts
 // first, then the row, so a failed delete retries into a claim that still
 // finds the build unfinished and deletes them. A write that races past this
@@ -946,7 +946,7 @@ export async function resumeStalledArchiveExports(
   });
 }
 
-// The */15 cron's expiry (reading-lite-mxwx.4). A ready export past
+// The */15 cron's expiry (#536). A ready export past
 // `expires_at` is marked expired at once; the download also refuses a ready
 // row past `expires_at` on its own, so a late tick changes nothing a client
 // sees. Its prefix is deleted only once ARCHIVE_EXPORT_DOWNLOAD_GRACE_MS has

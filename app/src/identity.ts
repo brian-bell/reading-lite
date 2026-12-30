@@ -68,7 +68,7 @@ function isIdentity(body: unknown): body is Identity {
   );
 }
 
-/** Whether the reader has to connect a provider key before they can save (reading-lite-gh341.11). */
+/** Whether the reader has to connect a provider key before they can save (#587). */
 export function needsProviderKey(identity: Identity | null | undefined): boolean {
   return identity?.needs_provider_key === true;
 }

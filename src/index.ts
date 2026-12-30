@@ -56,7 +56,7 @@ export interface Env {
   // Shared tenant-wipe queue (issue 195b PR1). Not per-tenant. Local wrangler
   // has no wipe queue; tests inject a stub. Wipe is never inline in DELETE /api/account.
   ACCOUNT_WIPE_JOBS?: Queue<AccountWipeEnvelopeV1>;
-  // Shared archive-export queue (reading-lite-mxwx). Not per-tenant. Local
+  // Shared archive-export queue. Not per-tenant. Local
   // wrangler has no export queue; tests inject a stub. POST /api/exports
   // returns 503 when the binding is missing.
   ARCHIVE_EXPORT_JOBS?: Queue<ArchiveExportEnvelopeV1>;

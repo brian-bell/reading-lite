@@ -132,7 +132,7 @@ bearer material enters browser storage.
   never prerendered, never written to the Cache API or KV, and never served from
   a shared cache. Only hashed static assets are publicly cacheable.
 - Public legal pages may be prerendered because they contain no identity. The
-  sample library (`/samples`, reading-lite-gh341.10) follows the same rule: its
+  sample library (`/samples`, #584) follows the same rule: its
   readings are bundled in the frontend, not read from any tenant.
 
 ### Hosts and rollout
@@ -140,10 +140,10 @@ bearer material enters browser storage.
 | Stage | Hosts | Notes |
 | --- | --- | --- |
 | Local | `localhost` | App dev server proxies `/api` to `wrangler dev` on :8787, as `web/` does; loopback requests already count as same-origin |
-| Phase 4 daily use | `next.readinglite.ai` (production) | Frontend `next.readinglite.ai/*`; backend `next.readinglite.ai/api/*` and `/health`; add `https://next.readinglite.ai` to `PUBLIC_WEB_ORIGINS`. Separate sign-in. Proxied DNS record required. Deploys need separate authorization. **Retired 2026-09-24** (reading-lite-gh335.2) |
+| Phase 4 daily use | `next.readinglite.ai` (production) | Frontend `next.readinglite.ai/*`; backend `next.readinglite.ai/api/*` and `/health`; add `https://next.readinglite.ai` to `PUBLIC_WEB_ORIGINS`. Separate sign-in. Proxied DNS record required. Deploys need separate authorization. **Retired 2026-09-24** (#520) |
 | Staging switch | `staging.readinglite.ai`, `staging.readinglite.app` | Both hosts move together once Phase 4 reaches parity. This is the cutover and rollback rehearsal. Before then, staging runs only the old SPA. **Decided 2026-09-16** after the #412 daily-use review: the staging frontend owns `host/*` on both hosts, over the Pages custom domains that stay bound as the rollback target |
-| Staging preview (amended) | `next-staging.readinglite.ai` (staging) | Same shape as `next.readinglite.ai` on the staging Worker pair. Deployed from Phase 3 by manual dispatch. See the amendment. **Retired 2026-09-24** (reading-lite-gh335.2) |
-| Production cutover (Phase 5) | `readinglite.ai`, `readinglite.app` | Add frontend `/*` routes. Rollback deletes them. Retire `next.readinglite.ai` and its allowlist entry afterwards (done 2026-09-24; see [Retirement](#retirement-2026-09-24-preview-hosts)). **Authorized 2026-09-19** (reading-lite-gh340.4): the production frontend owns `host/*` on both apex hosts, over the Pages custom domains that stay bound and deployed as the rollback target |
+| Staging preview (amended) | `next-staging.readinglite.ai` (staging) | Same shape as `next.readinglite.ai` on the staging Worker pair. Deployed from Phase 3 by manual dispatch. See the amendment. **Retired 2026-09-24** (#520) |
+| Production cutover (Phase 5) | `readinglite.ai`, `readinglite.app` | Add frontend `/*` routes. Rollback deletes them. Retire `next.readinglite.ai` and its allowlist entry afterwards (done 2026-09-24; see [Retirement](#retirement-2026-09-24-preview-hosts)). **Authorized 2026-09-19** (#482): the production frontend owns `host/*` on both apex hosts, over the Pages custom domains that stay bound and deployed as the rollback target |
 
 Each environment's frontend binds only the backend Worker of the same
 environment. A CI check fails when a frontend environment's service binding
@@ -238,8 +238,8 @@ rollback are unchanged.
 
 ## Retirement (2026-09-24): preview hosts
 
-The apex cutover went live on 2026-09-19 (reading-lite-gh340.4), so
-reading-lite-gh335.2 retires both preview hosts as this ADR planned. The
+The apex cutover went live on 2026-09-19 (#482), so
+#520 retires both preview hosts as this ADR planned. The
 frontend `host/*` routes, the backend `/api/*` and `/health` routes, the
 `PUBLIC_WEB_ORIGINS` entries, and the deploy workflows' smoke checks for
 `next.readinglite.ai` and `next-staging.readinglite.ai` are removed from the
@@ -253,7 +253,7 @@ Each environment's frontend now serves only its two public hosts.
 ## Retirement (2026-09-24): legacy SPA
 
 Brian closed the post-cutover observation period and approved retiring the
-legacy SPA (reading-lite-gh335.3). The `web/` project, its Pages deploy job,
+legacy SPA (#524). The `web/` project, its Pages deploy job,
 `ops deploy web`, its CI job and changed-jobs mapping, and the
 `web/src/types.ts` schema mirror and its test are removed from the repository.
 The Connected prototype that lived under `web/prototypes/` is deleted with it;

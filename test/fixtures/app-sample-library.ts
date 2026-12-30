@@ -1,4 +1,4 @@
-// The public sample library app/ bundles (reading-lite-gh341.10).
+// The public sample library app/ bundles (#584).
 //
 // Signed-out readers see a curated few readings from the local fixture pack
 // (#366) before they have a key, so the frontend ships them as static content

@@ -8,11 +8,10 @@
 
 - **Status:** Superseded by [ADR 0005](0005-postgresql-storage.md) (decided
   2026-09-19, live 2026-09-24), which moved embeddings to pgvector with
-  row-level tenant scoping. Both Vectorize indexes were deleted on 2026-09-26
-  (`reading-lite-gh351.6`).
+  row-level tenant scoping. Both Vectorize indexes were deleted on 2026-09-26.
 - **Date:** 2026-08-23
 - **Decision owners:** Brian Bell
-- **Task:** `reading-lite-s1k.6.1`
+- **Task:** `#149`
 - **Scope:** WS-A multi-tenant core
 - **Amends:** ADR 0001 (vector isolation in "Tenant-scoped data plane",
   the "Cross-tenant key and vector access" controls, and steps 3 and 5 of
@@ -36,7 +35,7 @@ vectors upserted *after* index creation, so an ordering mistake yields vectors
 silently invisible to filtered queries.
 
 The divergence must be resolved before the founder-corpus migration plan
-(`reading-lite-s1k.6.1`) can state its vector readiness and reconciliation
+(`#149`) can state its vector readiness and reconciliation
 contracts, because ADR 0001's cutover step 3 (create and verify the metadata
 index) has no implementation target under the namespace design.
 
@@ -80,7 +79,7 @@ metadata:   tenant_id = {tenantId} — audit/reconciliation stamp only
 
 Gate-off behavior is unchanged: while `TENANT_DATA_PLANE` is unset the store
 uses no namespace and bare reading IDs, which is what keeps the pre-tenant
-corpus visible until the founder cutover (ADR 0001, `reading-lite-s1k.6`).
+corpus visible until the founder cutover (ADR 0001).
 
 ### Founder data cutover changes
 
@@ -103,7 +102,7 @@ by prefixed IDs derived from the tenant's own list index.
 ### Implementation deltas
 
 Shipped behavior today is unaffected (gate off ⇒ bare IDs, no namespace).
-Before the cutover gate flips, dependent tasks under `reading-lite-s1k.6`
+Before the cutover gate flips, dependent founder-migration tasks
 must land:
 
 - `SimilarityStore`: compose the prefixed ID on upsert/delete and strip it
@@ -117,7 +116,7 @@ must land:
 
 ## Consequences
 
-- The s1k.6.1 acceptance criterion "verifies the tenant_id Vectorize metadata
+- The founder-migration plan's acceptance criterion "verifies the tenant_id Vectorize metadata
   index" is satisfied by this amendment as: verify namespace + prefixed-ID +
   metadata-stamp readiness of the migration tooling; there is no index to
   create.

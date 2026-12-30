@@ -1,4 +1,4 @@
-// Hand-rolled ZIP32 writer (reading-lite-mxwx). A segment is local-file
+// Hand-rolled ZIP32 writer. A segment is local-file
 // headers plus their bytes; its central-directory fragment records absolute
 // offsets, so download can concatenate segments, then fragments, then one
 // end-of-central-directory record. No ZIP64: past 65535 entries or 4 GiB the

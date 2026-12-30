@@ -86,7 +86,7 @@ const OpenAIReasoningEffortSchema = z.enum([
   "max",
 ]);
 
-// The batch's spend operation (reading-lite-gh319.2), persisted from the first
+// The batch's spend operation (#490), persisted from the first
 // pending sidecar on so every resume settles the operation admitted at submit
 // and never admits another. Optional: batches submitted before batch spend
 // accounting still resume.

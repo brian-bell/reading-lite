@@ -11,7 +11,7 @@ import {
 import type { ModelCallRecorder } from "../../../src/modules/stores/postgres/model-call-store";
 import type { AnthropicBatchRequest, BatchResult } from "./clients";
 
-// Batch admission against the central spend authority (reading-lite-gh319.2).
+// Batch admission against the central spend authority (#490).
 // A provider batch is one operation: its maximum is the sum of the synchronous
 // quote of every request in it, reserved and marked dispatched before the
 // first pending sidecar, and settled from the validated results.

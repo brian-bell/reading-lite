@@ -102,7 +102,7 @@ export const requireSession = (): MiddlewareHandler<AppBindings> => {
 
 export { isRecentAuth, principalHasRecentAuth } from "./control-plane/recent-auth";
 
-// Enforces the optional x-expected-tenant layout pin (reading-lite-1xk): when
+// Enforces the optional x-expected-tenant layout pin (#148): when
 // the header is present, the request proceeds only if the layout it names is
 // the one this request would act on — the principal's tenant namespace with
 // the data-plane gate on, the pre-tenant global layout with it off. The check

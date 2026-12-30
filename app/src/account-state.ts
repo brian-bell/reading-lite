@@ -1,6 +1,6 @@
 import { NetworkError } from "./api/errors";
 
-// What the account page shows for one of its reads (#340.1, #340.6): the
+// What the account page shows for one of its reads (#340): the
 // acceptance matrix's common states chosen from the query observer's fields.
 // Pure, so the choice is tested on its own; AccountPage renders whatever
 // comes out. The sessions list and the notification settings both go through

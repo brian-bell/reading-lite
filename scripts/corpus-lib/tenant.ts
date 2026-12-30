@@ -1,4 +1,4 @@
-// The operator-side tenant selector (reading-lite-s1k.4.3). Every corpus CLI
+// The operator-side tenant selector (#144). Every corpus CLI
 // command that reads or mutates corpus state must state WHOSE corpus it is
 // acting on before planning anything: either one tenant's corpus or,
 // explicitly, the pre-tenant global layout. There is deliberately no default —

@@ -16,7 +16,7 @@ import type { BatchSpendIdentity } from "./spend";
 
 // Relative-key spelling only: keys built here are handed to a tenant-rooted
 // client (withKeyRoot) or tenant-rooted R2Deps, which apply the operator's
-// --tenant key root. This module never sees the root (s1k.4.3).
+// --tenant key root. This module never sees the root (#144).
 const layout = r2KeyLayout();
 
 export interface ActivationDeps {

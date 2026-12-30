@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { SpendRpc } from "../../src/control-plane/paid-dispatch";
 import type { PolicyEnvironment } from "./policy";
 
-// reading-lite-gh319.1: the operator's route to the central spend authority.
+// #487: the operator's route to the central spend authority.
 // Wrangler authenticates the OperatorSpend service binding with the operator's
 // Cloudflare credentials, as status.ts does for OperatorStatus. One proxy per
 // command run, disposed at the end.

@@ -6,7 +6,7 @@ embeddings and the control plane live in PostgreSQL; captured content stays in R
 ([ADR 0005](decisions/0005-postgresql-storage.md)). The Worker owns `/api/*`, `/health`, `/mcp*`, the OAuth discovery paths, and the MCP auth fallback paths (`/register`, `/authorize`, `/token` and the metadata documents are live OAuth endpoints; `/sse`, `/.well-known/mcp.json`, `/.well-known/oauth-authorization-server.json` answer a JSON 404);
 the TanStack Start frontend in `app/`, a separate Worker, handles the other
 routes ([ADR 0003](decisions/0003-frontend-worker-topology.md)). The legacy
-React SPA in `web/` was retired in reading-lite-gh335.3.
+React SPA in `web/` was retired in #524.
 [Configuration](configuration.md) lists environment defaults, and
 [operations](operations.md) covers deployment and maintenance.
 
@@ -212,7 +212,7 @@ snapshot). An embedding is a row that deletes with its reading, so the
 account wipe is rows (readings, inbox items and model calls), then objects. Inbox items are
 the one store whose Markdown sits in PostgreSQL rather than R2: it is input
 awaiting review, capped at the queue envelope, not captured content. The superseded D1 databases, Vectorize
-indexes and manifest-era R2 objects were deleted in reading-lite-gh351.
+indexes and manifest-era R2 objects were deleted in #351.
 
 Staging and production pin the tenant gate. The completed founder cutover
 copied data and retained the global R2 objects, which tenant operations,

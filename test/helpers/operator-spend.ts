@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { SpendRpc } from "../../src/control-plane/paid-dispatch";
 
-// reading-lite-gh319.1: a stand-in spend authority for operator command tests.
+// #487: a stand-in spend authority for operator command tests.
 // `fetch` is the PROVIDER transport the command would bill through; every
 // fail-closed case asserts it was never called.
 
@@ -10,7 +10,7 @@ export const BILLING_TENANT = "usr_22222222-2222-4222-8222-222222222222";
 type Decision = Awaited<ReturnType<SpendRpc>>;
 
 /**
- * reading-lite-gh319.2: the admission route a provider batch reserves, marks,
+ * #490: the admission route a provider batch reserves, marks,
  * and settles through. Answers like the authority unless `answers` (mutable,
  * so a test can deny one run and allow the next) overrides a verb.
  */

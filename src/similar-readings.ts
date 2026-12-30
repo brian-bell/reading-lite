@@ -1,4 +1,4 @@
-// Meaning search and More like this (reading-lite-kl7y.5): which of the
+// Meaning search and More like this (#615): which of the
 // reader's readings are close to a question they typed (paid, one embedding of
 // the question) or to the reading on screen (free, its stored vector). This
 // module owns the result sizes, the floor, More like this's exclusion of judged

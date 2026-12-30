@@ -47,7 +47,7 @@ export function ReadingNotFound({ trail = [] }: { trail?: readonly TrailHop[] })
 }
 
 /**
- * 404 for an inbox item (reading-lite-fy8t): added to the library or
+ * 404 for an inbox item (#573): added to the library or
  * discarded from another tab, or by the agent that staged it, or a wrong link.
  */
 export function InboxItemNotFound() {
@@ -64,7 +64,7 @@ export function InboxItemNotFound() {
 }
 
 /**
- * `/threads/$id` for a reading in no thread (reading-lite-kl7y.3): it stands
+ * `/threads/$id` for a reading in no thread (#603): it stands
  * alone, is not ready, or is not in the library. The reading is always
  * offered: the thread read's 404 does not say whether the reading exists, and
  * the reading page has its own not-found state.
@@ -86,7 +86,7 @@ export function ThreadNotFound({ id }: { id: string }) {
 }
 
 /**
- * A sample library link that names no sample (reading-lite-gh341.10): a
+ * A sample library link that names no sample (#584): a
  * wrong or outdated link. The samples are bundled, so nothing else can be
  * missing.
  */

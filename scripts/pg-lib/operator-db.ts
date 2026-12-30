@@ -1,4 +1,4 @@
-// The operator's PostgreSQL seam (reading-lite-gh347.4.7): which database goes
+// The operator's PostgreSQL seam (#504): which database goes
 // with which data bucket, how its connection string is named, and how a
 // command opens and closes a session on it.
 //

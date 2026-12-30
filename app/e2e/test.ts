@@ -62,7 +62,7 @@ export { expect };
  * Meaning search (POST /api/readings/search) answers E2E_MEANING_RESULTS, one
  * reading in each closeness band, and More like this
  * (GET /api/readings/:id/similar) answers E2E_SIMILAR without the reading
- * itself (reading-lite-kl7y.5). Neither is recorded in `requests`.
+ * itself (#615). Neither is recorded in `requests`.
  */
 export const E2E_MEANING_RESULTS = {
   items: [
@@ -251,7 +251,7 @@ export async function serveSaveInBrowser(
 }
 
 /**
- * Serves `/api/auth/sessions` in the browser (#340.1). Account pages fetch
+ * Serves `/api/auth/sessions` in the browser (#340). Account pages fetch
  * the list on demand and never through the server render, so the stub
  * entrypoint has no part in it. Writes are recorded so a spec can prove CSRF
  * and that cancel sent nothing.
@@ -361,7 +361,7 @@ export const E2E_TOKENS = {
 };
 
 /**
- * GET /api/auth/tokens and DELETE /api/auth/tokens/:id (#340.7). Awaited for
+ * GET /api/auth/tokens and DELETE /api/auth/tokens/:id (#340). Awaited for
  * the same reason as the sessions route: the account page reads the tokens on
  * mount. A revoke is recorded and answered 200, and the list shows that token
  * revoked from then on, unless `revoke` gives the answer instead. A create is
@@ -467,7 +467,7 @@ export const E2E_SETTINGS = {
 };
 
 /**
- * GET and POST /api/auth/settings (#340.6). Awaited for the same reason as the
+ * GET and POST /api/auth/settings (#340). Awaited for the same reason as the
  * sessions route: the account page reads the settings on mount. A save
  * answers with the stored row changed by the body.
  */
@@ -510,7 +510,7 @@ const EXPORT_ALLOWED = new Date(PACK_NOW_MS - 30 * 24 * HOUR_MS).toISOString();
 /** A counted export an hour old holds the day's slot for 23 hours more. */
 const EXPORT_HELD = new Date(PACK_NOW_MS + 23 * HOUR_MS).toISOString();
 
-/** GET /api/exports/latest bodies, one per state (reading-lite-mxwx.5). */
+/** GET /api/exports/latest bodies, one per state (#537). */
 export const E2E_EXPORTS = {
   none: { export: null, next_allowed_at: EXPORT_ALLOWED },
   queued: {
@@ -547,7 +547,7 @@ export const E2E_EXPORT_DAILY_LIMIT = {
 
 /**
  * GET /api/exports/latest, POST /api/exports, and the download
- * (reading-lite-mxwx.5). Awaited for the same reason as the sessions route:
+ * (#537). Awaited for the same reason as the sessions route:
  * the account page reads the status on mount. Each status read answers the
  * next body of `latest` and then repeats the last, so a spec can walk an
  * export from none through queued and building to ready. A request is
@@ -608,7 +608,7 @@ const E2E_PROVIDER_LIMITS = {
 
 /**
  * GET /api/auth/provider bodies, one per key state the backend has
- * (reading-lite-gh341.8), and one each with Anthropic (gh341.15.5) and Gemini
+ * (#571), and one each with Anthropic (#630) and Gemini
  * writing summaries beside an OpenAI key.
  */
 /** The last 30 UTC days of model tokens a reader with one OpenAI summary step and local embeddings would see. */
@@ -651,7 +651,7 @@ export const E2E_PROVIDER = {
   },
 };
 
-/** Each key's route and the settings field it writes (reading-lite-gh341.15.3). */
+/** Each key's route and the settings field it writes (#605). */
 interface E2EKeyRoute {
   field: "credential" | "anthropic_credential" | "gemini_credential";
   key: typeof E2E_PROVIDER_KEY;
@@ -668,7 +668,7 @@ export const E2E_PROVIDER_API_KEY = "sk-proj-e2e0000000000000000c0de";
 
 /**
  * GET, POST, and DELETE /api/auth/provider, POST and DELETE .../anthropic and
- * .../gemini, POST .../preferences, and GET .../usage (reading-lite-gh341.8, gh341.15).
+ * .../gemini, POST .../preferences, and GET .../usage (#571).
  * Awaited for the same reason as the sessions route: the provider page reads
  * the settings and usage on mount. A connect stores the key's last four and a
  * removal clears it, unless `connect` or `remove` gives the answer instead;
@@ -820,7 +820,7 @@ const DIGEST_SCHEDULED = {
   items: DIGEST_ITEMS,
 };
 
-/** GET /api/digest/preview bodies, one per state the page shows (reading-lite-kl7y.10). */
+/** GET /api/digest/preview bodies, one per state the page shows (#618). */
 export const E2E_DIGEST_PREVIEW = {
   scheduled: DIGEST_SCHEDULED,
   empty: { ...DIGEST_SCHEDULED, subject: "Weekly digest · 0 readings", items: [] },

@@ -72,7 +72,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     },
   },
   // Signed in, the pack's first-visit desk, rendered on the server
-  // (reading-lite-kl7y.7): failures and a failed reprocess under Needs you,
+  // (#606): failures and a failed reprocess under Needs you,
   // the pending rows, the inbox, and what arrived this week.
   {
     name: "desk-signed-in",
@@ -236,7 +236,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByText("Old script (standard) · revoked")).toBeVisible();
     },
   },
-  // OpenAI and Anthropic keys connected with Anthropic writing summaries (reading-lite-gh341.15.5):
+  // OpenAI and Anthropic keys connected with Anthropic writing summaries (#630):
   // the key cards and the Summaries use choice, read in the browser.
   {
     name: "account-provider",
@@ -353,8 +353,8 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     heading: "A quieter internet is a choice we can make",
     fixture: "attention",
     // The thread strip reads its thread after hydration
-    // (reading-lite-kl7y.3), and More like this its similar readings
-    // (reading-lite-kl7y.5), so the page is measured with both in place.
+    // (#603), and More like this its similar readings
+    // (#615), so the page is measured with both in place.
     stub: (page) => serveReadingsInBrowser(page),
     prepare: async (page) => {
       // The site name links to the original page, as a card's does (cards.spec.ts owns how it opens).
@@ -372,7 +372,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
     },
   },
   // The pack's two threads, its tension pairs, and the readings standing
-  // alone, rendered on the server from the threads read (reading-lite-kl7y.3).
+  // alone, rendered on the server from the threads read (#603).
   {
     name: "threads-signed-in",
     path: "/threads",
@@ -387,7 +387,7 @@ export const ALL_EVIDENCE_CASES: EvidenceCase[] = [
       await expect(page.getByRole("list", { name: "Readings standing alone" }).getByRole("listitem")).toHaveCount(4);
     },
   },
-  // The next weekly digest as it stands, read in the browser (reading-lite-kl7y.10),
+  // The next weekly digest as it stands, read in the browser (#618),
   // told on the reader's digest clock whatever the browser's zone.
   {
     name: "digest-signed-in",

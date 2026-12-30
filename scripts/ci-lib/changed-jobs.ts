@@ -31,7 +31,7 @@ const RULES: Rule[] = [
   // Documentation.
   [/^docs\//, NONE],
   [/^(README\.md|AGENTS\.md|CLAUDE\.md|CONTEXT\.md|LICENSE|skills-lock\.json|\.gitignore|\.dockerignore|Dockerfile|docker-compose\.yml)$/, NONE],
-  [/^evaluations\/|^\.beads\/|^\.claude\/skills\//, NONE],
+  [/^evaluations\/|^\.claude\/skills\//, NONE],
   // Agent skills, hooks, rules, and cloud-agent setup. No suite reads them.
   [/^(\.agents\/.*|\.claude\/settings\.json|\.codex\/.*|\.cursor\/.*)$/, NONE],
 

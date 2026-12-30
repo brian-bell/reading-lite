@@ -39,7 +39,7 @@ export const TRAIL_LIMIT = 10;
 
 /**
  * Where a hop's reading lives: the reader's library, or the public sample
- * library (reading-lite-gh341.10), whose relationships lead only to other
+ * library (#584), whose relationships lead only to other
  * samples.
  */
 export type ReadingRoute = "/readings/$id" | "/samples/$id";

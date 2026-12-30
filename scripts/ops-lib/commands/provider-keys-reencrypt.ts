@@ -1,5 +1,5 @@
 // `ops provider-keys reencrypt` — reseal every stored tenant provider key under
-// the current PROVIDER_KEY_SECRET after a rotation (reading-lite-gh341.12).
+// the current PROVIDER_KEY_SECRET after a rotation (#581).
 //
 // ADR 0004 rotation: the Worker decrypts with PROVIDER_KEY_PREVIOUS_SECRET for a
 // bounded window, and this command moves every row onto the current version so

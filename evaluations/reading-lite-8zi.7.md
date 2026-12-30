@@ -2,8 +2,6 @@
 
 Date: 2026-07-23
 
-Beads: `reading-lite-8zi.7`
-
 Branch: `feature/openai-summarization`
 
 Status: **approved — ready for production rollout**

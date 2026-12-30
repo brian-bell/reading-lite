@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 
-// A same-page jump (#371, reading-lite-e0l2; design spec, Keyboard, focus, and
+// A same-page jump (#371, #566; design spec, Keyboard, focus, and
 // motion): scroll a target into view and move focus to it, without writing its
 // hash into the URL or adding a history entry. The reading page's phone jump
 // and the account page's section links share it. Smooth only under

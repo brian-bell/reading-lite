@@ -1,4 +1,4 @@
-// Operator access to archive exports (reading-lite-mxwx.9), shared by
+// Operator access to archive exports (#551), shared by
 // `ops export inspect` and `ops export cancel`.
 //
 // The row is read and changed through the operator-db pairing: the bucket

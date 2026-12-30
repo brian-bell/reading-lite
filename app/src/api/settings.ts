@@ -9,7 +9,7 @@ import {
 import { apiFetch, forbiddenOrSwitched } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for notification settings (#340.6): same-origin
+// Browser path for notification settings (#340): same-origin
 // /api/auth/settings with the session cookie, pinned to the account the page
 // was rendered for, as the sessions list is (api/sessions.ts). The save sends
 // the CSRF token, and its 403 is read twice for the same reason a revoke's is:

@@ -15,7 +15,7 @@ import type { McpDispatch } from "./dispatch";
 export const MCP_SERVER_NAME = "reading-lite";
 // 2.1.0: delete_reading purges one reading through DELETE /api/readings/:id.
 // 2.0.0: import_markdown stages in the inbox instead of importing
-// (reading-lite-gh423), poll_until_ready is gone, and the inbox tools exist.
+// (#423), poll_until_ready is gone, and the inbox tools exist.
 export const MCP_SERVER_VERSION = "2.2.0";
 
 export interface CreateMcpServerOptions extends McpToolContext {}

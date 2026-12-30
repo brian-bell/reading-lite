@@ -41,9 +41,9 @@ import {
   ServerError,
 } from "./ReadingStates";
 
-// The provider page (reading-lite-gh341.8; ADR 0004). The OpenAI key, the
+// The provider page (#571; ADR 0004). The OpenAI key, the
 // optional Anthropic and Gemini keys and which of the three summarizes
-// (gh341.15), summary effort, and the daily spending limit with today's charges. Fetched in the
+// the summary effort, and the daily spending limit with today's charges. Fetched in the
 // browser only, like the account page (ADR 0003). Nothing on this page needs a
 // recent sign-in.
 //

@@ -21,7 +21,6 @@ on:
       - '.agents/**/*.yaml'
       - '.claude/**/*.md'
       - '.claude/skills/**'
-      - '.beads/**'
       - '.claude/settings.json'
       - '.codex/**'
       - '.cursor/hooks.json'
@@ -86,7 +85,7 @@ jobs:
           }
           cat "$RUNNER_TEMP/jobs" >> "$GITHUB_OUTPUT"
 
-  # After the trim (reading-lite-rs1m) the Workers pool is four guard files.
+  # After the trim (#598) the Workers pool is four guard files.
   worker:
     name: Worker (typecheck + test)
     needs: changes
@@ -173,7 +172,7 @@ jobs:
     # Skipped jobs satisfy required checks; each job runs only for the paths
     # its suite reads.
     if: needs.changes.outputs.app == 'true'
-    # After the trim (reading-lite-xido) the suite is a few seconds.
+    # After the trim (#597) the suite is a few seconds.
     runs-on: ubuntu-latest
     defaults:
       run:

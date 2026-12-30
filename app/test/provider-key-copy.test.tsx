@@ -10,7 +10,7 @@ import type { ProviderSettings } from "../src/provider";
 vi.mock("../src/embedding-provider", () => ({ WORKERS_AI_EMBEDDINGS: true }));
 
 // A reader with Anthropic and Gemini keys and no OpenAI key, on a deployment whose embeddings run on
-// Workers AI (reading-lite-pa4e), saves without an OpenAI key. The Gemini card
+// Workers AI, saves without an OpenAI key. The Gemini card
 // must not tell them to connect one or claim to write their summaries.
 const IDENTITY: Identity = {
   tenant_id: "usr_a",

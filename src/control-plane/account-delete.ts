@@ -6,7 +6,7 @@ import { toTimestamp } from "./pg-time";
 import { deleteProviderCredentials } from "./provider-credentials";
 import { revokeAllSessionsForUser } from "./sessions";
 
-// Account-deletion suppress (issue 195a / s1k.10.1). Marks the user `deleting`
+// Account-deletion suppress (issue 195a / #253). Marks the user `deleting`
 // and revokes credentials so queued, retry, digest, and notification paths
 // cannot resurrect data. The data wipe (rows, then R2 objects) runs from the
 // wipe queue and cron, never inline here, and neither does anything
@@ -31,7 +31,7 @@ import { revokeAllSessionsForUser } from "./sessions";
 // `processReading` that already passed admit rechecks status immediately
 // before visibility publish (the #179 republish race, at tenant scope).
 //
-// After the fence, the active archive export is cancelled (reading-lite-mxwx.4)
+// After the fence, the active archive export is cancelled (#536)
 // so it frees no slot and never reaches ready; its consumer also re-reads the
 // status on every delivery. Like revocation, it reruns on `already_deleting`,
 // so a crash after the status write is repaired by the next request.

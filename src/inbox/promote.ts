@@ -1,4 +1,4 @@
-// Promoting an inbox item into the corpus (reading-lite-gh423.2). HTTP-free,
+// Promoting an inbox item into the corpus (#568). HTTP-free,
 // like stage: the router maps the outcome onto a status.
 //
 // Promote loads the item and hands its Markdown to ReadingIntake.importMarkdown,

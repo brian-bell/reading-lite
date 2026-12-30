@@ -1,4 +1,4 @@
-// PostgreSQL store for the tenant's Markdown inbox (reading-lite-gh423,
+// PostgreSQL store for the tenant's Markdown inbox (#423,
 // db/migrations/0008). An inbox item is Markdown staged for review; it has no
 // reading, URL claim, attempt, job or embedding, and nothing here touches the
 // reading tables. Promote (src/inbox/promote.ts) turns an item into a reading

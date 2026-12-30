@@ -4,7 +4,7 @@ import { whoamiQueryKey, type Identity } from "../../identity";
 import { threadsQueryOptions } from "../../threads-query";
 
 // The library's threads, its tension pairs, and the readings that stand alone
-// (reading-lite-kl7y.3). The loader reads them during the server render, so
+// (#603). The loader reads them during the server render, so
 // they are dehydrated into the page; identity is already in the cache, read by
 // the _authed guard. prefetchQuery never throws, so a refusal or an
 // unavailable backend renders its state in the page.

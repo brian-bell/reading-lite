@@ -19,7 +19,7 @@ export function hostSessionEmail(): string | undefined {
 export const SESSION_COOKIE_VALUE = hostSession() ?? "reader-a";
 
 /**
- * A new reader (reading-lite-gh341.11): no provider key yet, which saving
+ * A new reader (#587): no provider key yet, which saving
  * needs, and nothing in the library. Only e2e/backend-stub.js knows it.
  */
 export const NEW_READER_SESSION = "reader-new";

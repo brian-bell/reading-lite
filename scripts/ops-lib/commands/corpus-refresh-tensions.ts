@@ -7,7 +7,7 @@
 // nothing. --execute --sole-writer makes one paid pairwise call per selected
 // pair and writes the derived directional entry to BOTH readings.
 //
-// Both sides in ONE transaction (reading-lite-gh347.4.1). A judged tension is
+// Both sides in ONE transaction (#505). A judged tension is
 // one fact about a pair, and two transactions could leave half of it: the
 // corpus would then hold a tension one reading cites and the other has never
 // heard of. It also fixes the deadlock two passes judging (a,b) and (b,a) at

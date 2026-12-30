@@ -1,5 +1,5 @@
 // Reading API client — the operator tools' one way of speaking to the reading
-// API (see CONTEXT.md "Operator surface" and bead reading-lite-gtn). The
+// API (see CONTEXT.md "Operator surface" and #139). The
 // decoder below is the inverse of the router's `toHttp`: statuses decode back
 // into the intake-outcome vocabulary instead of flattening to "error", so a
 // 409 initializing owner is never miscounted as a failure.

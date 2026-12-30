@@ -3,7 +3,7 @@ import { digestPreviewFromResponse, type DigestPreviewResult } from "../digest-p
 import { apiFetch } from "./client";
 import { EXPECTED_TENANT_HEADER } from "./readings";
 
-// Browser path for the digest preview (reading-lite-kl7y.10): same-origin
+// Browser path for the digest preview (#618): same-origin
 // /api/digest/preview with the session cookie, pinned to the account the page
 // was rendered for, as the desk's read is (api/desk.ts).
 

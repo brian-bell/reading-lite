@@ -265,7 +265,7 @@ WEB_BASE_URL = "https://staging.readinglite.ai/"
 # Turning this on also arms the wipe: fan-out stops short-circuiting, so check
 # for accounts already left in status='deleting' before deploying.
 TENANT_DATA_PLANE = "1"
-# Readers' own provider keys (ADR 0004, reading-lite-gh341.13). The staging
+# Readers' own provider keys (ADR 0004). The staging
 # Worker needs PROVIDER_KEY_SECRET first; `ops deploy worker` refuses without
 # it. Switching to "0" needs OPENAI_API_KEY / ANTHROPIC_API_KEY put back first.
 TENANT_PROVIDER_KEYS = "1"
@@ -347,7 +347,7 @@ max_batch_timeout = 5
 max_concurrency = 1
 max_retries = 3
 
-# Archive export (reading-lite-mxwx). One shared queue for every tenant,
+# Archive export. One shared queue for every tenant,
 # separate from reading, digest, refresh, and wipe. The DLQ marks the export failed.
 [[env.staging.queues.producers]]
 binding = "ARCHIVE_EXPORT_JOBS"
@@ -721,7 +721,7 @@ max_batch_timeout = 5
 max_concurrency = 1
 max_retries = 3
 
-# Archive export (reading-lite-mxwx). One shared queue for every tenant,
+# Archive export. One shared queue for every tenant,
 # separate from reading, digest, refresh, and wipe. The DLQ marks the export failed.
 [[env.production.queues.producers]]
 binding = "ARCHIVE_EXPORT_JOBS"
@@ -787,7 +787,7 @@ name = "GLOBAL_USAGE_GUARD"
 class_name = "GlobalUsageGuard"
 
 # Since the Phase 5 apex cutover
-# (reading-lite-gh340.4) the frontend Worker (app/wrangler.jsonc,
+# (#482) the frontend Worker (app/wrangler.jsonc,
 # reading-lite-app) owns every other path with `host/*`; these more specific
 # routes win over it.
 #

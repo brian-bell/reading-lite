@@ -4,7 +4,7 @@ import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 import { DigestCadenceSchema, type DigestCadence } from "./settings";
 
-// The digest preview from GET /api/digest/preview (reading-lite-kl7y.10): the
+// The digest preview from GET /api/digest/preview (#618): the
 // readings the next digest mail would carry if it went out now, chosen by the
 // mail's own rule, and when it goes out. Read in the browser by the desk's
 // Next digest tile and the /digest page. The projection mirrors

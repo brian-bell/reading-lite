@@ -1,18 +1,18 @@
 # ADR 0004: Tenant provider credentials (BYOK) and archive export
 
-- **Status:** Accepted. The settings API (`reading-lite-gh341.3`), key
-  resolution at dispatch (`reading-lite-gh341.4`), provider error
-  classification (`reading-lite-gh341.5`), and configuration snapshots
-  (`reading-lite-gh341.6`) are implemented, and so is spend attribution
-  (`reading-lite-gh341.7`). Staging and production run with
+- **Status:** Accepted. The settings API (`#560`), key
+  resolution at dispatch (`#562`), provider error
+  classification (`#583`), and configuration snapshots
+  (`#582`) are implemented, and so is spend attribution
+  (`#570`). Staging and production run with
   `TENANT_PROVIDER_KEYS=1`, and neither Worker holds the deployment keys any
-  more; the rollout (`reading-lite-gh341.13`) is complete.
-- **Amended 2026-10-03** (`reading-lite-gh341.15`): Anthropic tenant keys.
+  more; the rollout is complete.
+- **Amended 2026-10-03**: Anthropic tenant keys.
   A tenant may add an optional Anthropic key and choose it for summaries and
   the relationship judges; embeddings stay on OpenAI. The amendment is written
   into the sections below and summarized in
   [Anthropic tenant keys](#anthropic-tenant-keys-amended-2026-10-03). It is
-  approved before its storage work (`reading-lite-gh341.15.2`) starts.
+  approved before its storage work (`#592`) starts.
   Written before [ADR 0005](0005-postgresql-storage.md). Credential storage is
   PostgreSQL. Processing checkpoints live on `reading_attempts.checkpoint`.
 - **Amended 2026-12-11** ([ADR 0006](0006-workers-ai-embeddings.md)): where the
@@ -202,11 +202,11 @@ operator-funded requests.
 
 | Condition | Behavior |
 | --- | --- |
-| No active key at intake (save, import, reprocess, inbox promote) | Refuse up front with 409 `provider_key_required`; nothing is claimed or reserved (decided 2026-09-24, gh341.11). Returning an existing reading is refused too |
+| No active key at intake (save, import, reprocess, inbox promote) | Refuse up front with 409 `provider_key_required`; nothing is claimed or reserved (decided 2026-09-24, #587). Returning an existing reading is refused too |
 | Key missing or removed at dispatch | Fail the attempt now with a "connect a key, then retry" error; no deferral |
 | Decryption failure | Fail the attempt now; log for the operator; no fallback |
 | Provider 401 | Fail the attempt now and mark the stored key `invalid`; settings shows "replace your key" |
-| Provider 403 | Fail the attempt now with a model-access error; the key stays `active`, since a valid key without model or project access is not fixed by replacing it (amended 2026-09-30, gh341.5) |
+| Provider 403 | Fail the attempt now with a model-access error; the key stays `active`, since a valid key without model or project access is not fixed by replacing it (amended 2026-09-30, #583) |
 | Provider 429 with `insufficient_quota` | Fail the attempt now with a billing message; no retry. Checked before the generic 429 path |
 | Provider 429 rate limit | Existing `RateLimitedError` queue retry, then deferral |
 | Provider 5xx or timeout | Existing HTTP retries within the spend and lease protections |
@@ -219,8 +219,8 @@ codes (amended 2026-10-03):
 | --- | --- |
 | 401 `authentication_error` | `provider_key_invalid`; mark the Anthropic row `invalid` |
 | 403 `permission_error`, 404 `not_found_error` | `provider_model_access`; the key stays `active` |
-| 402 `billing_error`, or 400 `invalid_request_error` whose message names the credit balance | `provider_insufficient_quota` (`hosted_provider_quota` on deployment keys); no retry. The credit-balance shape is confirmed on staging with a real key (`reading-lite-gh341.15.8`) |
-| 429 whose message names the organization's spend limit (a usage-tier monthly cap, which keeps failing until access resumes and may carry no `retry-after`) | `provider_insufficient_quota`; no retry. Checked before the generic 429 path, as OpenAI's `insufficient_quota` is. The shape is confirmed on staging with the credit-balance one (`reading-lite-gh341.15.8`) |
+| 402 `billing_error`, or 400 `invalid_request_error` whose message names the credit balance | `provider_insufficient_quota` (`hosted_provider_quota` on deployment keys); no retry. The credit-balance shape is confirmed on staging with a real key |
+| 429 whose message names the organization's spend limit (a usage-tier monthly cap, which keeps failing until access resumes and may carry no `retry-after`) | `provider_insufficient_quota`; no retry. Checked before the generic 429 path, as OpenAI's `insufficient_quota` is. The shape is confirmed on staging with the credit-balance one |
 | Any other 429 | `RateLimitedError` queue retry, then deferral |
 | 529 or other 5xx | Existing HTTP retries |
 
@@ -279,7 +279,7 @@ Production and staging moved to `SUMMARIZER_PROVIDER=anthropic` on deployment
 keys while tenant mode stayed wired to OpenAI. Turning on
 `TENANT_PROVIDER_KEYS` would have moved every tenant, including Brian's corpus
 and the founder refresh, from Sonnet 5.5 to `gpt-5.6-terra`. So Anthropic BYOK
-ships before the rollout (`reading-lite-gh341.13` waits on it). In summary:
+ships before the rollout (the rollout waits on it). In summary:
 
 1. An optional Anthropic credential row beside the required OpenAI one.
 2. `summarization_provider`, reset to `openai` when the Anthropic key is removed.

@@ -3,9 +3,9 @@ import type { AccountRead, AccountRefusal } from "./account-state";
 import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
-// Provider settings from /api/auth/provider (reading-lite-gh341.8; ADR 0004):
+// Provider settings from /api/auth/provider (#571; ADR 0004):
 // the reader's own OpenAI key and optional Anthropic and Gemini keys
-// (gh341.15), each shown masked, which provider summarizes, the summary effort, and the daily
+// each shown masked, which provider summarizes, the summary effort, and the daily
 // spending cap, with today's charges from /api/auth/provider/usage. Fetched in
 // the browser only, like the rest of the account pages (ADR 0003). The
 // projections mirror ProviderSettingsResponseSchema and

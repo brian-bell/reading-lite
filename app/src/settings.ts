@@ -3,7 +3,7 @@ import type { AccountRead, AccountRefusal } from "./account-state";
 import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
-// Notification settings from GET/POST /api/auth/settings (#340.6, Phase 5 of
+// Notification settings from GET/POST /api/auth/settings (Phase 5 of
 // #340): immediate email and the digest schedule. Fetched in the browser
 // only, like the sessions list (ADR 0003). The projection mirrors the fields
 // of UserSettingsResponseSchema (src/schemas/api.ts) this app reads; unknown

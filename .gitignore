@@ -54,11 +54,7 @@ coverage/
 *.tsbuildinfo
 .prd.vars
 
-# Beads / Dolt files (added by bd init)
+# Local Beads and Dolt databases, which older checkouts still hold.
+/.beads/
 .dolt/
 *.db
-.beads-credential-key
-.beads/proxieddb/
-.beads/interactions.jsonl
-.beads/issues.jsonl
-.beads.gate.lock

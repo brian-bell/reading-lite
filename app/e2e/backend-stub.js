@@ -25,7 +25,7 @@ const READER_A = {
   csrf_token: "csrf-token-for-a",
 };
 
-// A new reader (reading-lite-gh341.11): readings need their own provider key
+// A new reader (#587): readings need their own provider key
 // and they have none yet, and their library is empty.
 const NEW_READER = { ...READER_A, needs_provider_key: true };
 

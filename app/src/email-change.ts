@@ -1,7 +1,7 @@
 import { ApiError } from "./api/errors";
 import { actingTenantOf, messageOf } from "./reading";
 
-// Changing the account email from the account page (#340.6.2), as the SPA's
+// Changing the account email from the account page (#468), as the SPA's
 // onChangeEmail. POST /api/auth/email-change always answers a generic 200, so
 // the page can only say a link was sent if the address can be used; the
 // emailed link (purpose=email_change) is confirmed on /auth/verify in this

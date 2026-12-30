@@ -22,7 +22,7 @@ items (`inbox`) — and
 `test/unit/operator-guards.test.ts` fails while that file is stale, so
 a new state is one edit here plus a regenerate. The same command writes
 `app/src/samples/sample-library.json`, the public sample library the frontend
-bundles (reading-lite-gh341.10): `attention`, `friction`, `gardens`,
+bundles (#584): `attention`, `friction`, `gardens`,
 `reprocess-failed`, `imported-markdown`, and `sparse-archive`, addressed by
 their URL's last path segment, with relationships kept only between them.
 
@@ -32,7 +32,7 @@ The names and ids are stable: they live in `test/fixtures/local-seed.ts`, and
 The pack contains authored fiction from the
 [Connected prototype](design-spec.md#data-mapping) and the
 [next-direction prototype](../next-direction/README.md#frozen-source)
-(reading-lite-kl7y.2): `.example` hosts, a
+(#601): `.example` hosts, a
 reserved-style YouTube video id, and invented bylines. No production corpus
 content, no credentials, and no paid processing run produces or consumes it.
 Local `wrangler dev` has no Queue, so seeding is the only way to see these
@@ -92,7 +92,7 @@ ready readings form two threads and four readings standing alone:
 - **Standing alone**: `sparse-archive`, `long-title`, `degraded-youtube`, and
   `old-manifest`.
 
-No component exceeds 12 readings; the split rule is covered by kl7y.3's unit
+No component exceeds 12 readings; the split rule is covered by #603's unit
 tests, not by a fixture.
 
 The inbox holds six staged items, newest first: one more than the desk shows
